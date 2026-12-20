@@ -131,7 +131,7 @@ private fun CurrentObjectCard(state: PortholeEditorState, onClick: () -> Unit) {
             Text(
                 text =
                     record?.shapeSummary()
-                        ?: "预览：${pendingShapeLabel(state.polygonSideCount)} · ${formatCentimeters(state.shapeRadiusM)}",
+                        ?: "预览：${pendingShapeLabel(state.polygonSideCount)} · ${formatCentimeters(state.displayedSizeM)}",
                 fontSize = TabletMetrics.caption,
                 color = TabletColors.textSecondary,
             )

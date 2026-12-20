@@ -81,9 +81,10 @@ object HostBudgetRules {
         listOf(
             Budget(
                 file = "tablet/PortholeEditorHost.kt",
-                shape = Shape(importLines = 674, mutableFields = 347, functions = 529, packages = 43),
+                shape = Shape(importLines = 674, mutableFields = 346, functions = 529, packages = 43),
                 reason =
-                    "2026-12-18 修复 BUG-0412：+1 可变字段（pendingLockRestoreStop，草稿首站延迟补锁待办）" +
+                    "2026-12-19 舱内与地表共用 startForSampling，增加一条导入，删掉永久停采的 cabinHandUnavailable 字段。" +
+                        "2026-12-18 修复 BUG-0412：+1 可变字段（pendingLockRestoreStop，草稿首站延迟补锁待办）" +
                         "+2 函数（lockRestoredTarget 读档锁定装回会话的共用入口、clearPendingLockRestore 清补锁待办）。" +
                         "它们要读 routeBook.draft / resolveStop、调用 registerChartGroupForLock 并持有组合根里" +
                         "与 pendingLockRestoreId 互斥的待办状态，搬进新类必须把这几份私有状态一起暴露出来；" +
@@ -521,9 +522,9 @@ object HostBudgetRules {
                         "沉浸星图握持判定移到跟踪器，减少两条 import。" +
                         "2026-12-16 删除猜墙恢复依赖。新增 watchRoom 和 sampleCabinLayout 两个生命周期入口，" +
                         "前者连接 Stage 与感知数据，后者取宿主持有的各实体。计时和写盘分别在 RoomMonitor 与 CabinLayoutSession。",
-                measuredOn = "2026-12-18",
+                measuredOn = "2026-12-19",
                 nextSlice =
-                    "后续把航线动作的发布和飞行会话联动继续移入 RouteBook。" +
+                    "手部数据源的启停和逐帧采样可随 FrameContext 移出组合根。空间标定独立管理，移除回正强制吸墙依赖。后续把航线动作的发布和飞行会话联动继续移入 RouteBook。" +
                     "按 36 个 `advance*` 抽 `FrameContext`（帧内共享参数对象），" +
                         "再把调用序列交给 `frame/FrameStage` 列表（R5 的调用迁移依赖这一步）；" +
                         "同时把 `media` 的两个入口（`openMediaScreen` / `mediaControlLine`）搬进 " +

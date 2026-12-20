@@ -4,7 +4,6 @@ import com.spacetraveler.gaze.EyeGazeRay
 import com.spacetraveler.hud.HudPointer
 import com.spacetraveler.interaction.adapter.StageToContentFrame
 import com.spacetraveler.math.Vec3
-import com.spacetraveler.room.RoomScan
 import com.spacetraveler.room.MountedWindow
 import com.spacetraveler.window.model.PlaneId
 import com.spacetraveler.window.model.PortholeRecord
@@ -77,64 +76,17 @@ fun StageToContentFrame?.toContentGaze(gaze: EyeGazeRay?): EyeGazeRay? {
     )
 }
 
-/**
- * 把换算器包成"点 → 点"的函数句柄，供**批量几何**调用（房间扫描 / 网格锚点）。
- *
- * ## 为什么需要它
- *
- * `RoomScan.transformedPoints` / `RoomMeshOccluder.attach` / `RoomSupportSlabs.load`
- * 都吃 `(Vec3) -> Vec3` 而不是 `StageToContentFrame`：它们是纯领域 / 适配层，
- * 不该认识舱内 Stage 这个具体容器。组合根只负责把帧适配成函数。
- *
- * 写成 lambda 而不是 `frame::toContent`：`toContent` 是**扩展函数**，
- * Kotlin 的方法引用不能取"已绑定接收者的扩展"。
- *
- * @return 点换算函数；换算器不可用（container 未绑定）时为 `null` = 调用方走不换算的旧路径
- */
-fun StageToContentFrame?.asPointMapper(): ((Vec3) -> Vec3)? =
-    this?.let { frame -> { point: Vec3 -> frame.toContent(point) } }
-
-/**
- * 房间扫描：整份几何 Stage → 内容空间。
- *
- * 墙 / 地板 / 天花板 / 遮挡 / 挖孔 / 座舱高度全从这一份 [RoomScan] 出发，
- * 所以在**入口换一次**就够了；换两次会双倍偏（见文件头「域标记」）。
- *
- * @param scan 平台扫描结果（Stage 坐标）
- * @return 同内容的一份扫描；换算器不可用时原样返回
- */
-fun StageToContentFrame?.toContentRoomScan(scan: RoomScan): RoomScan {
-    val frame = this ?: return scan
-    // 一个扫描快照共用刚体变换，不为几万个采样点逐次调用 SDK。
-    val origin = frame.toContent(Vec3.ZERO)
-    val right = frame.toContentDirection(Vec3.RIGHT)
-    val up = frame.toContentDirection(Vec3.UP)
-    val back = frame.toContentDirection(-Vec3.FORWARD)
-    fun rotate(v: Vec3) = right * v.x + up * v.y + back * v.z
-    return scan.transformedPoints(
-        mapPoint = { point -> origin + rotate(point) },
-        mapDirection = ::rotate,
-    )
-}
-
-/** 在主线程取一次刚体变换，把窗形逆变换到扫描空间。后台判定不访问 SDK 实体。 */
-internal fun StageToContentFrame?.mountedWindows(
+/** 扫描与挂窗已经统一到房间空间。保留真实窗轮廓，不重复逆变换。 */
+internal fun mountedWindows(
     records: List<PortholeRecord>, frames: Map<PlaneId, PlaneFrame>,
 ): List<MountedWindow> {
     val attached = records.filter { it.isAttachedToWall && !it.isVirtual && it.outline.size >= 3 }
     if (attached.isEmpty()) return emptyList()
-    val origin = this?.toContent(Vec3.ZERO) ?: Vec3.ZERO
-    val right = toContentDirectionOrSelf(Vec3.RIGHT)
-    val up = toContentDirectionOrSelf(Vec3.UP)
-    val back = toContentDirectionOrSelf(-Vec3.FORWARD)
-    fun inverse(v: Vec3) = Vec3(Vec3.dot(v,right), Vec3.dot(v,up), Vec3.dot(v,back))
     return attached.mapNotNull { record ->
         val frame = frames[record.host?.planeId] ?: return@mapNotNull null
-        val stage = frame.copy(originM = inverse(frame.originM - origin), rightAxis = inverse(frame.rightAxis),
-            upAxis = inverse(frame.upAxis), normalAxis = inverse(frame.normalAxis))
-        val footprint = SnapFootprint(stage, listOf(record.outline))
-        val center = stage.toWorld(record.anchor)
-        val radius = record.outline.maxOf { stage.toWorld(it).distanceTo(center) }
-        MountedWindow(record.id, center, stage.normalAxis, radius) { footprint.project(it, .20f) != null }
+        val footprint = SnapFootprint(frame, listOf(record.outline))
+        val center = frame.toWorld(record.anchor)
+        val radius = record.outline.maxOf { frame.toWorld(it).distanceTo(center) }
+        MountedWindow(record.id, center, frame.normalAxis, radius) { footprint.project(it, .20f) != null }
     }
 }

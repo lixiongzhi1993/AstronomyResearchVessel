@@ -160,10 +160,11 @@ object PortholeRegistryCodec {
                     append(host.planeId.value).append(SEPARATOR)
                     append(host.halfWidthM).append(SEPARATOR)
                     append(host.halfHeightM)
-                    host.spatialFrame?.let { frame ->
+                    (host.spatialFrame ?: host.mountedFrame)?.let { frame ->
                         for (v in listOf(frame.originM, frame.rightAxis, frame.upAxis, frame.normalAxis)) {
                             append(SEPARATOR).append(v.x).append(SEPARATOR).append(v.y).append(SEPARATOR).append(v.z)
                         }
+                        if (host.spatialFrame == null) append(SEPARATOR).append("wall")
                     }
                     append('\n')
                 }
@@ -346,19 +347,27 @@ object PortholeRegistryCodec {
     /** 解析 `host=planeId;halfWidth;halfHeight`。 */
     private fun parseHost(text: String): HostPlane? {
         val parts = text.split(SEPARATOR)
-        if (parts.size != 3 && parts.size != 15) return null
+        val mounted = parts.size == 16 && parts.last() == "wall"
+        if (parts.size != 3 && parts.size != 15 && !mounted) return null
         val planeId = parts[0].toLongOrNull() ?: return null
         val halfWidth = finiteFloat(parts[1]) ?: return null
         val halfHeight = finiteFloat(parts[2]) ?: return null
         if (halfWidth <= 0f || halfHeight <= 0f) return null
         if (!coordinateInRange(halfWidth) || !coordinateInRange(halfHeight)) return null
-        val frame = if (parts.size == 15) {
-            val axes = parts.drop(3).map { finiteFloat(it) ?: return null }.chunked(3) {
+        val frame = if (parts.size == 15 || mounted) {
+            val axes = parts.subList(3, 15).map { finiteFloat(it) ?: return null }.chunked(3) {
                 com.spacetraveler.math.Vec3(it[0], it[1], it[2])
             }
             if (axes.drop(1).any { kotlin.math.abs(it.length() - 1f) > 0.001f }) return null
             com.spacetraveler.window.render.PlaneFrame(axes[0], axes[1], axes[2], axes[3], halfWidth, halfHeight)
         } else null
+        if (mounted && frame != null) {
+            val cross = com.spacetraveler.math.Vec3.cross(frame.rightAxis, frame.upAxis)
+            if ((cross - frame.normalAxis).length() > .002f ||
+                kotlin.math.abs(com.spacetraveler.math.Vec3.dot(frame.rightAxis, frame.upAxis)) > .002f
+            ) return null
+            return HostPlane(PlaneId(planeId), halfWidth, halfHeight, mountedFrame = frame)
+        }
         return HostPlane(PlaneId(planeId), halfWidth, halfHeight, frame)
     }
 

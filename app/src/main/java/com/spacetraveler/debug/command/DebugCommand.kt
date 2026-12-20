@@ -1463,9 +1463,12 @@ sealed interface DebugCommand {
      */
     data object RoomScanRetry : DebugCommand
 
+    /** Same as Settings → 重新校准空间. */
+    data object RoomCalibrate : DebugCommand
+
     /**
      * 模拟系统长按 Home 回正（`recenter`）：重置视野、锚点摆到眼前 0.5 m、
-     * 收起除舷窗外的全部物体（唱片机停播）、强制重建房间扫描并重吸附舷窗。
+     * 恢复驾驶组件，按房间参考复核固定物件。
      *
      * 为什么需要调试入口：模拟器无法长按 Home 触发头显参考系跳变，只能用它复现
      * 同一条 [com.spacetraveler.tablet.PortholeEditorHost] 重置路径。
@@ -3464,6 +3467,7 @@ fun DebugCommand.describe(): String =
         DebugCommand.RoomScanStatusLine -> "room status"
         DebugCommand.RoomSurfacesLine -> "room surfaces"
         DebugCommand.RoomScanRetry -> "room retry"
+        DebugCommand.RoomCalibrate -> "room calibrate"
         DebugCommand.RoomScanUseDemo -> "room demo"
         DebugCommand.ViewRecenter -> "recenter"
         DebugCommand.StarMapStatus -> "starmap status"

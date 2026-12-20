@@ -294,7 +294,7 @@ class StoreHost(
 
     /** 格位的给人看的位置说明（写进界面回执，方便对照"东西该在哪"）。 */
     private fun slotText(slot: StoreDeploySlot): String =
-        "平板右外侧、与平板同高（横向 ${slot.lateralM} m）"
+        "平板${if (slot.lateralM < 0f) "左" else "右"}侧、与平板同高"
 
     /**
      * 天体收藏卡：把一颗天体收进「天体唱片」。
@@ -352,7 +352,7 @@ class StoreHost(
         box.setInstrument(instrument)
         val line = deployRecordPlayer(true, anchorOf(StoreDeploySlot.TURNTABLE))
         return if (line.contains("已召唤") || line.contains("已在此处")) {
-            StoreActionResult.success("已取出天体唱片机")
+            StoreActionResult.success("已取出天体唱片机（${slotText(StoreDeploySlot.TURNTABLE)}）")
         } else {
             StoreActionResult.failure(line)
         }

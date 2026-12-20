@@ -56,7 +56,7 @@ internal class LaunchScene {
     private var clickedMs = 0L
     private var blackMs = 0L
 
-    fun attach(
+    suspend fun attach(
         context: Context, content: SpatialViewContent, panel: Entity?, tablet: Entity?, console: Entity?,
         editor: PortholeEditorHost, navigator: SpatialNavigator?, bind: () -> Unit,
     ) {
@@ -64,7 +64,7 @@ internal class LaunchScene {
         mount = bind
         editor.stageFrame = StageToContentFrame(content)
         music.start(context.assets)
-        rig = LaunchRig(context, content, checkNotNull(panel))
+        rig = LaunchRig.create(context, content, checkNotNull(panel))
         tutorialTablet = tablet
         tutorialConsole = console
         Log.i("SpaceTraveler", "LAUNCH: 开场就绪")

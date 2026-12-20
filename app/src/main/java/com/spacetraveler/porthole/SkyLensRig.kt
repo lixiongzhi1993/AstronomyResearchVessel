@@ -13,34 +13,57 @@ import com.pico.spatial.core.ecs.resource.RawMeshDescriptorBuilder
 import com.pico.spatial.core.ecs.resource.RawMeshStreamAttribute
 import com.pico.spatial.core.ecs.resource.RawMeshStreamLayout
 import com.spacetraveler.blackhole.GravitationalLens
-import com.spacetraveler.math.Vec3
-import com.spacetraveler.platform.toDoubleVec3
+import com.spacetraveler.blackhole.LensedStars
 import com.spacetraveler.universe.SkyBody
-import com.spacetraveler.universe.SkyBodyKind
+import com.spacetraveler.warp.WarpScenery
 import java.util.concurrent.Executor
 
 /**
- * 只在黑洞近景工作。整片天空共用一套偏折，恒定视角没有网格写入。
+ * 只在黑洞近景或跃迁期间工作。整片天空共用一套偏折，恒定视角没有网格写入。
  * 首次分层取快照，后台做偏折和原始缓冲填充。只在主线程读写正在绘制的资源。
  */
 internal class SkyLensRig(private val worker: Executor) {
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val layers = LinkedHashMap<MeshResource, LensStream?>()
     private var busy = false
-    private var lastUpdateMs = 0L
-    private var center = Vec3.ZERO
-    private var angle = 0f
-    private var lens: GravitationalLens? = null
+    private val tracking = SkyLensTracking()
+
+    private var strength = 0f
+    private var requested: WarpScenery? = null
+    private var sweep: WarpScenery? = null
+
+    fun advanceFlight(direction: com.spacetraveler.math.Vec3, moving: Boolean, dt: Float) {
+        if (!moving && strength == 0f) return
+        val step = if (dt.isFinite()) dt.coerceIn(0f, .1f) * 3.2f else 0f
+        val goal = if (moving) 1f else 0f
+        strength += (goal - strength).coerceIn(-step, step)
+        requested = WarpScenery.of(direction, strength)
+    }
+
+    private var lastSweepMs = 0L
+    private var generation = 0L
+
+    fun forget(mesh: MeshResource) {
+        layers.remove(mesh)
+        generation++
+    }
 
     fun clear() {
-        if (lens == null) return
-        lens = null
+        generation++
+        if (tracking.clear() || sweep != null) restoreLayers()
+        sweep = null
+    }
+
+    private fun restoreLayers() {
         for (stream in layers.values) stream?.restore()
     }
 
     fun dispose() {
         // 正在计算的结果回到主线程后只释放临时缓冲，不能再碰场景资源。
-        lens = null
+        generation++
+        requested = null
+        sweep = null
+        tracking.clear()
         layers.clear()
     }
 
@@ -51,26 +74,34 @@ internal class SkyLensRig(private val worker: Executor) {
         halos: MeshResource?,
         lightPoints: MeshResource?,
         procedural: MeshResource?,
+        deepSky: MeshResource?,
     ) {
-        if (body == null || body.kind != SkyBodyKind.BLACK_HOLE || !body.halfAngleDegrees.isFinite() ||
-            body.halfAngleDegrees < (if (lens == null) 2f else 1.6f)
-        ) {
-            clear()
-            return
-        }
+        val requested = this.requested
         val now = nowMilliseconds()
-        if (busy || (lens != null && now - lastUpdateMs < 100L)) return
-        lastUpdateMs = now
-        val theta = body.halfAngleDegrees
-        val moved = lens == null || Vec3.dot(center, body.direction) < 0.99999f ||
-            kotlin.math.abs(theta - angle) > angle * 0.025f
-        if (moved) {
-            center = body.direction
-            angle = theta
-            lens = GravitationalLens.of(center.toDoubleVec3(), Math.toRadians(theta.toDouble()))
+        val moved: Boolean
+        if (requested != null) {
+            if (busy || (sweep != null && now - lastSweepMs < 80L)) return
+            tracking.clear()
+            moved = sweep?.similar(requested) != true
+            if (moved) {
+                sweep = requested
+                lastSweepMs = now
+            }
+        } else {
+            if (sweep != null) clear()
+            val change = tracking.sample(body, now, busy)
+            when (change) {
+                SkyLensTracking.Change.NONE -> return
+                SkyLensTracking.Change.RESTORE -> return restoreLayers()
+                else -> Unit
+            }
+            moved = change == SkyLensTracking.Change.WARP
         }
-        val target = lens ?: return
+        val flight = sweep
+        val target = tracking.lens
+        val ticket = generation
         val next = when {
+            flight != null && deepSky != null && deepSky !in layers -> deepSky
             sphere != null && sphere !in layers -> sphere
             procedural != null && procedural !in layers -> procedural
             points != null && points !in layers -> points
@@ -80,10 +111,10 @@ internal class SkyLensRig(private val worker: Executor) {
         }
         if (!moved && next == null) return
         layers.keys.removeAll { !it.valid }
-        val batch = if (moved) layers.values.filterNotNull() else emptyList()
+        val batch = if (moved) layers.filterKeys { flight != null || it !== deepSky }.values.filterNotNull() else emptyList()
         val start = nowMilliseconds()
         val first = next?.let {
-            runCatching { LensStream(it, it === sphere) }.onFailure { error ->
+            runCatching { LensStream(it, it === sphere, it === halos || it === deepSky) }.onFailure { error ->
                 layers[it] = null
                 Log.w(TAG_PORTHOLE_SPACE, "SKY-LENS: 无法读取天空网格 ${error.message}")
             }.getOrNull()
@@ -94,14 +125,14 @@ internal class SkyLensRig(private val worker: Executor) {
         // 至多一个在途批次。复用 T0 烘焙队列，无黑洞的航段不常驻额外线程。
         worker.execute {
             val result = runCatching {
-                for (stream in batch) stream.warp(target)
-                first?.warp(target)
+                for (stream in batch) stream.warp(target, flight)
+                first?.warp(target, flight)
                 first?.buildRaw()
             }
             main.post {
                 busy = false
                 result.getOrNull().use { raw ->
-                    if (lens !== target) return@post
+                    if (generation != ticket || tracking.lens !== target || sweep !== flight) return@post
                     val commitStart = nowMilliseconds()
                     runCatching {
                         result.getOrThrow()
@@ -110,7 +141,8 @@ internal class SkyLensRig(private val worker: Executor) {
                             check(next.replaceWithRawMesh(raw))
                             first.releaseLayout()
                             layers[next] = first
-                            Log.i(TAG_PORTHOLE_SPACE, "SKY-LENS: 半角=$angle 顶点=${first.count} " +
+                            Log.i(TAG_PORTHOLE_SPACE, "SKY-LENS: 跃迁=${flight?.strength} 半角=${body?.halfAngleDegrees} 顶点=${first.count} " +
+                                "短弧=${first.arcCount} " +
                                 "快照=${snapshotMs}ms 提交=${nowMilliseconds() - commitStart}ms")
                         }
                     }.onFailure {
@@ -124,63 +156,79 @@ internal class SkyLensRig(private val worker: Executor) {
 }
 
 /** 首次上传后只保留未偏折坐标与复用的输出数组。退出写回原坐标，重新靠近不会叠加偏折。 */
-private class LensStream(private val mesh: MeshResource, skySphere: Boolean) {
+private class LensStream(private val mesh: MeshResource, skySphere: Boolean, halo: Boolean) {
     private val source = mesh.getPositions()
-    private val warped = FloatArray(source.size)
+    private val stars = if (skySphere) null else LensedStars(source, requireNotNull(mesh.getColors()), halo)
+    val arcCount: Int get() = stars?.arcCount ?: 0
+    private val warped = if (skySphere) FloatArray(source.size) else FloatArray(0)
     val count = source.size / 3
-    private var layout: SkyLayout? = SkyLayout(mesh, skySphere)
+    private var layout: SkyLayout? = SkyLayout(mesh, stars)
 
     init {
         require(count > 0 && mesh.valid) { "无顶点快照" }
     }
 
-    fun warp(lens: GravitationalLens) = lens.warpPositions(source, warped)
+    fun warp(lens: GravitationalLens?, flight: WarpScenery?) {
+        if (flight != null) {
+            if (stars == null) flight.panorama(source, warped) else stars.sweep(flight)
+        } else if (lens != null) {
+            if (stars == null) lens.warpPositions(source, warped) else stars.warp(lens)
+        }
+    }
     fun buildRaw(): RawMesh = checkNotNull(layout).build(warped)
     fun releaseLayout() { layout = null }
-    fun restore() = upload(source)
+    fun restore() = upload(restore = true)
 
-    fun upload(data: FloatArray = warped) {
+    fun upload(restore: Boolean = false) {
         if (!mesh.valid) return
         runCatching {
             check(mesh.updateRawMeshVertexBuffer(0) { buffer ->
-                buffer.asFloatBuffer().put(data)
+                if (stars == null) buffer.asFloatBuffer().put(if (restore) source else warped)
+                else buffer.asIntBuffer().put(if (restore) stars.original else stars.warped)
                 true
             })
         }.onFailure { Log.w(TAG_PORTHOLE_SPACE, "SKY-LENS: 更新失败 ${it.message}") }
     }
 }
 
-/** 天空球和星点都是无光照材质，按现有顶点顺序保留 UV、颜色、索引和包围盒。 */
-private class SkyLayout(mesh: MeshResource, private val skySphere: Boolean) {
+/** 天球保留 UV。星核同槽提交位置和颜色，弧段索引只在第一次换动态网格时生成。 */
+private class SkyLayout(mesh: MeshResource, private val stars: LensedStars?) {
     private val bounds: BoundingBox = mesh.getBoundingBox()
-    private val indices = mesh.getTriangleIndices()
-    private val uv = mesh.getUv0()?.takeIf { it.isNotEmpty() }
-    // LATLON 球只用纹理着色，模拟器读回的空颜色通道包含未初始化字节。
-    private val starColors = if (skySphere) null else mesh.getColors()
+    private val baseIndices = mesh.getTriangleIndices()
+    private val uv = if (stars == null || stars.halo) mesh.getUv0() else null
 
     fun build(positions: FloatArray): RawMesh {
-        val count = positions.size / 3
-        val color = if (skySphere) ByteArray(4 * count) { -1 } else requireNotNull(starColors)
-        require(indices.isNotEmpty() && (uv == null || uv.size == 2 * count) && color.size == 4 * count)
-        require(!skySphere || uv != null)
+        val count = stars?.vertexCount ?: (positions.size / 3)
+        val indices = stars?.indices(baseIndices) ?: baseIndices
+        require(indices.isNotEmpty())
+        if (stars == null || stars.halo) require(uv != null && uv.size == 2 * count)
         RawMeshDescriptorBuilder().use { builder ->
-            builder.streamLayout(RawMeshStreamLayout(bufferSlot = 0, stride = 12))
+            builder.streamLayout(RawMeshStreamLayout(bufferSlot = 0, stride = if (stars == null) 12 else 16))
                 .streamAttribute(RawMeshStreamAttribute(MeshVertexAttribute.POSITION, MeshVertexAttributeType.FLOAT3))
-            val colorSlot = if (uv == null) 1 else 2
             if (uv != null) {
                 builder.streamLayout(RawMeshStreamLayout(bufferSlot = 1, stride = 8))
                     .streamAttribute(RawMeshStreamAttribute(MeshVertexAttribute.UV0, MeshVertexAttributeType.FLOAT2, false, 0, 1))
             }
-            builder.streamLayout(RawMeshStreamLayout(bufferSlot = colorSlot, stride = 4))
-                .streamAttribute(RawMeshStreamAttribute(MeshVertexAttribute.COLOR, MeshVertexAttributeType.UBYTE4, true, 0, colorSlot))
+            if (stars == null) {
+                builder.streamLayout(RawMeshStreamLayout(bufferSlot = 2, stride = 4))
+                    .streamAttribute(RawMeshStreamAttribute(MeshVertexAttribute.COLOR, MeshVertexAttributeType.UBYTE4, true, 0, 2))
+            } else {
+                builder.streamAttribute(RawMeshStreamAttribute(MeshVertexAttribute.COLOR, MeshVertexAttributeType.UBYTE4, true, 12, 0))
+            }
             builder.vertexCount(count).indexCount(indices.size).indexType(MeshIndexSizeType.UNSIGNED_INT)
                 .boundingBox(bounds).isDynamic(true)
                 .addSubMesh(0, indices.size, 0, "SkyLens").build().use { descriptor ->
                     val raw = RawMesh.create(descriptor)
                     try {
-                        check(raw.populateVertexBuffer(0) { it.asFloatBuffer().put(positions); true })
+                        check(raw.populateVertexBuffer(0) {
+                            if (stars == null) it.asFloatBuffer().put(positions) else it.asIntBuffer().put(stars.warped)
+                            true
+                        })
                         if (uv != null) check(raw.populateVertexBuffer(1) { it.asFloatBuffer().put(uv); true })
-                        check(raw.populateVertexBuffer(colorSlot) { it.duplicate().put(color); true })
+                        if (stars == null) {
+                            val white = ByteArray(4 * count) { -1 }
+                            check(raw.populateVertexBuffer(2) { it.duplicate().put(white); true })
+                        }
                         check(raw.populateIndicesBuffer { it.asIntBuffer().put(indices); true })
                         return raw
                     } catch (error: Throwable) {

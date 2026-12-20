@@ -1,5 +1,6 @@
 package com.spacetraveler.navsphere.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.graphics.Typeface
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
@@ -268,7 +269,7 @@ class NavTargetReadoutQuad private constructor(
                             setName("NavSphereTargetReadoutRoot")
                             addChild(quad)
                         }
-                    if (trayParent == null) content.addEntity(root) else trayParent.addChild(root)
+                    if (trayParent == null) content.addRoomEntity(root) else trayParent.addChild(root)
                     // 与准星同一套首帧策略：先隐藏，等第一帧 render 按真实状态点亮，
                     // 否则会在球心处闪一块白面片
                     root.setSubtreeModelVisible(false)

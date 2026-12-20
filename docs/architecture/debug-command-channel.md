@@ -121,6 +121,8 @@ HTTP 侧没有任何 `连接被拒绝`。
 | `panel hide` / `panel show` | 收起 / 恢复**默认窗口容器**（房间里那张 2D 首页面板） |
 | `tablet status`（`tablet` 等价） | 平板层级 / 当前页 / 背板可见性 / 最近一次导航 |
 | `tablet show` / `tablet hide` | 召唤平板到眼前 / 搬到视野外（`y = −30 m`，不销毁实体） |
+| `room calibrate` | 与设置页共用房间校准，忙时合并。日志筛选 `[ROOM-CAL]` |
+| `recenter` | 请求房间校准并召回飞控与飞船模型。仅模拟应用请求，不改变系统参考系 |
 | `tablet <home\|flight\|porthole\|settings>` | 模拟点主屏上的应用图标 |
 | `tablet page <overview\|shape\|frame\|save\|list\|copy>` | 舷窗应用内切页（未开舷窗应用时按产品规则忽略） |
 | `tablet back` | 模拟按导航栏「返回」 |

@@ -1,5 +1,7 @@
 package com.spacetraveler.sound.adapter
 
+import com.spacetraveler.platform.addRoomEntity
+import com.spacetraveler.platform.removeRoomEntity
 import android.os.SystemClock
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
@@ -53,7 +55,7 @@ internal class EarthOpeningMusic : AutoCloseable {
             })
             container = content
             emitter = source
-            content.addEntity(source)
+            content.addRoomEntity(source)
             val controller = source.playAudio(audio)
             player = controller
             controller.setLoop(false)
@@ -109,7 +111,7 @@ internal class EarthOpeningMusic : AutoCloseable {
         runCatching { player?.stop() }
         runCatching { player?.close() }
         player = null
-        runCatching { emitter?.let { container?.removeEntity(it) } }
+        runCatching { emitter?.let { container?.removeRoomEntity(it) } }
         emitter = null
         container = null
         runCatching { resource?.close() }

@@ -1,5 +1,6 @@
 package com.spacetraveler.navsphere.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.graphics.Typeface
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
@@ -237,7 +238,7 @@ class NavWarpHintQuad private constructor(
                             setName("NavSphereWarpHintRoot")
                             addChild(quad)
                         }
-                    content.addEntity(root)
+                    content.addRoomEntity(root)
                     // 与准星同一套首帧策略：先隐藏，等第一帧 render 按真实状态点亮
                     root.setSubtreeModelVisible(false)
                     NavWarpHintQuad(

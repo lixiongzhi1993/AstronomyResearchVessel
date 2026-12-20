@@ -1,5 +1,6 @@
 package com.spacetraveler.navsphere.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
@@ -394,7 +395,7 @@ class NavSphereRig private constructor(
                 model.setName("ShipAnchorModel")
                 model.applyShipAnchorScale()
                 model.setSubtreeModelVisible(false)
-                content.addEntity(model)
+                content.addRoomEntity(model)
                 anchorModel = model
                 // 门控记着"上一次写过的值"；不重置的话新实体永远等不到第一次写入，
                 // 表现为"加载成功但看不见"
@@ -784,7 +785,7 @@ class NavSphereRig private constructor(
                     (listOf(reticle, ring, dots, preview) + arrows).forEach { entity ->
                         entity.transform()?.setScaleVector(Vector3(1f, 1f, 1f))
                         setVisibleInitial(entity, false)
-                        content.addEntity(entity)
+                        content.addRoomEntity(entity)
                     }
                     Log.i(
                         TAG_NAV_SPHERE,

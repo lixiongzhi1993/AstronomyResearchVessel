@@ -1,5 +1,6 @@
 package com.spacetraveler.egress.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.BoundingBox
@@ -238,7 +239,7 @@ class EgressHatchRig private constructor(
             root.addChild(border)
             root.addChild(accent)
             root.addChild(disc)
-            content.addEntity(root)
+            content.addRoomEntity(root)
             Log.i(
                 TAG_EGRESS_HATCH,
                 "HATCH: 传送出口占位层已建 外径=${BORDER_OUTER_RADIUS_M * 2f}m 内盘=${DISC_RADIUS_M * 2f}m（等 GLB 替换）",

@@ -1,5 +1,6 @@
 package com.spacetraveler.cockpit.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.content.Context
 import android.util.Log
 import com.pico.spatial.core.annotation.ExperimentalSpatialApi
@@ -712,7 +713,7 @@ class CockpitAssemblyRig private constructor(
                 }
                 consoleRoot.addChild(model)
             }
-            content.addEntity(consoleRoot)
+            content.addRoomEntity(consoleRoot)
 
             val throttleRoot = Entity().apply { setName("CockpitThrottleRoot") }
             placeRoot(
@@ -721,7 +722,7 @@ class CockpitAssemblyRig private constructor(
                 CockpitLayout.CONTROLS_YAW_RADIANS,
             )
             throttleModel?.let { throttleRoot.addChild(it) }
-            content.addEntity(throttleRoot)
+            content.addRoomEntity(throttleRoot)
 
             val stickRoot = Entity().apply { setName("CockpitStickRoot") }
             placeRoot(
@@ -730,7 +731,7 @@ class CockpitAssemblyRig private constructor(
                 CockpitLayout.CONTROLS_YAW_RADIANS,
             )
             stickModel?.let { stickRoot.addChild(it) }
-            content.addEntity(stickRoot)
+            content.addRoomEntity(stickRoot)
 
             val slideNode = runCatching { throttleRoot.findEntity(SLIDE_NODE) }.getOrNull()
             val slide = slideNode?.components[TransformComponent::class.java]

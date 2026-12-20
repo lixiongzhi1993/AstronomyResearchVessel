@@ -1,5 +1,6 @@
 package com.spacetraveler.window.render
 
+import com.spacetraveler.platform.addRoomEntity
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.TransformComponent
@@ -66,7 +67,7 @@ internal class SnapGuides(private val content: SpatialViewContent) {
         val triangles = gridLines(surface)
         if (triangles.isEmpty()) return null
         val root = Entity()
-        content.addEntity(root)
+        content.addRoomEntity(root)
         val ink = UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
             setCullingMode(MaterialCullingMode.NONE)
             setBaseColor(Color4(.18f,.72f,1f,1f))

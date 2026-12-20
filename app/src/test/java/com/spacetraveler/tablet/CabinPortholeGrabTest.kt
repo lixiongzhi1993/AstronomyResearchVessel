@@ -73,7 +73,7 @@ class CabinPortholeGrabTest {
         val plane = WallPlane(centerM, frame.normalAxis, 1.5f, 1.2f, supportPoints = listOf(inside, outside))
         val room = StableRoom(RoomScan("test", listOf(plane)))
         val empty = RoomScan("test", emptyList())
-        val mounted = null.mountedWindows(registry.snapshot(), session.framesByPlane)
+        val mounted = mountedWindows(registry.snapshot(), session.framesByPlane)
         assertEquals(listOf(inside), room.update(empty, 0, true, mounted)!!.walls.single().supportPoints)
         assertNull(room.update(empty, 19999, true, mounted))
         assertTrue(room.update(empty, 20000, true, mounted)!!.walls.isEmpty())

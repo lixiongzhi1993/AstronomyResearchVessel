@@ -1,5 +1,6 @@
 package com.spacetraveler.musicbox.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -248,7 +249,7 @@ class MusicBoxHologramRig private constructor(
         val entity = ModelEntity(mesh = texture?.mesh ?: sphereMesh, material = material).apply {
             setName("MusicBoxTakenBody")
         }
-        content.addEntity(entity)
+        content.addRoomEntity(entity)
         texture?.attachment?.bind(entity)
         entity.enabled = false
         detached = entity
@@ -327,7 +328,7 @@ class MusicBoxHologramRig private constructor(
          */
         fun attach(content: SpatialViewContent): MusicBoxHologramRig? = runCatching {
             val root = Entity().apply { setName("MusicBoxHologramRoot") }
-            content.addEntity(root)
+            content.addRoomEntity(root)
             root.enabled = false
 
             val sphereMesh = MusicBoxAssets.unitSphereMesh(64, 32, "MusicBoxHologramSphere") ?: return null

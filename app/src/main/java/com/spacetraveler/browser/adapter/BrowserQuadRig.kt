@@ -1,5 +1,6 @@
 package com.spacetraveler.browser.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
@@ -173,7 +174,7 @@ class BrowserQuadRig(private val sessionTag: String) {
         fresh.components.set(freshTransform)
         val freshComponent = VideoComponent(freshMesh, freshMaterial)
         fresh.components.set(freshComponent)
-        runCatching { scene.addEntity(fresh) }
+        runCatching { scene.addRoomEntity(fresh) }
             .onFailure { Log.w(TAG, "BROWSER[$sessionTag]: addEntity 失败 -> ${it.message}") }
 
         texture = freshTexture

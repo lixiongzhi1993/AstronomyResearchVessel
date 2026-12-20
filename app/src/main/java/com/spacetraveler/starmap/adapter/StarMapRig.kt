@@ -1,5 +1,7 @@
 package com.spacetraveler.starmap.adapter
 
+import com.spacetraveler.platform.addRoomEntity
+import com.spacetraveler.platform.removeRoomEntity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -441,7 +443,7 @@ class StarMapRig internal constructor(
         // 根实体先入场景，构件随后挂到它下面；局部坐标 = 相对沙盘中心
         runCatching {
             rigRoot.components[TransformComponent::class.java]?.setPosition(anchorStageM)
-            content.addEntity(rigRoot)
+            content.addRoomEntity(rigRoot)
         }
             .onFailure { Log.w(TAG_STAR_MAP, "STARMAP: 沙盘根实体挂载失败 -> ${it.message}") }
         enqueueRadarFace()
@@ -550,7 +552,7 @@ class StarMapRig internal constructor(
         fillJob = null
         buildQueue.clear()
         // ① 先让实体从场景图上消失：此后没有任何实体引用下面这些原生资源
-        runCatching { content.removeEntity(rigRoot) }
+        runCatching { content.removeRoomEntity(rigRoot) }
         // ② 再逐个 close（贴图与网格都不在应用堆里，GC 不会回收）
         runCatching { dotSpriteTexture?.close() }
         dotSpriteTexture = null

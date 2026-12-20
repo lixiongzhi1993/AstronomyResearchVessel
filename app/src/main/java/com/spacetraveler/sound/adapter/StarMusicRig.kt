@@ -1,5 +1,6 @@
 package com.spacetraveler.sound.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
@@ -488,7 +489,7 @@ class StarMusicRig : AutoCloseable {
                 audio.volume = MASTER_VOLUME
                 audio.distanceAttenuationMode = DistanceAttenuationMode.FIXED
                 created.components[ObjectAudioComponent::class.java] = audio
-                container.addEntity(created)
+                container.addRoomEntity(created)
                 emitter = created
                 Log.i(TAG_STAR_MUSIC, "STAR-MUSIC: 音源实体已挂上（$ENTITY_NAME）")
                 created

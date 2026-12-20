@@ -78,6 +78,7 @@ import com.spacetraveler.cockpit.adapter.CockpitAssemblyRig
 import com.spacetraveler.cockpit.adapter.CockpitFixtureGrab
 import com.spacetraveler.avatar.HandFrame
 import com.spacetraveler.avatar.HandSide
+import com.spacetraveler.avatar.startForSampling
 import com.spacetraveler.avatar.adapter.HandPoseSource
 import com.spacetraveler.avatar.gesture.HandGesture
 import com.spacetraveler.avatar.gesture.HandGestureClassifier
@@ -641,7 +642,6 @@ import com.spacetraveler.window.session.PortholeWallOption
 import com.spacetraveler.window.session.WindowAttachResult
 import com.spacetraveler.window.session.WindowMoveResult
 import com.spacetraveler.window.session.clampIntoWall
-import com.spacetraveler.window.session.resnapRealWindowsToWalls
 import com.spacetraveler.window.model.MAX_SHAPES_PER_WINDOW
 import com.spacetraveler.window.model.PortholeRecord
 import com.spacetraveler.window.model.PortholeState
@@ -1000,15 +1000,13 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     /** Stage 内持续采集，后台暂停，回到前台重新取样。 */
     private val roomMonitor = RoomMonitor()
 
-    /** 重置视野后等待新一轮房间扫描完成、再对舷窗做墙面吸附的待办标记。 */
-    private val viewRecenterState = ViewRecenterState()
-
     internal suspend fun watchRoom(context: Context) {
-        stageFrame?.invalidateOrigin()
-        val pose = ensureHeadPose()
-        roomMonitor.watch(context, roomScanRetryToken, { pose.current()?.positionM ?: Vec3.ZERO },
+        ensureHeadPose()
+        roomMonitor.watch(context, roomScanRetryToken, { currentEyePositionM() },
             { cabinPortholeGrab.holdingWindow },
-            { stageFrame.mountedWindows(registry.snapshot(), session.framesByPlane) }) { outcome ->
+            { mountedWindows(registry.snapshot(), session.framesByPlane) },
+            { if (roomCalibration.protected) null else stageFrame?.roomFromStage() },
+            { roomCalibration.epoch }, roomCalibration::meshResidual) { outcome ->
             if (!usingDemoRoom || roomScanStatus.phase == RoomScanPhase.SCANNING) supplyRoom(outcome)
         }
     }
@@ -1126,7 +1124,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 读的是背板实体的**当前**变换，所以语句体在调用时才执行 ——
      * [tabletBackplate] 在源码里声明得更晚，但那时早已挂上。
      */
-    private val tabletFrameHost = TabletDeployFrameHost { tabletBackplate }
+    private val tabletFrameHost = TabletDeployFrameHost(
+        slideTarget = { tabletSlideToM?.toVec3() },
+        backplate = { if (tabletParked) null else tabletBackplate },
+    )
 
     /**
      * 商城的世界接线（购买状态 + 天体收藏卡 + 唱片机皮肤替换）。
@@ -1493,9 +1494,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 弹窗先抢、面板其次 —— 这正是 `advanceCabinEgress` 里那条顺序注释要求的次序。
      */
     private var pendingHandClick: ClickKind? = null
-
-    /** 手部数据源确认不可用（模拟器 / 没权限）：不再每帧重试创建。 */
-    private var cabinHandUnavailable: Boolean = false
 
     /**
      * 房间遮挡判定（三件套被墙挡住时隐藏）。
@@ -4131,19 +4129,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         if (!SmoothLanding.GENERATE_WORLD) return
         val docked = surfaceApproach.isDocked
         if (!docked) {
-            viewRecenterState.clearEgressHatchStowed()
             egressHatchRig?.setVisible(false)
             // 起飞即撤：不仅藏起来，还要把摆位清掉。下一次降落会按"玩家附近的底面"
             // 重新摆一次（用户 2026-12-11 要求：起飞时传送出口消失、降落时重新刷新）。
             egressHatchRig?.clearPlacement()
             egressHatchScanToken = -1
             egressPadHost.resetForNextLanding()
-            egressPromptRig?.hide()
-            egressPromptWasVisible = false
-            return
-        }
-        if (viewRecenterState.isEgressHatchStowed()) {
-            egressHatchRig?.setVisible(false)
             egressPromptRig?.hide()
             egressPromptWasVisible = false
             return
@@ -4974,15 +4965,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 调试手（`cabin hand ...`）优先：模拟器没有可动的手部关节，它是唯一能验
         // "抓住 → 跟手 → 跟手腕转"的输入。只替换输入，后面的分类 / 去抖 / 抓握全走产品路径。
         val probeFrames = cabinHandProbe.frames()
-        // 不可用只针对**真实**手部追踪：调试注入（`avatar gesture fist` / `cabin hand`）仍要走同一条出口，
-        // 否则模拟器上"握拳抓握"这条链路没有任何取证路径。
-        if (probeFrames == null && cabinHandUnavailable && cabinHandSource?.injectedGestureOrNull() == null) {
-            claimedHandPinch = false
-            cabinFistKeys.reset()
-            cabinSword.reset()
-            gestureStats.onHandSample(emptyList())
-            return emptyList<HandFrame>().also { cabinHandsFrame = it }
-        }
         val source =
             cabinHandSource
                 // ⚠️ 警告（BUG-0411，发布阻断级，禁止删除 / 改回 appContext）：
@@ -4991,21 +4973,13 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 ?: runCatching { HandPoseSource(hostContext) }
                     .onFailure { Log.w(TAG_EDITOR_HOST, "CABIN-HAND: 数据源创建失败 -> ${it.message}") }
                     .getOrNull()
-                    ?.also { candidate ->
-                        // 先登记再启动：启动失败时也保留它，调试注入仍能复用同一个数据源。
-                        cabinHandSource = candidate
-                        val started =
-                            runCatching { candidate.start() }
-                                .onFailure { Log.w(TAG_EDITOR_HOST, "CABIN-HAND: 启动失败 -> ${it.message}") }
-                                .getOrDefault(false)
-                        if (started) {
+                    ?.startForSampling { result ->
+                        if (result.getOrDefault(false)) {
                             Log.i(TAG_EDITOR_HOST, "CABIN-HAND: 手部数据源已启动（握拳抓握）")
                         } else {
-                            cabinHandUnavailable = true
-                            runCatching { candidate.stop() }
-                            Log.i(TAG_EDITOR_HOST, "CABIN-HAND: 手部追踪不可用 → 握拳抓握降级（手柄握持仍可用）")
+                            Log.w(TAG_EDITOR_HOST, "CABIN-HAND: 暂无输入通道，等待权限或追踪恢复", result.exceptionOrNull())
                         }
-                    }
+                    }?.also { cabinHandSource = it }
         if (source == null && probeFrames == null) {
             claimedHandPinch = false
             cabinFistKeys.reset()
@@ -5141,7 +5115,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         if (source == null) return "CABIN-HAND: 数据源不可用，无法注入"
         runCatching { source.injectGesture(gesture) }
             .onFailure { return "CABIN-HAND: 注入失败 -> ${it.message}" }
-        // 注入后把"不可用"降级标志保住也行：sample 的早退分支会看 injectedGestureOrNull。
         Log.i(TAG_EDITOR_HOST, "CABIN-HAND: 手势注入 = ${gesture?.name ?: "关闭"}")
         return "CABIN-HAND: 手势注入 = ${gesture?.name ?: "关闭（回到真实手部 / 手柄）"}"
     }
@@ -5366,21 +5339,17 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         return rig
     }
 
-    /**
-     * 建房间网格的逐像素遮挡体（只试一次）。
-     *
-     * **不重试**：`MeshTrackingManager.loadAllAnchors()` 是查当前已有的锚点，
-     * 没扫到就是这套房间没网格（或还在扫）。房间扫描换代时会 `sync()` 一次，
-     * 那时把 [roomOccluderRequested] 清掉即可重建（见 `sync()`）。
-     */
+    /** Update only confirmed room-local geometry. Ignore late uploads from an older calibration. */
     private fun ensureRoomOccluder() {
-        if (roomOccluderRequested || !roomMonitor.needsRefresh || usingDemoRoom) return
+        if (roomCalibration.protected || roomOccluderRequested || !roomMonitor.needsRefresh || usingDemoRoom) return
         val content = this.content ?: return
         roomOccluderRequested = true
         val scope =
             roomOccluderScope
                 ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { roomOccluderScope = it }
         val snapshot = roomMonitor.anchors
+        val ticket = roomCalibration.epoch
+        val valid = { ticket == roomCalibration.epoch && content === this.content && snapshot === roomMonitor.anchors }
         scope.launch {
             var success = false
             try {
@@ -5391,17 +5360,18 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 }
                 if (current == null) {
                     roomOccluder = RoomMeshOccluder.attach(content, snapshot, includeStructural = true,
-                        mapPoint = stageFrame.asPointMapper())
+                        currentEpoch = valid)
                     success = roomOccluder?.failedCount == 0
                 } else {
-                    success = current.refresh(snapshot)
+                    success = current.refresh(snapshot, valid)
                 }
+                if (!valid()) return@launch
                 refreshPortholeApertures(reason = "遮挡网格更新", force = true)
             } catch (failure: Exception) {
                 if (failure is kotlinx.coroutines.CancellationException) throw failure
                 Log.w(TAG_EDITOR_HOST, "ROOM-OCC: 更新失败，将重试", failure)
             } finally {
-                roomMonitor.applied(snapshot, success)
+                if (valid()) roomMonitor.applied(snapshot, success)
                 roomOccluderRequested = false
             }
         }
@@ -5450,7 +5420,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         portholeApertures += windowApertures
         if (telescope != null) portholeApertures += telescope
         portholeAperturesDirty = false
-        // 挖孔 / 恢复会调平台的同步网格加载（`loadFromMeshAnchor`），**必须在协程里**：
+        // 挖孔会重建受影响的网格，必须在协程里串行提交。
         // 2026-12-05 的 ANR 就是同类调用留在主线程上卡死 4 分钟以上。
         // 顺序由 `RoomMeshOccluder.carveMutex` 保证，这里只负责发起。
         val occluder = roomOccluder
@@ -5531,8 +5501,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             val eyeY = currentEyePositionM().y.toFloat()
             // 承载面与 [scan] / [floorY] 必须**同一坐标系**（都是 content 域），
             // 否则 `supportYM` 会拿 Stage 的家具顶面比 content 的地板（混域比整体偏 T 更糟）。
-            val contentPointOf = stageFrame.asPointMapper()
-            val slabs = RoomSupportSlabs.load(contentPointOf)
+            val slabs = RoomSupportSlabs.slabsOf(roomMonitor.anchors)
             // 装配根的 x/z：`CockpitLayout` 的三个位置常量是**相对 Stage 原点**写的，
             // 实体落在 content 域，这里把"Stage 原点"本身换到 content（= 房间向量 T）后取水平分量。
             val cockpitRootShiftM = stageFrame?.toContent(Vec3(0f, 0f, 0f))
@@ -6323,7 +6292,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     TabletPose(positionM = stored.positionM, facing = stored.facing)
                 }
             }
-        val pose = restored ?: tabletPoseNearViewer(head.positionM, head.forward)
+        val pose = restored ?: tabletPoseNearViewer(
+            stageFrame?.toContent(head.positionM) ?: head.positionM, stageFrame.toContentDirectionOrSelf(head.forward),
+        )
         // 旧记录只有朝向；新记录带完整姿态（用户 2026-12-08 起平板可跟手腕转，滚转也要留住）
         val restoredRotation =
             if (restored == null) {
@@ -6348,7 +6319,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             .onSuccess {
                 tabletRefreshPending = false
                 // 记下这次的位置：下次启动沿用它（需求 5a）
-                CabinLayoutStore.saveTablet(
+                if (!roomCalibration.protected) CabinLayoutStore.saveTablet(
                     appContext,
                     CabinLayoutStore.DevicePose(
                         positionM = pose.positionM,
@@ -6630,7 +6601,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             // （与召唤时同一条存档）
             if (facing.lengthSquared() >= MIN_FACING_LENGTH_SQUARED) {
                 runCatching {
-                        CabinLayoutStore.saveTablet(
+                        if (!roomCalibration.protected) CabinLayoutStore.saveTablet(
                             appContext,
                             CabinLayoutStore.DevicePose(
                                 positionM = position,
@@ -6922,13 +6893,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             return
         }
         roomScanStatus = outcome.status
-        outcome.scan?.let { rawScan ->
-            // ---- 房间几何：Stage → 内容空间（审查 2026-12-09 §4 B4/B5/B6） ----
-            // `sense` 报的是 Stage 坐标，而挂窗 / 摆座舱 / 算遮挡 / 挖孔全在 content 域。
-            // 不换的形态是"窗框飘在墙外 26 cm""虚影落点偏一个房间向量"（真机实测 |T|=25.6cm）。
-            // 只在**入口**换一次：下游（选墙 / 装窗 / 遮挡 / 座舱高度）一行都不用改。
-            val mappedScan = stageFrame.toContentRoomScan(rawScan)
-            scan = mappedScan
+        outcome.scan?.let { roomScan ->
+            // RoomMonitor commits room-local geometry, including stable wall IDs and apertures.
+            scan = roomScan
             cockpitOccluders = null
         }
         if (outcome.scan == null && scan == null) {
@@ -6957,11 +6924,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         }
         scanToken++
         sync()
-        if (viewRecenterState.hasPendingWallSnap() && appliedScanToken == scanToken) {
-            viewRecenterState.consumePendingWallSnap()
-            val line = resnapPortholesToNearestWalls.invoke()
-            Log.i(TAG_EDITOR_HOST, "ROOM-SCAN: 重置视野后的新墙面已应用 → $line")
-        }
     }
 
     /**
@@ -6976,8 +6938,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             Log.i(TAG_EDITOR_HOST, "ROOM-SCAN: 已经在扫描中，忽略重复的重试请求")
             return
         }
-        // 系统回正 / 玩家重扫都可能换了参考系：旧原点与缓存的稳定房间不能再用。
-        stageFrame?.invalidateOrigin()
+        // 显式重扫才清几何缓存，房间物理基准保持不变。
         roomMonitor.invalidateStable()
         roomScanStatus = RoomScanStatus.SCANNING
         roomScanRetryToken += 1
@@ -6987,107 +6948,44 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         )
     }
 
-    /**
-     * 长按 Home（系统回正）自愈入口：头显参考系在一帧内跳变时重置视野。
-     *
-     * Recenter can occur without pausing the Stage，且演示房间 / 无权限时也要能回正，
-     * 所以不要求房间监控正在运行。
-     */
+    /** A jump only asks the SDK for a physical reference. Never use head deltas to move the room. */
     fun tickRoomScanSelfHeal(nowNanos: Long = System.nanoTime()) {
         val source = headPose ?: return
-        val head = source.current() ?: return
-        if (!source.lastReadUsedFallbackPosition &&
-            roomMonitor.referenceJump(head.positionM, head.forward, nowNanos)) {
-            Log.i(TAG_EDITOR_HOST, "ROOM-SCAN: 头显参考系跳变（系统回正），重置视野")
-            resetViewOnRecenter.invoke()
-        }
+        val head = source.current()?.takeUnless { source.lastReadUsedFallbackPosition }
+        roomCalibration.observe(head, nowNanos)
     }
 
-    /**
-     * 把所有舷窗重新吸附到最近的墙面，并按设计 §6.2 挤出重叠的真实窗。
-     *
-     * 挂在 `val` lambda 上而不是再加两个成员函数：`PortholeEditorHost` 受
-     * [HostBudgetRules] 的函数数闸约束，这段是组合根编排，几何与挤出去
-     * [resnapRealWindowsToWalls] / [separateRealWindows]。
-     */
-    private val resnapPortholesToNearestWalls: () -> String = resnap@{
-        val services = roomSurfaces ?: return@resnap "舷窗吸附：房间承载面还没就绪"
-        if (services.surfaces.none { it.isWall }) return@resnap "舷窗吸附：当前没有可吸附的墙"
-        val before = registry.snapshot()
-        if (before.isEmpty()) return@resnap "舷窗吸附：当前没有舷窗"
-        val after = resnapRealWindowsToWalls(before, services.surfaces, currentEyePositionM())
-        if (after != before) {
-            registry.restore(after, registry.peekNextId())
-            session.clearHistory()
-        }
-        val moved = after.zip(before).filter { (new, old) -> new != old }.map { it.first.id }
-        val extruded =
-            after.filter { record ->
-                !record.isVirtual && !record.isAttachedToWall && record.id in moved
-            }.map { it.id }
-        portholeAperturesDirty = true
-        refreshPortholeApertures(reason = "重置视野", force = true)
-        val line =
-            "舷窗吸附：移动 ${moved.size} 扇${moved.ifEmpty { emptyList() }.joinToString("") { " #$it" }}" +
-                " · 挤出重叠 ${extruded.size} 扇${extruded.joinToString("") { " #$it" }}"
-        Log.i(TAG_EDITOR_HOST, line)
-        line
-    }
-
-    /**
-     * 长按 Home 回正后的整机重置（系统参考系已经跳变时调用）。
-     *
-     * 顺序：
-     * 1. 清掉旧 Stage→内容原点缓存，按**新头姿**把锚点模型摆到眼前 0.5 m；
-     * 2. 中止所有抓握 / 布置预览，收起除舷窗外的全部家具与召唤物
-     *    （唱片机 `dismiss()` 内部会 `stopAll()` 立即停播）；
-     * 3. 立刻按现有墙面吸附舷窗（重叠者按 §6.2 朝玩家挤出），并落盘一次布局；
-     * 4. 强制触发房间完整重扫（丢弃稳定缓存、重读 mesh 与墙壁）；扫描落地后再吸附一次，
-     *    保证新墙几何下的位置正确。
-     *
-     * @return 一行读数（同时写日志，便于 `recenter` 调试通道与 logcat 取证）
-     */
-    private val resetViewOnRecenter: () -> String = reset@{
-        stageFrame?.invalidateOrigin()
-        val viewer = baseViewerPose()
-        navAnchorDrag.reset()
-        navAnchorHandGrab.release()
-        navAnchorGripOverride = false
-        navAnchorGrabLogged = false
-        navAnchorPositionM =
-            recenterAnchorPosition(viewer.eyeM, viewer.forward, RECENTER_ANCHOR_FORWARD_M)
-        navSphereSettings.setAnchorVisible(true)
-
-        cancelHudPlacement("重置视野")
-        hudDeployedItems.clear()
-        setTabletVisible(false)
-        setCockpitGearVisible(false)
-        applyChartPresentation(deployingNow = false)
-        deployRecordPlayer(false)
-        setTelescopeDeployed(false)
-        companion?.dismiss()
-        companion?.clearFlower()
-        viewRecenterState.markEgressHatchStowed()
-        egressHatchRig?.setVisible(false)
-        egressPromptRig?.hide()
-        egressPromptWasVisible = false
-
-        tabletGrab.cancel()
-        telescopeGrab.cancel()
-        furnitureGrab.cancel()
-        egressPadGrab.cancel()
-        cabinPortholeGrab.release()
-        hudHubGrab.reset()
-        immersiveGestureTracker.reset()
-        sampleCabinLayout(flush = true)
-
-        val anchor = navAnchorPositionM?.let { "(${formatMeters(it.x)}, ${formatMeters(it.y)}, ${formatMeters(it.z)})" } ?: "未就绪"
-        val snapLine = resnapPortholesToNearestWalls.invoke()
-        viewRecenterState.markPendingWallSnap()
-        retryRoomScan(force = true, reason = "重置视野")
-        val line = "RECENTER: 锚点=$anchor 物体=已收起 $snapLine · 房间重扫=已请求"
-        Log.i(TAG_EDITOR_HOST, line)
-        line
+    internal val roomCalibration by lazy {
+        RoomCalibrationSession(appContext, roomMonitor, { stageFrame }, cancelInput = {
+            cancelHudPlacement("空间校准")
+            cockpitGrab?.releaseForHandSourceChange()
+            navAnchorDrag.reset()
+            navAnchorHandGrab.release()
+            navAnchorGripOverride = false
+            navAnchorGrabLogged = false
+            tabletGrab.cancel()
+            telescopeGrab.cancel()
+            furnitureGrab.cancel()
+            egressPadGrab.cancel()
+            cabinPortholeGrab.release()
+            hudHubGrab.reset()
+            immersiveGestureTracker.reset()
+            cabinHandsFrame = null
+            frameGaze = null
+            cabinFistKeys.reset()
+            pendingHandClick = null
+        }, unavailable = {
+            if (scan == null && roomScanStatus.phase == RoomScanPhase.SCANNING) {
+                supplyRoom(RoomScanOutcome.noWall(RoomScan("none://reference-unavailable", emptyList())))
+            }
+        }, recallControls = { head ->
+            navAnchorPositionM = recenterAnchorPosition(head.point, head.rotation.rotate(Vec3.FORWARD))
+            navSphereSettings.setAnchorVisible(true)
+            hudDeployedItems.add(HudInventoryItem.COCKPIT_GEAR)
+            cabinLayout.recallGear(head, cockpitRig)
+            setCockpitGearVisible(true)
+            Log.i(TAG_EDITOR_HOST, "[ROOM-CAL] RECENTER: controls recalled ship=$navAnchorPositionM")
+        })
     }
 
     /**
@@ -8273,7 +8171,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     " 右拳=${if (cabinFistKeys.rightFist) "是" else "否"}" +
                     " 左拳=${if (cabinFistKeys.leftFist) "是" else "否"}" +
                     " 控制手=${cabinFistKeys.controllerSide?.name ?: "无"}" +
-                    " 不可用=${cabinHandUnavailable} · ${gestureStats.summaryLine()}"
+                    " 未创建=${cabinHandSource == null} · ${gestureStats.summaryLine()}"
             DebugCommand.ResetAvatarGestureStats -> {
                 gestureStats.reset()
                 "CABIN-GESTURE: 手势计数已清零 · ${gestureStats.summaryLine()}"
@@ -8426,7 +8324,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 retryRoomScan()
                 "room retry：已请求重扫（${roomScanStatus.readout()}）"
             }
-            DebugCommand.ViewRecenter -> resetViewOnRecenter.invoke()
+            DebugCommand.RoomCalibrate -> {
+                roomCalibration.request("manual")
+                "ROOM-CAL: ${roomCalibration.status}"
+            }
+            DebugCommand.ViewRecenter -> { roomCalibration.request("debug-recenter", true); "RECENTER: 已请求空间校准" }
             DebugCommand.RoomScanUseDemo -> {
                 useDemoRoom()
                 "room demo：${roomScanStatus.readout()}"
@@ -11284,7 +11186,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         runCatching { cabinHandSource?.stop() }
             .onFailure { Log.w(TAG_EDITOR_HOST, "CABIN-HAND: 停止手部追踪失败 -> ${it.message}") }
         cabinHandSource = null
-        cabinHandUnavailable = false
         cabinFistKeys.reset()
         // 合成手跟着拆场景一起清：留着它会让下一轮首帧先抓到一只"上一轮的手"。
         cabinHandProbe.clear()
@@ -11500,8 +11401,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 }
             }
         }
-        if (!updating) restorePortholesIfNeeded()
-        if (!DEBUG_MULTI_PORTHOLE_LAYOUT) {
+        // A failed cold localization may open the UI with an empty placeholder scan.
+        // Keep the original saved windows pending until we have located their room.
+        val waitingForReference = scan.source == "none://reference-unavailable"
+        if (!waitingForReference && !portholeRestoreAttempted) restorePortholesIfNeeded()
+        if (!waitingForReference && !DEBUG_MULTI_PORTHOLE_LAYOUT) {
             installDefaultPortholes(registry, surfaces, viewer.eyeM, viewer.forward)?.let { center ->
                 val toward = center - viewer.eyeM
                 val forward = Vec3(toward.x, 0f, toward.z).normalized()
@@ -12218,8 +12122,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private val cabinLayout = CabinLayoutSession(appContext, hudDeployedItems)
 
     fun sampleCabinLayout(flush: Boolean = true) {
+        if (roomCalibration.protected) return
         cabinLayout.sample(stageFrame, headPose, cockpitRig, starMapHost,
-            if (immersiveChartActive) immersiveChartHost else null, musicBox, companion, flush)
+            if (immersiveChartActive) immersiveChartHost else null, musicBox, companion, flush, roomCalibration.anchored)
         if (immersiveChartActive && immersiveChartHost.placedByHand) immersiveAnchorPlaced = true
     }
 
@@ -17717,7 +17622,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         if (registry.snapshot().isNotEmpty()) return
         val snapshot = (if (flight == null) initialWindows else portholeStore.read()) ?: return
         val viewer = baseViewerPose()
-        val records = session.restoreLayout(snapshot, viewer.eyeM, viewer.forward)
+        val verified = EmulatorRuntime.isEmulator() && roomCalibration.recoveredSavedRoom
+        val records = session.restoreLayout(snapshot, viewer.eyeM, viewer.forward, verified)
+        if (verified) Log.i(TAG_EDITOR_HOST, "PORTHOLE-RESTORE: 已确认模拟房间，复核原墙基准")
         Log.i(TAG_EDITOR_HOST, "PORTHOLE-RESTORE: ${records.size} 扇，悬空待放置=${records.count { !it.isAttachedToWall }}")
         records.forEach { record -> Log.i(TAG_EDITOR_HOST, "PORTHOLE-RESTORE: ${describePortholeRecord(record)}") }
     }
@@ -17766,6 +17673,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * @return 是否成功（或"本来就没有窗，已清空"）
      */
     private fun writePortholes(reason: String): Boolean {
+        if (roomCalibration.protected || scan?.source == "none://reference-unavailable") return false
         // 无论成功与否都清零计时：失败时下一轮再试（每秒一次），而不是每帧重试刷日志
         portholeSaveElapsedSeconds = 0f
         if (usingDemoRoom) {
@@ -17777,7 +17685,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             portholeSaveDirty = false
             return false
         }
-        val records = session.recordsForSave()
+        val records = session.recordsForSave(rememberWalls = EmulatorRuntime.isEmulator())
         val written =
             portholeStore.write(PortholeSnapshot(records = records, nextId = registry.peekNextId()))
         Log.i(
@@ -19156,7 +19064,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     // 疾驰档（tier ≥ JUMP_SECTOR 且逼近相位不是 PERFORMANCE）改用"光束表"：
                     // 那一段窗外没有天球，光束是唯一内容，长度直接拉到能穿过整个窗
                     tier = session.tier(),
-                    shear = warpShearActive,
+                    shear = warpShearActive || session.warp.isWithinCaptureWindow,
                     // 休眠窗（视锥 + R 度外）不参与 40 Hz 轮转重烘；唤醒帧强制补一份
                     dormantWindowFlags = space?.dormantWindowFlags() ?: emptyList(),
                     // 外周窗（B 档）重烘降到 10 Hz：窗还看得见，但不需要 40 Hz 的条纹相位
@@ -19756,7 +19664,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             drainRenderTierLogs()
             return
         }
-        val skyToStage = state.skyRotation
+        val skyToStage = space?.appliedSkyRotation() ?: state.skyRotation
         // 排除"画面由 T3 地形接管"的那颗天体：它的球心方向就是脚下的地面，
         // 恒在视野内、角径又最大，会**一直**抢 `SALIENT` 角色（上限 `PROXY`），
         // 而它真正的画法是地形 —— 于是每 30 s 在 `BLOB ↔ PROXY` 之间翻一次档
@@ -19785,6 +19693,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     deltaSeconds = deltaSeconds.toDouble(),
                     candidates = candidates,
                     forward = eyeForward.toDoubleVec3(),
+                    viewLimitDegrees = scene?.activeViewDegrees ?: 69.0,
                     navTargetId = session.warp.target?.id,
                     loadEstimateSeconds =
                         session.loadEstimateSecondsOf(LegLoadStage.SYSTEM_TO_ARRIVAL),
@@ -23209,7 +23118,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         flashSwap: Boolean = true,
         location: WarpLocation = session.location,
     ) {
-        val profile = skyProfileOf(location, warpShear = warpShearActive)
+        // Retain the actual sky and deep-sky layers as the source of the radial streaks.
+        val profile = skyProfileOf(location)
         // 程序化档的天图是"这一片天"的全部内容，换个星系就必须换一张：
         // 所以判重不能只比剖面，还要比它对应的星系 id
         val proceduralGalaxyId =
@@ -23919,7 +23829,13 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             applyExteriorLightGain(exteriorTier)
         }
         // 抵达表演后仍可能等 10 秒退出。此时保留信标，不重开疾驰。
-        val flying = session.warp.isInTransit && !session.warp.isWithinCaptureWindow
+        val transit = session.warp.isInTransit && session.tier().isJump
+        val flying = transit && !session.warp.isWithinCaptureWindow
+        space?.skyLens?.advanceFlight(
+            headingFrame.inSky(session.state.value).headingDirection(),
+            transit && session.state.value.velocity.forwardKmPerSecond > 0.0,
+            deltaSeconds,
+        )
         val shearActive =
             WarpShearVision.isActive(
                 tier = session.tier(),

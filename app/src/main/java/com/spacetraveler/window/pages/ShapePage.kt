@@ -42,6 +42,7 @@ import com.spacetraveler.window.editing.PortholeEditorState
 import com.spacetraveler.window.editing.formatCentimeters
 import com.spacetraveler.window.model.MAX_SHAPE_RADIUS_M
 import com.spacetraveler.window.model.MIN_SHAPE_RADIUS_M
+import com.spacetraveler.window.model.maxShapeRadiusM
 import com.spacetraveler.window.shape.MAX_SIDE_COUNT
 import com.spacetraveler.window.shape.MIN_SIDE_COUNT
 import kotlin.math.PI
@@ -107,12 +108,13 @@ internal fun PortholeShapePage(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
+        val maxRadiusM = maxShapeRadiusM(state.polygonSideCount)
         LabeledSlider(
-            label = "尺寸",
-            valueText = formatCentimeters(state.shapeRadiusM),
-            fraction = toFraction(state.shapeRadiusM, MIN_SHAPE_RADIUS_M, MAX_SHAPE_RADIUS_M),
+            label = if (state.polygonSideCount == 4) "边长" else "尺寸",
+            valueText = formatCentimeters(state.displayedSizeM),
+            fraction = toFraction(state.shapeRadiusM, MIN_SHAPE_RADIUS_M, maxRadiusM),
             onValueChange = {
-                state.shapeRadiusM = fromFraction(it, MIN_SHAPE_RADIUS_M, MAX_SHAPE_RADIUS_M)
+                state.shapeRadiusM = fromFraction(it, MIN_SHAPE_RADIUS_M, maxRadiusM)
             },
         )
         if (state.polygonSideCount > 0) {
@@ -265,8 +267,8 @@ internal fun PointWindowPage(state: PortholeEditorState, onBack: () -> Unit) {
             vertices.forEach { drawCircle(accent, 5.dp.toPx(), it) }
         }
         Spacer(Modifier.height(8.dp))
-        LabeledSlider(label = "尺寸", valueText = formatCentimeters(state.shapeRadiusM),
-            fraction = toFraction(state.shapeRadiusM, MIN_SHAPE_RADIUS_M, MAX_SHAPE_RADIUS_M),
+        LabeledSlider(label = "尺寸", valueText = formatCentimeters(state.pointRadiusM),
+            fraction = toFraction(state.pointRadiusM, MIN_SHAPE_RADIUS_M, MAX_SHAPE_RADIUS_M),
             onValueChange = { state.shapeRadiusM = fromFraction(it, MIN_SHAPE_RADIUS_M, MAX_SHAPE_RADIUS_M) })
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TabletButton(label = "撤销", enabled = points.isNotEmpty(), modifier = Modifier.weight(1f),

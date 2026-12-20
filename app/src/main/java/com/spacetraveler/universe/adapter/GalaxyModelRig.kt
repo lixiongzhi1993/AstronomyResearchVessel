@@ -1,5 +1,7 @@
 package com.spacetraveler.universe.adapter
 
+import com.spacetraveler.platform.addRoomEntity
+import com.spacetraveler.platform.removeRoomEntity
 import com.spacetraveler.math.StructureApproachGeometry
 import android.graphics.Bitmap
 import android.util.Log
@@ -491,7 +493,7 @@ class GalaxyModelRig(
             if (world != null) {
                 world.addChild(layer.entity)
             } else {
-                content.addEntity(layer.entity)
+                content.addRoomEntity(layer.entity)
             }
             if (layer.entity.components?.get(TransformComponent::class.java) == null) {
                 Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 新建实体没有 TransformComponent —— 它会被钉在原点")
@@ -526,14 +528,14 @@ class GalaxyModelRig(
                 runCatching { previous.removeChild(layer.entity) }
                     .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 从旧宇宙世界摘除失败 -> ${it.message}") }
             } else {
-                runCatching { content.removeEntity(layer.entity) }
+                runCatching { content.removeRoomEntity(layer.entity) }
                     .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 从房间摘除失败 -> ${it.message}") }
             }
             if (world != null) {
                 world.addChild(layer.entity)
             } else {
                 // 世界还没建：留在房间里（看不见，但下一帧世界建好就会迁过去）
-                content.addEntity(layer.entity)
+                content.addRoomEntity(layer.entity)
             }
         }
         hostedWorld = world
@@ -678,7 +680,7 @@ class GalaxyModelRig(
                 runCatching { world.removeChild(layer.entity) }
                     .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 从宇宙世界摘除实体失败 -> ${it.message}") }
             } else {
-                runCatching { content.removeEntity(layer.entity) }
+                runCatching { content.removeRoomEntity(layer.entity) }
                     .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 摘除实体失败 -> ${it.message}") }
             }
             runCatching { layer.mesh.close() }

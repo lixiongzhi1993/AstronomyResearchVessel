@@ -9,6 +9,7 @@ import com.spacetraveler.window.model.PortholeState
 import com.spacetraveler.window.model.PortholeStyle
 import com.spacetraveler.window.shape.Point2
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -47,6 +48,31 @@ class PortholeBuildQueueTest {
         assertEquals(7L, first.id)
         assertEquals(1.25f, first.anchor.x, 0.0001f)
         assertEquals(8L, queue.poll()?.id)
+    }
+
+    @Test
+    fun `建树后立即移动的窗首次渲染使用存档的新重心和轮廓`() {
+        val faces = PortholeBuildQueue()
+        val initial = record(1L)
+        faces.enqueue(listOf(initial, record(2L)))
+        val delta = Point2(.17f, -.08f)
+        val latest = initial.copy(anchor = initial.anchor + delta, outline = initial.outline.map { it + delta })
+
+        assertTrue(faces.refreshIfPending(latest))
+        assertEquals(latest, faces.poll())
+        assertEquals(2L, faces.poll()?.id)
+        assertTrue(faces.isEmpty)
+    }
+
+    @Test
+    fun `换墙已作废或已经渲染的窗不被刷新操作重新入队`() {
+        val faces = PortholeBuildQueue()
+        faces.enqueue(listOf(record(1L), record(2L)))
+        faces.forget(1L)
+        assertFalse(faces.refreshIfPending(record(1L)))
+        assertEquals(2L, faces.poll()?.id)
+        assertFalse(faces.refreshIfPending(record(2L)))
+        assertTrue(faces.isEmpty)
     }
 
     @Test

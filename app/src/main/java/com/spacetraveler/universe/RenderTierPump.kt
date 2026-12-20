@@ -27,6 +27,7 @@ data class RenderTierFrameInput(
     val arrivalTier: RenderTier,
     val overBudget: Boolean = false,
     val budgetCeiling: RenderTier? = null,
+    val viewLimitDegrees: Double = RenderTargetClassifier.VIEW_HALF_ANGLE_DEG + RenderTargetClassifier.VIEW_MARGIN_DEG,
 )
 
 /**
@@ -176,6 +177,7 @@ class RenderTierPump(
                 forward = input.forward,
                 navTargetId = input.navTargetId,
                 prefetchWindowSeconds = window,
+                viewLimitDegrees = input.viewLimitDegrees,
             )
         val overBudget = input.overBudget || lastQueueSkippedByBudget > 0
         val budgetCeiling =

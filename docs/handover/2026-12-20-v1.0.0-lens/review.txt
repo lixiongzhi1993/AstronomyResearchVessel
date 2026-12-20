@@ -1,0 +1,20 @@
+         1797698862.604  7177  7177 I SpaceTraveler: PORTHOLE-SCENE: 移除舷窗 id=2
+         1797698862.611  7177  7177 I SpaceTraveler: PORTHOLE-SCENE: 窗面构建 id=1 耗时=7ms 累计最坏=348ms
+         1797698862.611  7177  7177 I SpaceTraveler: PORTHOLE-SCENE: 建窗排队 本次入队=1 待建树=1 待灌窗面=0 已建成=2
+         1797698862.613  7177  7177 I SpaceTraveler: PORTHOLE-SCENE: 新建舷窗 id=3 state=REAL host=-9223372036854775806
+         1797698862.613  7177  7177 I SpaceTraveler: PORTHOLE-SCENE: 分帧建窗 阶段=建树 本次=1 扇 耗时=0ms 待建树=0 待灌窗面=1 已建成=2 累计最坏=1128ms
+         1797698862.614  7177  7177 I SpaceTraveler: ROOM-OCC: 舷窗挖孔区 触发=布置变更 窗=1（吸附=1 离墙=1不挖） 望远镜=0 合计=1
+         1797698862.691  7177  7177 I SpaceTraveler: PORTHOLE-SCENE: 窗面构建 id=3 耗时=62ms 累计最坏=348ms
+         1797698862.691  7177  7177 I SpaceTraveler: PORTHOLE-SCENE: 分帧建窗 阶段=灌窗面 本次=1 扇 耗时=62ms 待建树=0 待灌窗面=0 已建成=3 累计最坏=1128ms
+         1797698862.692  7177  7177 I SpaceTraveler: PORTHOLE-SCENE: 活跃度 id=3 GAZE（夹角 0.0°，活跃上限 69.0°）
+         1797698862.692  7177  7177 I SpaceTraveler: PORTHOLE-SCENE: 舷窗 id=3 房间侧标定 sign=1.0（眼位沿法线 0.58 m）
+         1797698862.726  7177  7177 I SpaceTraveler: ROOM-OCC: 舷窗挖孔锚点 BED 三角形=3943→3244 顶点=2212 扫描=4.5ms 建网格=31.0ms
+         1797698863.800  7177  7177 I SpaceTraveler: ROOM-OCC: 舷窗挖孔锚点 WALL 三角形=1158→1156 顶点=1236 扫描=1.2ms 建网格=1073.1ms
+         1797698864.079  7177  7177 I SpaceTraveler: ROOM-OCC: 舷窗挖孔锚点 LAMP 三角形=1734→1718 顶点=1092 扫描=1.2ms 建网格=279.1ms
+         1797698864.105  7177  7177 I SpaceTraveler: ROOM-OCC: 舷窗挖孔锚点 PLANT 三角形=3840→3825 顶点=2483 扫描=3.3ms 建网格=25.9ms
+         1797698864.105  7177  7177 I SpaceTraveler: ROOM-OCC: 舷窗挖孔 吸附区=1 重建锚点=4 挖掉三角形=732 锚点总数=48 预筛跳过=37 建网格合计=1409.1ms 总耗时=1491.6ms
+         1797698864.113  7177  7177 I SpaceTraveler: EYE-RAY: 读数 起点=(-0.03, 1.65, 0.00) 方向=(0.78, -0.34, -0.53) 可用=true 间隔=1416ms 可用样本=8646/8647
+         1797698864.120  7177  7177 I SpaceTraveler: PORTHOLE-SAVE: 定时 落盘 窗=2 下一id=4 结果=成功
+         1797698864.120  7177  7177 I SpaceTraveler: FRAME: 间隔=1483 ms 帧体=7 ms（在等引擎 / 渲染） 明细：4ms@ST/portholeSave、1ms@ST/systemCruise、0ms@ST/updateHud、0ms@ST/advanceSession、0ms@ST/cruiseSkyUpdate、0ms@ST/cockpit、0ms@ST/skyProxy、0ms@ST/cruiseProximity、0ms@ST/renderTiers、0ms@ST/updateNavSphere、0ms@ST/warpShear、0ms@ST/windowCull
+         1797699170.916 12874 12874 I SpaceTraveler: FRAME: 间隔=1800 ms 帧体=9 ms（在等引擎 / 渲染）
+         1797699258.920 12874 12874 I SpaceTraveler: ROOM-OCC: 舷窗挖孔 吸附区=1 重建锚点=4 挖掉三角形=732 锚点总数=48 预筛跳过=37 建网格合计=220.9ms 总耗时=262.5ms

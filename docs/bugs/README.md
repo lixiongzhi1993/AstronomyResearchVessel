@@ -245,6 +245,12 @@
 | 抓握失灵十几秒、剑指后无法重抓、丢手瞬间掉抓 | [BUG-0405](BUG-0405-grab-recovery.md) |
 | 首次进舱 Age of Wonder 无声 / 启动曲淡出后静音 / 播放中但听不见 | [BUG-0401](BUG-0401-earth-opening-silent.md) |
 | 航线保存失败仍提示成功 / 清空后重启恢复旧航线 / RoutePlanStore | [BUG-0398](BUG-0398-route-save-feedback.md) |
+| 舷窗换墙立即移动 / 首次绘制滞后 / 重启后窗框偏移 / pendingFirstUpdate | [BUG-0414](BUG-0414-porthole-pending-first-update.md) |
+| 星空交替 / 透镜方块 / 光子环锯齿 / 黑洞白球 / 余光换模 | [BUG-0415](BUG-0415-black-hole-lens.md) |
+| 本机视频权限 / 空间面板按钮无响应 / SpatialStubActivity | [BUG-0416](BUG-0416-panel-permission.md) |
+| 首次授权 ANR / 开场模型 / 离墙舷窗卡顿 | [BUG-0417](BUG-0417-startup-window-mesh.md) |
+| 模拟器整机重启 / 原锚点注册失败 | [BUG-0418](BUG-0418-reboot-reference.md) |
+| 重新戴上头显 / Home 重置视野 / 全部物体偏移 / 舷窗吸到别的墙 / 房间校准 / ROOM-CAL | [BUG-0413](BUG-0413-room-relocalization.md) |
 | 重启后航线首站被旧锁定目标顶掉 / 航线草稿不再保留 / `SAVE: 星表就绪，补锁` / `pendingLockRestoreId` / `routeWithAim` | [BUG-0412](BUG-0412-route-draft-overwritten-by-restored-lock.md) |
 | **星图切换天体闪退** / 贴图就绪 / 占位球 / 已关闭的材质 / `ImmersiveSelectionBall` | [BUG-0397](BUG-0397-chart-body-material.md) |
 | 星图掐捏放大后火星显示蓝海绿地，金星出现气态巨行星条带 | [BUG-0408](BUG-0408-chart-body-appearance.md) |
@@ -929,4 +935,10 @@ python tools/index/build_index.py --check
 | [BUG-0409](BUG-0409-planet-disc-lighting.md) | 行星居中翻滚后亮面不动 | 圆面缓存遗漏天体三轴 | 1 | 已修复，模拟器已验证，待真机 | PlanetSurfaceRecipeTest、SystemSkyFromCruiseTest、火星翻滚对照 | 2026-12-18 |
 | [BUG-0410](BUG-0410-permission-focus-anr.md) | 空间授权时启动界面失焦超时 | 进舱主线程同步装配，第三次有栈采样 | 3 | 未修复 | 首次授权与已授权冷启动对照 | 2026-12-18 |
 | [BUG-0411](BUG-0411-hand-tracking-permission-never-requested.md) | 真机手势识别失效，HAND_TRACKING 权限从未申请 | HandPoseSource 拿到 applicationContext 且提前锁死 permissionRequested | 1 | 权限修复已真机验证，语义另验 | 日志 `HAND: 已请求` / `手部追踪可用`、`CABIN-GESTURE` 手帧 | 2026-12-18 |
+| [BUG-0414](BUG-0414-porthole-pending-first-update.md) | 舷窗刚换墙即移动，重启后画面变化 | 建树后窗面仍持有旧记录 | 2 | 模拟器已修复 | PortholeBuildQueueTest、双轮冷启动截图复核 | 2026-12-19 |
+| [BUG-0415](BUG-0415-black-hole-lens.md) | 近黑洞星空闪烁、星点成块、余光变白球 | 前景摘除清空透镜，方片逐角偏折，分级低估可见范围 | 1 | 模拟器已修复 | 星弧、静止万帧、斜视窗角、同角度截图与帧间隔 | 2026-12-20 |
+| [BUG-0416](BUG-0416-panel-permission.md) | 本机视频权限按钮无响应 | 面板 Activity 未接入前台权限队列 | 2 | 模拟器已修复 | 系统弹窗与拒绝回调 | 2026-12-20 |
+| [BUG-0417](BUG-0417-startup-window-mesh.md) | 开场与房间网格阻塞输入 | 主线程准备网格及重复挖孔 | 1 | 模拟器复验 | 原 ANR 未复现，编辑仍有长帧 | 2026-12-20 |
+| [BUG-0418](BUG-0418-reboot-reference.md) | 模拟器重启无法注册原锚点 | 跨进程缺少结构参考与原墙面位姿 | 1 | 模拟器复验 | 旧档升级与整机冷启均保留贴墙和悬浮窗 | 2026-12-20 |
+| [BUG-0413](BUG-0413-room-relocalization.md) | 重戴或 Home 后舷窗和舱内物体偏移 | 缺少物理空间基准，回正会收起并重吸墙 | 1 | 已修复代码，真机待验 | `RoomCalibrationTest`、模拟器校准与休眠恢复 | 2026-12-19 |
 | [BUG-0412](BUG-0412-route-draft-overwritten-by-restored-lock.md) | 重启后航线首站被旧锁定目标顶掉 | 飞行存档旧锁定与同步写盘的航线草稿首站冲突；读档补锁按旧锁定恢复，`displayedRoute` 用锁定顶掉草稿首站；锁定变更未即时写盘 | 1 | 已修复（JVM 回归锁，待模拟器复测） | `FlightRouteTest.restoredLockPrefersRouteDraftFirstStopOverStaleFlightSave`；模拟器 `N0..N1` 已复现 | 2026-12-18 |

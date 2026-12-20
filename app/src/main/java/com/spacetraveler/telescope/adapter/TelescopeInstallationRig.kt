@@ -1,5 +1,6 @@
 package com.spacetraveler.telescope.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.annotation.ExperimentalSpatialApi
 import com.pico.spatial.core.container.SpatialViewContent
@@ -405,7 +406,7 @@ class TelescopeInstallationRig private constructor(
                     transform.setQuaternion(placement.portholeRotation.toSdkQuat())
                 }
             }.onFailure { Log.w(TAG, "TELESCOPE-INSTALL: 舷窗位姿写入失败 -> ${it.message}") }
-            content.addEntity(portholeRoot)
+            content.addRoomEntity(portholeRoot)
 
             // ③ 球冠玻璃网格。分段按**几何尺寸**算：窗缘翻倍后 48 段会看出多边形棱。
             val tessellation =

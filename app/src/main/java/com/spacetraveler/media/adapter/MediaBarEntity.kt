@@ -1,5 +1,6 @@
 package com.spacetraveler.media.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.graphics.Bitmap
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
@@ -224,7 +225,7 @@ class MediaBarEntity private constructor(
                 entity.components[TransformComponent::class.java]?.setScaleVector(
                     Vector3(widthM, heightM, 1f),
                 )
-                content.addEntity(entity)
+                content.addRoomEntity(entity)
                 // 平台能命中的体积：没有它，眼追 / 捏合永远选不中这条控制条
                 // （2026-12-07 真机实测的断点就在这里，见 `interaction/SpatialClick.kt`）
                 entity.attachInteractableSurface(label = name)

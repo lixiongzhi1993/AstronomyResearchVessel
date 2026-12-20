@@ -1,5 +1,7 @@
 ﻿package com.spacetraveler.starmap.immersive.adapter
 
+import com.spacetraveler.platform.addRoomEntity
+import com.spacetraveler.platform.removeRoomEntity
 import android.content.Context
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
@@ -377,7 +379,7 @@ class ImmersiveStarMapRig(
         rigRoot.components[TransformComponent::class.java]?.setPosition(anchorM)
         contentRoot.setName("ImmersiveStarMapContent")
         rigRoot.addChild(contentRoot)
-        runCatching { content.addEntity(rigRoot) }
+        runCatching { content.addRoomEntity(rigRoot) }
             .onFailure { Log.w(TAG, "IMMERSIVE: 星图根实体挂载失败 -> ${it.message}") }
 
         textures.createSprites()
@@ -617,7 +619,7 @@ class ImmersiveStarMapRig(
         surface.dispose()
         diskMap.dispose()
         chartTextureRegisterExecutor.shutdown()
-        runCatching { content.removeEntity(rigRoot) }
+        runCatching { content.removeRoomEntity(rigRoot) }
             .onFailure { Log.w(TAG, "IMMERSIVE: 星图根实体移除失败 -> ${it.message}") }
         // 菜单 / HUD 的图是逐次光栅化出来的，不能丢给 GC（平台对象要显式关）；
         // 走退役队列，避免与仍在排队的 `setBaseColorTexture` 写入相撞。

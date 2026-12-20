@@ -333,7 +333,7 @@ interface HandJointSource {
     /**
      * 启动数据源。**幂等**。
      *
-     * @return 是否至少有一条可用通道；false 时 [sample] 恒为空列表
+     * @return 是否至少有一条可用通道；false 表示当前没有通道，异步授权后 [sample] 可以恢复
      */
     fun start(): Boolean
 
@@ -346,4 +346,13 @@ interface HandJointSource {
      * @return 有数据的手（0–2 个），顺序不保证；空列表 = 这一帧没有手
      */
     fun sample(): List<HandFrame>
+}
+
+/**
+ * 手柄启动失败时，手部权限可能还在系统队列中。保留同一实例，让后续 sample 限频检查授权。
+ * 首次启动的结果只用于诊断，生命周期仍由调用方负责，退出时必须 stop。
+ */
+internal fun <S : HandJointSource> S.startForSampling(report: (Result<Boolean>) -> Unit): S {
+    report(runCatching { start() })
+    return this
 }

@@ -1,5 +1,6 @@
 package com.spacetraveler.tablet
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
@@ -98,7 +99,7 @@ class GrabCalibrationMarkers {
                 val model = entity.components[ModelComponent::class.java]
                 transform?.setScaleVector(Vector3(0f, 0f, 0f))
                 model?.isVisible = false
-                content.addEntity(entity)
+                content.addRoomEntity(entity)
                 Slot(transform, model, material)
             }
             .onFailure { Log.w(TAG, "标点：建黄点失败 -> ${it.message}") }

@@ -1,5 +1,6 @@
 package com.spacetraveler.hud.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.graphics.Bitmap
 import android.util.Log
 import java.util.concurrent.Executor
@@ -343,7 +344,7 @@ class HudPanelEntity private constructor(
                     if (parent != null) {
                         parent.addChild(entity)
                     } else {
-                        content.addEntity(entity)
+                        content.addRoomEntity(entity)
                     }
                     Log.i(
                         TAG_HUD_PANEL,

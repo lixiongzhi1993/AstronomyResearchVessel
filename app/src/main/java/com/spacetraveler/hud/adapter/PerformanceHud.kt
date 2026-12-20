@@ -1,5 +1,6 @@
 package com.spacetraveler.hud.adapter
 
+import com.spacetraveler.platform.removeRoomEntity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -82,7 +83,7 @@ internal class PerformanceHud {
     fun close() {
         panel?.let {
             it.setVisible(false)
-            runCatching { owner?.removeEntity(it.entity) }
+            runCatching { owner?.removeRoomEntity(it.entity) }
             it.close()
         }
         panel = null

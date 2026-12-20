@@ -1,5 +1,6 @@
 package com.spacetraveler.media.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
@@ -200,7 +201,7 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
         // 立体预览要让平台按眼别取半幅，否则左右两半会被压进同一只眼。
         created.setDisplayMode(displayModeOf(project))
         fresh.components.set(created)
-        runCatching { scene.addEntity(fresh) }
+        runCatching { scene.addRoomEntity(fresh) }
             .onFailure { Log.w(TAG, "MEDIA-SCREEN: addEntity 失败 -> ${it.message}") }
         entity = fresh
         component = created

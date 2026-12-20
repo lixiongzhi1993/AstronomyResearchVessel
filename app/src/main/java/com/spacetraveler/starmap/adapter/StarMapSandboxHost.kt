@@ -1,5 +1,7 @@
 package com.spacetraveler.starmap.adapter
 
+import com.spacetraveler.platform.addRoomEntity
+import com.spacetraveler.platform.removeRoomEntity
 import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -1063,13 +1065,13 @@ class StarMapSandboxHost(
         // 背板带着面板子实体，`destroy()` 会连子树一起销毁；外面再套 `runCatching`
         // （面板实体由平板壳体那边管，可能已经先被销毁，重复销毁不应抛）
         panelBackplate?.let { backplate ->
-            runCatching { content?.removeEntity(backplate) }
+            runCatching { content?.removeRoomEntity(backplate) }
             runCatching { backplate.destroy() }
                 .onFailure { Log.w(TAG, "STARMAP: 面板背板销毁失败 -> ${it.message}") }
         }
         panelBackplate = null
         consoleArm?.let { arm ->
-            runCatching { content?.removeEntity(arm) }
+            runCatching { content?.removeRoomEntity(arm) }
             runCatching { arm.destroy() }
                 .onFailure { Log.w(TAG, "STARMAP: 桌沿支臂销毁失败 -> ${it.message}") }
         }
@@ -1275,7 +1277,7 @@ class StarMapSandboxHost(
                 setPosition(Vector3(0f, 0f, StarMapConsoleMount.PANEL_STANDOFF_M))
             }
             backplate.addChild(entity)
-            sceneContent.addEntity(backplate)
+            sceneContent.addRoomEntity(backplate)
             panelBackplate = backplate
             panelAttached = true
             attachConsoleArm(sceneContent)
@@ -1311,7 +1313,7 @@ class StarMapSandboxHost(
             val arm = ModelEntity(mesh = mesh, material = material)
             arm.setName("StarMapConsoleArm")
             arm.components[TransformComponent::class.java]?.setPosition(consoleArmPositionM(anchor))
-            sceneContent.addEntity(arm)
+            sceneContent.addRoomEntity(arm)
             consoleArm = arm
             // 记下资源本体：实体只是引用，`dispose()` 必须拿得到才能 close
             consoleArmMesh = mesh

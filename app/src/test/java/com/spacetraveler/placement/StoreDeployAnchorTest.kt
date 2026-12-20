@@ -22,6 +22,16 @@ class StoreDeployAnchorTest {
             facing = Vec3(-0.7071068f, 0f, 0.7071068f),
         )
 
+    @Test fun oppositeSidesFollowTheTabletAfterTurning() {
+        for (direction in listOf(frame.facing, Vec3.RIGHT, -Vec3.RIGHT, Vec3.FORWARD)) {
+            val tablet = frame.copy(facing = direction)
+            val right = Vec3.cross(Vec3.UP, direction).normalized()
+            fun x(slot: StoreDeploySlot) = Vec3.dot(StoreDeployLayout.anchorOf(tablet, slot) - tablet.centerM, right)
+            assertTrue(x(StoreDeploySlot.TURNTABLE) < -.304f)
+            assertTrue(x(StoreDeploySlot.PERCH) > .304f)
+        }
+    }
+
     @Test
     fun `三格都与平板同高`() {
         StoreDeploySlot.entries.forEach { slot ->

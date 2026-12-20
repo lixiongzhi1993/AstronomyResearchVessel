@@ -1,5 +1,8 @@
 package com.spacetraveler.content
 
+import com.spacetraveler.platform.RoomWorldRoot
+import com.spacetraveler.platform.addRoomEntity
+import com.spacetraveler.platform.removeRoomEntity
 import com.spacetraveler.tutorial.TUTORIAL_TABLET
 import com.spacetraveler.tutorial.TUTORIAL_CONSOLE
 
@@ -339,6 +342,20 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (loading) DisposableEffect(view, editor) {
+        val observer = view.viewTreeObserver
+        val listener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { focused ->
+            if (focused && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                editor.roomCalibration.request("focus")
+            }
+        }
+        observer.addOnWindowFocusChangeListener(listener)
+        onDispose { if (observer.isAlive) observer.removeOnWindowFocusChangeListener(listener) }
+    }
+    if (loading) LaunchedEffect(editor, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { editor.roomCalibration.run() }
+    }
     if (loading) LaunchedEffect(editor, lifecycle, editor.roomScanRetryToken) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             editor.watchRoom(context)
@@ -451,8 +468,8 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
                 // 房间扫描自愈：**必须在这里**（而不是 `advanceFlight` 里）。
                 // 无墙时 `flight == null`，`advanceFlight` 整段不跑，而"无墙 → 没有飞行会话"
                 // 正是要自愈的那个状态（BUG-0313：HUD / 手部 / 平板抓握全部停摆）。
-                editor.tickRoomScanSelfHeal()
-                if (hadFlight && editor.flight != null) {
+                if (opening == null || opening.loading) editor.tickRoomScanSelfHeal()
+                if (hadFlight && editor.flight != null && !editor.roomCalibration.busy) {
                     editor.advanceFlight(deltaSeconds)
                     // 穹顶跟眼：与舷窗同一条规则（球心在眼睛上），否则走到 6 m 外会看到球的背面
                     scene.followEye(editor.currentEyePositionM())
@@ -491,11 +508,11 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
             // 下面那条指针事件诊断是第三个块（只读、不消费），互不影响。
             .spatialHoverInput(
                 context,
-                { x, y, z -> editor.spatialInputHub.spacePointOf(x, y, z) },
+                { x, y, z -> if (editor.roomCalibration.busy) null else editor.spatialInputHub.spacePointOf(x, y, z) },
             ) { point, _, _ -> editor.spatialInputHub.hoverAt(point) }
             .spatialTapInput(
                 context,
-                { x, y, z -> editor.spatialInputHub.spacePointOf(x, y, z) },
+                { x, y, z -> if (editor.roomCalibration.busy) null else editor.spatialInputHub.spacePointOf(x, y, z) },
             ) { click -> editor.spatialInputHub.tapAt(click) }
             .pointerInput(Unit) {
                 detectSpatialPointerEvent(context) { events ->
@@ -545,6 +562,7 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
             scene.starTexture = skyTexture
             scene.catalog = catalog
             // `initial` 会晚于上面那个 LaunchedEffect 执行，所以这里再同步一次
+            RoomWorldRoot.install(content)
             scene.attach(content)
             scene.sync()
             // 色调映射 A/B 探针（见 `MaterialProbe.runToneMappingProbe`）：用当前眼位摆，保证在视野里。
@@ -564,6 +582,7 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
         },
         // 这个参数是 initial（suspend）：只执行一次
         { content, attachments ->
+            RoomWorldRoot.install(content)
             scene.attach(content)
             scene.sync()
             // 起一次 PortalMaterial 可达性自检（反射路径，见 universe/PortalMaterialProbe.kt）。
@@ -941,9 +960,9 @@ private class StageSceneHolder {
      * 摘实体 ≠ 释放资源：这里只让它们不再被绘制，真正的 `close()` 在 [release]。
      */
     private fun detachEntities(content: SpatialViewContent) {
-        dome?.let(content::removeEntity)
+        dome?.let(content::removeRoomEntity)
         dome = null
-        starPoints?.let(content::removeEntity)
+        starPoints?.let(content::removeRoomEntity)
         starPoints = null
     }
 
@@ -1046,7 +1065,7 @@ private class StageSceneHolder {
                 material = material,
                 mesh = sphereMesh,
             )
-        content.addEntity(entity)
+        content.addRoomEntity(entity)
         dome = entity
 
         // 星点：几何四边形，半径略小于银河带球（避免共面闪烁）
@@ -1073,7 +1092,7 @@ private class StageSceneHolder {
                 val pointEntity =
                     ModelEntity(mesh = pointsMesh, material = pointsMaterial)
                         .apply { setName("DomeStarPoints") }
-                content.addEntity(pointEntity)
+                content.addRoomEntity(pointEntity)
                 starPoints = pointEntity
             }
                 .onFailure { Log.w(TAG, "sky dome 星点 mesh 创建失败 -> ${it.message}") }

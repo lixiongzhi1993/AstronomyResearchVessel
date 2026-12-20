@@ -2,7 +2,6 @@ package com.spacetraveler.room.adapter
 
 import android.util.Log
 import com.pico.spatial.core.math.Vector3
-import com.pico.spatial.sense.mesh.MeshAnchor
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.toVec3
 import com.spacetraveler.room.HorizontalKind
@@ -35,7 +34,7 @@ import kotlin.math.abs
  *
  * 1. **锚点定性**：看**主导语义**挑出墙 / 门 / 窗，地板单独留作"这一间屋"的范围；
  *    柜子、灯、窗帘的竖直面在几何上和墙一样大，不靠语义分不出来。
- * 2. **顶点进 Stage 坐标**：`p = position + q.rotate(v × scale)`。
+ * 2. **顶点进房间坐标**：`p = position + q.rotate(v × scale)`。
  *    `MeshAnchor` 的顶点是 anchor 局部坐标，直接用会整体偏移（场景还带约 160° 的 Y 旋转）。
  * 3. **按面法线聚类**：只留"竖着"的三角形（`|n.y| < [VERTICAL_NORMAL_MAX_Y]`），
  *    法线方向一致且平面偏移接近的归为一组。法线先做**规范化定向**
@@ -52,8 +51,8 @@ import kotlin.math.abs
  * 墙面判断只要区分"竖直的大面"和"家具侧面 / 天花 / 地面"，不需要毫米级精度。
  * 阈值全部提炼成下面带注释的常量，调的时候改常量，不要在多处写魔法数。
  */
-fun RoomScan.Companion.fromMesh(
-    anchors: List<MeshAnchor>, viewer: Vec3 = Vec3.ZERO, verbose: Boolean = true,
+internal fun RoomScan.Companion.fromMesh(
+    anchors: List<RoomMesh>, viewer: Vec3 = Vec3.ZERO, verbose: Boolean = true,
 ): RoomScan {
     val clusters = mutableListOf<WallCluster>()
     val floorRects = mutableListOf<FloorRect>()
@@ -64,22 +63,9 @@ fun RoomScan.Companion.fromMesh(
     var verticalTriangleCount = 0
 
     for (anchor in anchors) {
-        val transform = anchor.transform ?: continue
-        val position = transform.position ?: continue
-        val quaternion = transform.quaternion ?: continue
-        val scale = transform.scale ?: Vector3.ONE
-        val vertices = anchor.vertices ?: continue
-        val indices = anchor.indices ?: continue
-
+        val indices = anchor.indices
         anchorCount++
-        // 顶点只转一次：一个 anchor 的三角形共享顶点，写在循环里会重复算 O(indices) 次。
-        // 这里也是 SDK → 本项目类型的边界：转换后全部算法走 Vec3（见 `platform/VectorBridge.kt`）
-        val localToStage =
-            Array(vertices.size) { i ->
-                val local = vertices[i]
-                val scaled = Vector3(local.x * scale.x, local.y * scale.y, local.z * scale.z)
-                position.plus(quaternion.rotateVector(scaled)).toVec3()
-            }
+        val localToRoom = Array(anchor.vertices.size) { i -> anchor.point(anchor.vertices[i]) }
 
         val dominant = anchor.dominantSemantic()
         // 地板 / 天花板先记下来：
@@ -87,8 +73,8 @@ fun RoomScan.Companion.fromMesh(
         // - 两者都是可以装舷窗的承载面（上下的舷窗靠它们定位）。
         if (dominant == SEMANTIC_FLOOR || dominant == SEMANTIC_CEILING) {
             val kind = if (dominant == SEMANTIC_FLOOR) HorizontalKind.FLOOR else HorizontalKind.CEILING
-            HorizontalSurface.of(kind, localToStage, "$dominant(mesh)")?.let(horizontalCandidates::add)
-            if (kind == HorizontalKind.FLOOR) FloorRect.of(localToStage)?.let(floorRects::add)
+            HorizontalSurface.of(kind, localToRoom, "$dominant(mesh)")?.let(horizontalCandidates::add)
+            if (kind == HorizontalKind.FLOOR) FloorRect.of(localToRoom)?.let(floorRects::add)
             continue
         }
 
@@ -101,9 +87,9 @@ fun RoomScan.Companion.fromMesh(
 
         var i = 0
         while (i + 2 < indices.size) {
-            val a = localToStage.getOrNull(indices[i])
-            val b = localToStage.getOrNull(indices[i + 1])
-            val c = localToStage.getOrNull(indices[i + 2])
+            val a = localToRoom.getOrNull(indices[i])
+            val b = localToRoom.getOrNull(indices[i + 1])
+            val c = localToRoom.getOrNull(indices[i + 2])
             i += 3
             if (a == null || b == null || c == null) continue
 
@@ -461,8 +447,8 @@ private class FloorRect(
  * `MeshAnchor.semantics` 是**按顶点**给的：一个 320 顶点的柜子锚点会给出 320 个 `CABINET`。
  * 所以不能"锚点里出现 WALL 就当墙"，必须看主导标签。
  */
-internal fun MeshAnchor.dominantSemantic(): String {
-    val labels = semantics ?: return SEMANTIC_NONE
+internal fun RoomMesh.dominantSemantic(): String {
+    val labels = semantics
     if (labels.isEmpty()) return SEMANTIC_NONE
     return labels.groupingBy { it.name }.eachCount().maxByOrNull { it.value }?.key ?: SEMANTIC_NONE
 }

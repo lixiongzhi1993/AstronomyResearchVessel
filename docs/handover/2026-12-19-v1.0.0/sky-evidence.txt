@@ -1,0 +1,90 @@
+ok: status
+档位=SUBLIGHT 速度=0.0km/s 纵向=+0.0km/s 杆位=0.50 船头=(0.78, -0.63, -0.05) 世界速度=(0.0, 0.0, 0.0)km/s 干扰=是 锥=否 船位=(-0.00000, -0.00000, -0.00000)AU 到主星=0.00000AU 天体=3 弧=2 离地=(虚拟)未知黑洞-IV-J054521-385740-30M1X:离面 430 m 超巡=300…17831km/s
+ok: sky follow status
+SKY-FOLLOW: 星系=chart:group/1014/g0 半径=8.150 kpc 高度=0.000 kpc 方位=0.0° 桶=chart:group/1014/g0|r27|h0 窗外键=chart:group/1014/g0|r27|h0 待烘键=chart:group/1014/g0|r27|h0 里程=0.000 ly
+ok: render tier
+活跃度 · 阈值 69.0°（55° FOV + 10°R + 4°双眼） 自动 · 注视分区 8.0°（全角 16.0°） · 眼位=可信 · 窗1=GAZE(0.0°)
+ok: render tiers
+渲染分级 · 模式=auto（新分级） 本帧=3(累计=3) 主=无 显著=0 次=0 背景=3 · 装载 就位=0 在建=0 排队=0 失败=0 · 预算上限=低模 已持续=78.1s 抵达定档=未定档 帧预算=6.0ms · 实际=3[贴片=3]
+ok: porthole side
+舷窗侧位 · 窗=1 窗心=(0.697, 1.127, 0.751)m 右=(0.000, -0.000, 1.000) 上=(0.000, 1.000, 0.000) 法线=(-1.000, 0.000, 0.000) 半宽=1.100m 半高=0.680m 带宽=0.070m 距窗面=1.03 m（几何=房间侧） 判定=房间侧 显示=星空 面=星空 面可见=true Portal=开 侧=房间
+ok: surface where
+SURFACE：天体=(虚拟)未知黑洞-IV-J054521-385740-30M1X 纬度=-0.0000° 经度=180.0000° 离地=429.9m（离面=429.9m，接触面高=0.0m）表面带=否（半角=72.50°，用 `land <高度m>` 贴上去） 档位=SUBLIGHT 着陆=未着陆
+  航向=— 俯仰=-90.00° 翻滚=—（船头近垂直，航向不唯一）
+ok: res
+RES: CPU 单核=28.0% 整机=7.0%（4 核）窗口=1.11s 线程=93 峰值单核=299.7%
+RES: 内存 PSS=501.3MB（Java=61.5 Native=7.1 图形=0.0）RSS=652.6MB 峰值RSS=1229.5MB 峰值PSS=768.1MB
+RES: 帧 样本=240 间隔均=231.5ms p95=533.3 最大=550.0 帧体均=106.3ms 最大=513.6 → 4.3fps 本段最长间隔=2133.3ms
+RES: 回调间隔 样本=3953 1%Low=1.5 0.1%Low=0.7 超50ms=1009 超100ms=936
+RES: GPU 占用=不可用（无厂商计数节点，模拟器即此类）图形内存=0.0MB
+RES: 热线程 process-resourc=4.5% HeapTaskDaemon=3.7% AndroidUI=3.6% binder:16708_4=0.9% Network=0.9%
+RES: 兄弟进程=无（没有 :gpu / Gecko 子进程在跑）
+PERF-MOD: 当前全开（`perf module <key> off` 关掉一个）
+
+control/log.txt
+1797673415.032 13657 13657 I SpaceTraveler: RENDER-TARGET: 主=无 显著=无 次=0[] 背景=3 预算=无 来源=NONE
+1797673416.142 13657 13657 I SpaceTraveler: FRAME: 间隔=33 ms 帧体=504 ms（本帧逻辑偏重） 明细：502ms@ST/systemCruise、502ms@ST/cruiseSkyUpdate、0ms@ST/updateHud、0ms@ST/cockpit、0ms@ST/skyProxy、0ms@ST/renderTiers、0ms@ST/updateNavSphere、0ms@ST/cruiseProximity、0ms@ST/starMap、0ms@ST/starAnimation、0ms@ST/cruiseSkyBodies、0ms@ST/advanceSession
+1797673416.178 13657 13657 I SpaceTraveler: DEBUG-CMD: 执行「perf off」→ PERF: 逐组件统计已关（已累积 888 帧样本，仍可 `perf report`；清空用 `perf reset`）
+1797673416.692 13657 13657 I SpaceTraveler: RENDER-TARGET: 主=无 显著=chart:group/1014/g0/s4 A(低模 θ_phys=90.00° θ_disp=60.00° 视线=105.4°) 次=0[] 背景=2 预算=无 来源=NONE
+1797673417.226 13657 13657 I SpaceTraveler: RENDER-TARGET: 主=无 显著=无 次=0[] 背景=3 预算=无 来源=NONE
+1797673476.364 13657 13657 W SpaceTraveler: SKY-LENS: 更新失败 Check failed.
+
+unmodified/log.txt
+1797673607.657 16708 16708 I SpaceTraveler: RENDER-TARGET: 主=无 显著=无 次=0[] 背景=3 预算=无 来源=NONE
+1797673613.083 16708 16708 I SpaceTraveler: SKY-LENS: 半角=82.04931 顶点=4223 快照=3ms 提交=7ms
+1797673613.216 16708 16708 I SpaceTraveler: SKY-LENS: 半角=82.04931 顶点=67876 快照=2ms 提交=4ms
+1797673613.756 16708 16708 W SpaceTraveler: SKY-LENS: 更新失败 Check failed.
+
+flicker/ab.log
+1797674048.498 ok: perf module bodies off PERF-MOD: bodies（天体模型（恒星 / 行星 / 致密天体 / 停靠结构））-> 关 · 显隐：无显隐指令（只停主线程更新，绘制仍在）
+1797674051.511 ok: render tiers 渲染分级 · 模式=auto（新分级） 本帧=3(累计=3) 主=无 显著=0 次=0 背景=3 · 装载 就位=0 在建=0 排队=0 失败=0 · 预算上限=低模 已持续=0.4s 抵达定档=未定档 帧预算=6.0ms · 实际=3[贴片=3]
+1797674051.565 ok: res RES: CPU 单核=43.2% 整机=10.8%（4 核）窗口=1.06s 线程=94 峰值单核=299.7% RES: 内存 PSS=496.4MB（Java=56.8 Native=6.8 图形=0.0）RSS=647.9MB 峰值RSS=1229.5MB 峰值PSS=768.1MB RES: 帧 样本=240 间隔均=183.8ms p95=533.3 最大=533.3 帧体均=80.6ms 最大=509.3 → 5.4fps 本段最长间隔=2133.3ms RES: 回调间隔 样本=2033 1%Low=1.3 0.1%Low=0.7 超50ms=845 超100ms=826 RES:
+1797674073.065 ok: res RES: CPU 单核=39.8% 整机=9.9%（4 核）窗口=1.11s 线程=94 峰值单核=299.7% RES: 内存 PSS=499.2MB（Java=59.5 Native=7.0 图形=0.0）RSS=667.4MB 峰值RSS=1229.5MB 峰值PSS=768.1MB RES: 帧 样本=240 间隔均=31.5ms p95=66.7 最大=116.7 帧体均=3.3ms 最大=12.0 → 31.8fps 本段最长间隔=2133.3ms RES: 回调间隔 样本=2842 1%Low=1.4 0.1%Low=0.7 超50ms=868 超100ms=827 RES: GPU
+1797674073.171 ok: sky follow status SKY-FOLLOW: 星系=chart:group/1014/g0 半径=8.150 kpc 高度=0.000 kpc 方位=0.0° 桶=chart:group/1014/g0|r27|h0 窗外键=chart:group/1014/g0|r27|h0 待烘键=chart:group/1014/g0|r27|h0 里程=0.000 ly
+1797674073.223 ok: perf module bodies on PERF-MOD: bodies（天体模型（恒星 / 行星 / 致密天体 / 停靠结构））-> 开 · 显隐：无显隐指令（只停主线程更新，绘制仍在）
+1797674078.223 ok: perf module sky off PERF-MOD: sky（背景天空球（天图 / 星点 / 星云 / 深空））-> 关 · 显隐：无显隐指令（只停主线程更新，绘制仍在）
+1797674081.25 ok: render tiers 渲染分级 · 模式=auto（新分级） 本帧=3(累计=3) 主=无 显著=0 次=0 背景=3 · 装载 就位=0 在建=0 排队=0 失败=0 · 预算上限=低模 已持续=0.1s 抵达定档=未定档 帧预算=6.0ms · 实际=3[贴片=3]
+1797674081.301 ok: res RES: CPU 单核=39.3% 整机=9.8%（4 核）窗口=1.07s 线程=94 峰值单核=299.7% RES: 内存 PSS=502.8MB（Java=63.1 Native=7.0 图形=0.0）RSS=654.4MB 峰值RSS=1229.5MB 峰值PSS=768.1MB RES: 帧 样本=240 间隔均=46.3ms p95=66.7 最大=550.0 帧体均=9.6ms 最大=508.6 → 21.6fps 本段最长间隔=2133.3ms RES: 回调间隔 样本=2962 1%Low=1.4 0.1%Low=0.7 超50ms=879 超100ms=836 RES: GP
+1797674103.673 ok: res RES: CPU 单核=44.4% 整机=11.1%（4 核）窗口=1.13s 线程=94 峰值单核=299.7% RES: 内存 PSS=491.5MB（Java=51.7 Native=7.0 图形=0.0）RSS=643.6MB 峰值RSS=1229.5MB 峰值PSS=768.1MB RES: 帧 样本=240 间隔均=28.9ms p95=50.0 最大=100.0 帧体均=2.8ms 最大=13.2 → 34.6fps 本段最长间隔=2133.3ms RES: 回调间隔 样本=3764 1%Low=1.5 0.1%Low=0.7 超50ms=906 超100ms=836 RES: GP
+1797674103.731 ok: sky follow status SKY-FOLLOW: 星系=chart:group/1014/g0 半径=8.150 kpc 高度=0.000 kpc 方位=0.0° 桶=chart:group/1014/g0|r27|h0 窗外键=chart:group/1014/g0|r27|h0 待烘键=chart:group/1014/g0|r27|h0 里程=0.000 ly
+1797674103.759 ok: perf module sky on PERF-MOD: sky（背景天空球（天图 / 星点 / 星云 / 深空））-> 开 · 显隐：无显隐指令（只停主线程更新，绘制仍在）
+1797674109.157 ok: render tiers 渲染分级 · 模式=auto（新分级） 本帧=3(累计=3) 主=无 显著=0 次=0 背景=3 · 装载 就位=0 在建=0 排队=0 失败=0 · 预算上限=低模 已持续=27.6s 抵达定档=未定档 帧预算=6.0ms · 实际=3[贴片=3]
+1797674109.688 ok: res RES: CPU 单核=30.5% 整机=7.6%（4 核）窗口=1.08s 线程=94 峰值单核=299.7% RES: 内存 PSS=501.3MB（Java=61.6 Native=7.0 图形=0.0）RSS=652.5MB 峰值RSS=1229.5MB 峰值PSS=768.1MB RES: 帧 样本=240 间隔均=46.9ms p95=83.3 最大=550.0 帧体均=11.2ms 最大=507.3 → 21.3fps 本段最长间隔=2133.3ms RES: 回调间隔 样本=3793 1%Low=1.5 0.1%Low=0.7 超50ms=915 超100ms=845 RES: G
+1797674139.945 ok: res RES: CPU 单核=14.8% 整机=3.7%（4 核）窗口=1.08s 线程=94 峰值单核=299.7% RES: 内存 PSS=492.7MB（Java=52.9 Native=7.1 图形=0.0）RSS=643.9MB 峰值RSS=1229.5MB 峰值PSS=768.1MB RES: 帧 样本=240 间隔均=162.8ms p95=533.3 最大=550.0 帧体均=72.7ms 最大=513.6 → 6.1fps 本段最长间隔=2133.3ms RES: 回调间隔 样本=3891 1%Low=1.5 0.1%Low=0.7 超50ms=975 超100ms=902 RES:
+1797674140.023 ok: sky follow status SKY-FOLLOW: 星系=chart:group/1014/g0 半径=8.150 kpc 高度=0.000 kpc 方位=0.0° 桶=chart:group/1014/g0|r27|h0 窗外键=chart:group/1014/g0|r27|h0 待烘键=chart:group/1014/g0|r27|h0 里程=0.000 ly
+
+flicker/after.log
+1797674150.275 16708 16708 I SpaceTraveler: EYE-RAY: 读数 起点=(0.00, 1.93, 0.00) 方向=(0.00, -0.31, -0.95) 可用=true 间隔=497ms 可用样本=3022/3023
+1797674150.275 16708 16708 I SpaceTraveler: FRAME: 间隔=17 ms 帧体=504 ms（本帧逻辑偏重） 明细：502ms@ST/systemCruise、501ms@ST/cruiseSkyUpdate、1ms@ST/updateHud、0ms@ST/cockpit、0ms@ST/skyProxy、0ms@ST/updateNavSphere、0ms@ST/renderTiers、0ms@ST/cruiseProximity、0ms@ST/warpShear、0ms@ST/advanceSession、0ms@ST/cruiseSkyBodies、0ms@ST/starAnimation
+1797674150.820 16708 16708 I SpaceTraveler: EYE-RAY: 读数 起点=(0.00, 1.93, 0.00) 方向=(0.00, -0.31, -0.95) 可用=true 间隔=538ms 可用样本=3024/3025
+1797674150.820 16708 16708 I SpaceTraveler: HUD-EYE 屏=— 行=— uv=— 最近屏=无几何 画=0/4 | 眼追 起点=(-0.34, 1.93, -0.53) 方向=(0.84, -0.31, 0.44) 样本龄=5ms | 稳定 原始=(0.84, -0.31, 0.44) 滤波=(0.84, -0.31, 0.44) 压掉=0.0° 跳变=否 退化=否 样本率=0.0Hz | 起点 HUD眼位=(-0.34, 1.93, -0.53) 差=0.000m 取=EYE_POSE | 头向=(0.84, -0.31, 0.44) 眼头夹角=0.02° | 指向=眼追
+1797674151.325 16708 16708 I SpaceTraveler: EYE-RAY: 读数 起点=(0.00, 1.93, 0.00) 方向=(0.00, -0.31, -0.95) 可用=true 间隔=503ms 可用样本=3025/3026
+1797674151.325 16708 16708 I SpaceTraveler: FRAME: 间隔=17 ms 帧体=503 ms（本帧逻辑偏重） 明细：501ms@ST/systemCruise、501ms@ST/cruiseSkyUpdate、0ms@ST/updateHud、0ms@ST/skyProxy、0ms@ST/cockpit、0ms@ST/updateNavSphere、0ms@ST/renderTiers、0ms@ST/cruiseProximity、0ms@ST/starMap、0ms@ST/warpShear、0ms@ST/cruiseSkyBodies、0ms@ST/starAnimation
+1797674151.850 16708 16708 I SpaceTraveler: EYE-RAY: 读数 起点=(0.00, 1.93, 0.00) 方向=(0.00, -0.31, -0.95) 可用=true 间隔=510ms 可用样本=3027/3028
+1797674151.850 16708 16708 I SpaceTraveler: HUD-EYE 屏=— 行=— uv=— 最近屏=无几何 画=0/4 | 眼追 起点=(-0.34, 1.93, -0.53) 方向=(0.84, -0.31, 0.44) 样本龄=3ms | 稳定 原始=(0.84, -0.31, 0.44) 滤波=(0.84, -0.31, 0.44) 压掉=0.0° 跳变=否 退化=否 样本率=0.0Hz | 起点 HUD眼位=(-0.34, 1.93, -0.53) 差=0.000m 取=EYE_POSE | 头向=(0.84, -0.31, 0.44) 眼头夹角=0.02° | 指向=眼追
+1797674152.358 16708 16708 I SpaceTraveler: EYE-RAY: 读数 起点=(0.00, 1.93, 0.00) 方向=(0.00, -0.31, -0.95) 可用=true 间隔=495ms 可用样本=3028/3029
+1797674152.358 16708 16708 I SpaceTraveler: FRAME: 间隔=17 ms 帧体=504 ms（本帧逻辑偏重） 明细：501ms@ST/systemCruise、501ms@ST/cruiseSkyUpdate、0ms@ST/skyProxy、0ms@ST/updateHud、0ms@ST/cockpit、0ms@ST/starAnimation、0ms@ST/updateNavSphere、0ms@ST/cruiseProximity、0ms@ST/renderTiers、0ms@ST/warpShear、0ms@ST/starMap、0ms@ST/advanceSession
+1797674152.908 16708 16708 I SpaceTraveler: EYE-RAY: 读数 起点=(0.00, 1.93, 0.00) 方向=(0.00, -0.31, -0.95) 可用=true 间隔=524ms 可用样本=3030/3031
+1797674152.908 16708 16708 I SpaceTraveler: HUD-EYE 屏=— 行=— uv=— 最近屏=无几何 画=0/4 | 眼追 起点=(-0.34, 1.93, -0.53) 方向=(0.84, -0.31, 0.44) 样本龄=6ms | 稳定 原始=(0.84, -0.31, 0.44) 滤波=(0.84, -0.31, 0.44) 压掉=0.0° 跳变=否 退化=否 样本率=0.0Hz | 起点 HUD眼位=(-0.34, 1.93, -0.53) 差=0.000m 取=EYE_POSE | 头向=(0.84, -0.31, 0.44) 眼头夹角=0.02° | 指向=眼追
+1797674153.433 16708 16708 I SpaceTraveler: EYE-RAY: 读数 起点=(0.00, 1.93, 0.00) 方向=(0.00, -0.31, -0.95) 可用=true 间隔=503ms 可用样本=3032/3033
+1797674153.433 16708 16708 I SpaceTraveler: FRAME: 间隔=500 ms 帧体=4 ms（在等引擎 / 渲染） 明细：1ms@ST/systemCruise、1ms@ST/cruiseSkyUpdate、0ms@ST/cockpit、0ms@ST/updateHud、0ms@ST/skyProxy、0ms@ST/updateNavSphere、0ms@ST/renderTiers、0ms@ST/cruiseProximity、0ms@ST/cruiseSkyBodies、0ms@ST/starAnimation、0ms@ST/warpShear、0ms@ST/advanceSession
+1797674153.942 16708 16708 I SpaceTraveler: EYE-RAY: 读数 起点=(0.00, 1.93, 0.00) 方向=(0.00, -0.31, -0.95) 可用=true 间隔=502ms 可用样本=3033/3034
+1797674153.942 16708 16708 I SpaceTraveler: HUD-EYE 屏=— 行=— uv=— 最近屏=无几何 画=0/4 | 眼追 起点=(-0.34, 1.93, -0.53) 方向=(0.84, -0.31, 0.44) 样本龄=12ms | 稳定 原始=(0.84, -0.31, 0.44) 滤波=(0.84, -0.31, 0.44) 压掉=0.0° 跳变=否 退化=否 样本率=0.0Hz | 起点 HUD眼位=(-0.34, 1.93, -0.53) 差=0.000m 取=EYE_POSE | 头向=(0.84, -0.31, 0.44) 眼头夹角=0.02° | 指向=眼追
+1797674154.491 16708 16708 I SpaceTraveler: EYE-RAY: 读数 起点=(0.00, 1.93, 0.00) 方向=(0.00, -0.31, -0.95) 可用=true 间隔=523ms 可用样本=3035/3036
+1797674154.491 16708 16708 I SpaceTraveler: FRAME: 间隔=500 ms 帧体=4 ms（在等引擎 / 渲染） 明细：1ms@ST/systemCruise、1ms@ST/cruiseSkyUpdate、0ms@ST/updateHud、0ms@ST/skyProxy、0ms@ST/cockpit、0ms@ST/updateNavSphere、0ms@ST/cruiseProximity、0ms@ST/renderTiers、0ms@ST/warpShear、0ms@ST/starAnimation、0ms@ST/advanceSession、0ms@ST/starMap
+1797674155.008 16708 16708 I SpaceTraveler: EYE-RAY: 读数 起点=(0.00, 1.93, 0.00) 方向=(0.00, -0.31, -0.95) 可用=true 间隔=532ms 可用样本=3036/3037
+1797674155.008 16708 16708 I SpaceTraveler: HUD-EYE 屏=— 行=— uv=— 最近屏=无几何 画=0/4 | 眼追 起点=(-0.34, 1.93, -0.53) 方向=(0.84, -0.31, 0.44) 样本龄=5ms | 稳定 原始=(0.84, -0.31, 0.44) 滤波=(0.84, -0.31, 0.44) 压掉=0.0° 跳变=否 退化=否 样本率=0.0Hz | 起点 HUD眼位=(-0.34, 1.93, -0.53) 差=0.000m 取=EYE_POSE | 头向=(0.84, -0.31, 0.44) 眼头夹角=0.02° | 指向=眼追
+1797674155.535 16708 16708 I SpaceTraveler: EYE-RAY: 读数 起点=(0.00, 1.93, 0.00) 方向=(0.00, -0.31, -0.95) 可用=true 间隔=523ms 可用样本=3037/3038
+1797674155.535 16708 16708 I SpaceTraveler: FRAME: 间隔=500 ms 帧体=2 ms（在等引擎 / 渲染） 明细：1ms@ST/systemCruise、0ms@ST/cruiseSkyUpdate、0ms@ST/updateHud、0ms@ST/cockpit、0ms@ST/skyProxy、0ms@ST/updateNavSphere、0ms@ST/cruiseProximity、0ms@ST/renderTiers、0ms@ST/advanceSession、0ms@ST/cruiseSkyBodies、0ms@ST/warpShear、0ms@ST/starMap
+1797674156.076 16708 16708 I SpaceTraveler: EYE-RAY: 读数 起点=(0.00, 1.93, 0.00) 方向=(0.00, -0.31, -0.95) 可用=true 间隔=521ms 可用样本=3038/3039
+1797674156.076 16708 16708 I SpaceTraveler: HUD-EYE 屏=— 行=— uv=— 最近屏=无几何 画=0/4 | 眼追 起点=(-0.34, 1.93, -0.53) 方向=(0.84, -0.31, 0.44) 样本龄=29ms | 稳定 原始=(0.84, -0.31, 0.44) 滤波=(0.84, -0.31, 0.44) 压掉=0.0° 跳变=否 退化=否 样本率=0.0Hz | 起点 HUD眼位=(-0.34, 1.93, -0.53) 差=0.000m 取=EYE_POSE | 头向=(0.84, -0.31, 0.44) 眼头夹角=0.02° | 指向=眼追
+1797674156.604 16708 16708 I SpaceTraveler: EYE-RAY: 读数 起点=(0.00, 1.93, 0.00) 方向=(0.00, -0.31, -0.95) 可用=true 间隔=511ms 可用样本=3040/3041
+1797674156.605 16708 16708 I SpaceTraveler: FRAME: 间隔=500 ms 帧体=4 ms（在等引擎 / 渲染） 明细：1ms@ST/systemCruise、1ms@ST/cruiseSkyUpdate、1ms@ST/updateHud、0ms@ST/updateNavSphere、0ms@ST/cockpit、0ms@ST/skyProxy、0ms@ST/renderTiers、0ms@ST/starMap、0ms@ST/cruiseProximity、0ms@ST/grabArbitration、0ms@ST/advanceSession、0ms@ST/cruiseSkyBodies
+1797674157.127 16708 16708 I SpaceTraveler: EYE-RAY: 读数 起点=(0.00, 1.93, 0.00) 方向=(0.00, -0.31, -0.95) 可用=true 间隔=534ms 可用样本=3041/3042
+1797674157.127 16708 16708 I SpaceTraveler: HUD-EYE 屏=— 行=— uv=— 最近屏=无几何 画=0/4 | 眼追 起点=(-0.34, 1.93, -0.53) 方向=(0.84, -0.31, 0.44) 样本龄=3ms | 稳定 原始=(0.84, -0.31, 0.44) 滤波=(0.84, -0.31, 0.44) 压掉=0.0° 跳变=否 退化=否 样本率=0.0Hz | 起点 HUD眼位=(-0.34, 1.93, -0.53) 差=0.000m 取=EYE_POSE | 头向=(0.84, -0.31, 0.44) 眼头夹角=0.02° | 指向=眼追
+1797674157.677 16708 16708 I SpaceTraveler: EYE-RAY: 读数 起点=(0.00, 1.93, 0.00) 方向=(0.00, -0.31, -0.95) 可用=true 间隔=522ms 可用样本=3043/3044
+1797674157.677 16708 16708 I SpaceTraveler: FRAME: 间隔=517 ms 帧体=4 ms（在等引擎 / 渲染） 明细：2ms@ST/systemCruise、2ms@ST/cruiseSkyUpdate、0ms@ST/updateHud、0ms@ST/cockpit、0ms@ST/skyProxy、0ms@ST/updateNavSphere、0ms@ST/cruiseProximity、0ms@ST/renderTiers、0ms@ST/warpShear、0ms@ST/cruiseSkyBodies、0ms@ST/starAnimation、0ms@ST/advanceSession
+1797674158.192 16708 16708 I SpaceTraveler: EYE-RAY: 读数 起点=(0.00, 1.93, 0.00) 方向=(0.00, -0.31, -0.95) 可用=true 间隔=498ms 可用样本=3044/3045
+1797674158.192 16708 16708 I SpaceTraveler: HUD-EYE 屏=— 行=— uv=— 最近屏=无几何 画=0/4 | 眼追 起点=(-0.34, 1.93, -0.53) 方向=(0.84, -0.31, 0.44) 样本龄=17ms | 稳定 原始=(0.84, -0.31, 0.44) 滤波=(0.84, -0.31, 0.44) 压掉=0.0° 跳变=否 退化=否 样本率=0.0Hz | 起点 HUD眼位=(-0.34, 1.93, -0.53) 差=0.000m 取=EYE_POSE | 头向=(0.84, -0.31, 0.44) 眼头夹角=0.02° | 指向=眼追
+1797674158.720 16708 16708 I SpaceTraveler: EYE-RAY: 读数 起点=(0.00, 1.93, 0.00) 方向=(0.00, -0.31, -0.95) 可用=true 间隔=520ms 可用样本=3046/3047
+1797674158.720 16708 16708 I SpaceTraveler: FRAME: 间隔=500 ms 帧体=5 ms（在等引擎 / 渲染） 明细：1ms@ST/systemCruise、1ms@ST/cruiseSkyUpdate、1ms@ST/updateHud、0ms@ST/cockpit、0ms@ST/skyProxy、0ms@ST/updateNavSphere、0ms@ST/cruiseProximity、0ms@ST/warpShear、0ms@ST/renderTiers、0ms@ST/starAnimation、0ms@ST/advanceSession、0ms@ST/starMap

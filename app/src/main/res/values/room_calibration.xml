@@ -1,0 +1,9 @@
+<resources>
+    <string name="room_calibrate">重新校准空间</string>
+    <string name="room_check">开始</string>
+    <string name="room_tracking">等待追踪恢复</string>
+    <string name="room_checking">正在确认房间位置…</string>
+    <string name="room_applied">已校准</string>
+    <string name="room_unchanged">位置正常</string>
+    <string name="room_unavailable">暂时无法定位，点此重试</string>
+</resources>

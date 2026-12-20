@@ -1,5 +1,7 @@
 package com.spacetraveler.content
 
+import com.spacetraveler.platform.addRoomEntity
+import com.spacetraveler.platform.removeRoomEntity
 import android.content.Context
 import android.graphics.Bitmap
 import com.pico.spatial.core.container.SpatialViewContent
@@ -28,6 +30,9 @@ import com.spacetraveler.universe.TILE_SOFT_GLOW
 import com.spacetraveler.universe.TILE_SPIRAL_BASE
 import com.spacetraveler.universe.adapter.deepSkyTileUvRect
 import com.spacetraveler.universe.adapter.sharedDeepSkyAtlasTexture
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -35,15 +40,40 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 /** 局部 -Z 朝向延迟跟随的水平轴。星系共享深空图集，动画只改实体变换。 */
-internal class LaunchRig(
+internal class LaunchRig private constructor(
     context: Context,
     val content: SpatialViewContent,
     panel: Entity,
+    private val meshes: MutableList<MeshResource>,
 ) : AutoCloseable {
+    companion object {
+        /** Only unpublished resources cross threads. Keep entity/material mutation on the scene thread. */
+        suspend fun create(context: Context, content: SpatialViewContent, panel: Entity): LaunchRig {
+            val prepared = mutableListOf<MeshResource>()
+            try {
+                withContext(Dispatchers.IO) {
+                    fun upload(data: MeshModel, name: String, radius: Float = 1f) {
+                        ensureActive()
+                        val bounds = BoundingBox(Vector3.ZERO, Vector3(radius, radius, radius))
+                        prepared += MeshResource.createWithMeshModel(data, bounds, name)
+                    }
+                    upload(domeMesh(0, 13), "LaunchNight", 8f)
+                    upload(domeMesh(13, 18), "LaunchDusk", 9f)
+                    upload(tile(TILE_SOFT_GLOW), "LaunchGlow")
+                    upload(starMesh(), "LaunchStars", 5f)
+                    repeat(16) { upload(tile(TILE_SPIRAL_BASE + it), "LaunchGalaxy$it") }
+                }
+                return LaunchRig(context, content, panel, prepared)
+            } catch (failure: Throwable) {
+                prepared.forEach { runCatching { it.close() } }
+                throw failure
+            }
+        }
+    }
+
     private val heading = LaunchHeading()
     private var hidden = false
     private val root = Entity().apply { components.set(TransformComponent()) }
-    private val meshes = mutableListOf<MeshResource>()
     private val materials = mutableListOf<UnlitMaterial>()
     private val atlas = sharedDeepSkyAtlasTexture(context)
     private val gradient = darkGradient()
@@ -58,16 +88,16 @@ internal class LaunchRig(
     private val galaxies = List(3) { material(BlendingMode.ADD, atlas) }
     private val sparks = material(BlendingMode.ADD, atlas)
     private val flare = material(BlendingMode.ADD, atlas)
-    private val core = model(mesh(domeMesh(0, 13), "LaunchNight", 8f), night)
-    private val dome = model(mesh(domeMesh(13, 18), "LaunchDusk", 9f), dusk)
+    private val core = model(meshes[0], night)
+    private val dome = model(meshes[1], dusk)
     private val veil = model(MeshResource.createSphere(SphereOption(.24f)).also(meshes::add), blackout)
     private val panelBase = model(
         MeshResource.createBox(Vector3(.001f, .001f, .001f), 0f).also(meshes::add),
         material(BlendingMode.TRANSPARENT).apply { setOpacity(0f) },
     )
-    private val glow = model(mesh(tile(TILE_SOFT_GLOW), "LaunchGlow"), flare)
-    private val stars = model(mesh(starMesh(), "LaunchStars", 5f), sparks)
-    private val tiles = List(16) { mesh(tile(TILE_SPIRAL_BASE + it), "LaunchGalaxy$it") }
+    private val glow = model(meshes[2], flare)
+    private val stars = model(meshes[3], sparks)
+    private val tiles = List(16) { meshes[4 + it] }
     private val random = Random(365)
     private val cards = List(168) { i ->
         // 分层抖动采样覆盖整个前半球，深度、倾角和发射时刻彼此独立。
@@ -96,7 +126,7 @@ internal class LaunchRig(
         stars.visible(false)
         glow.visible(false)
         cards.forEach { it.entity.visible(false) }
-        content.addEntity(root)
+        content.addRoomEntity(root)
     }
 
     fun render(viewer: HudViewerPose, time: LaunchTimeline, dt: Float, teaching: Boolean = false) {
@@ -196,15 +226,11 @@ internal class LaunchRig(
             if (texture != null) setBaseColorTexture(texture)
         }
 
-    private fun mesh(data: MeshModel, name: String, radius: Float = 1f) =
-        MeshResource.createWithMeshModel(data, BoundingBox(Vector3.ZERO, Vector3(radius, radius, radius)), name)
-            .also(meshes::add)
-
     private fun model(mesh: MeshResource, material: UnlitMaterial) =
         ModelEntity(mesh = mesh, material = material).also { root.addChild(it) }
 
     override fun close() {
-        runCatching { content.removeEntity(root) }
+        runCatching { content.removeRoomEntity(root) }
         materials.forEach { runCatching { it.close() } }
         meshes.forEach { runCatching { it.close() } }
         runCatching { gradient.close() }

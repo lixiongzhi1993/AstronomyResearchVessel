@@ -1,0 +1,9 @@
+<resources>
+    <string name="room_calibrate">Recalibrate room</string>
+    <string name="room_check">Start</string>
+    <string name="room_tracking">Waiting for tracking</string>
+    <string name="room_checking">Checking room…</string>
+    <string name="room_applied">Calibrated</string>
+    <string name="room_unchanged">Aligned</string>
+    <string name="room_unavailable">Unavailable · Retry</string>
+</resources>

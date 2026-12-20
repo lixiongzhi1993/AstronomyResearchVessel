@@ -1,5 +1,6 @@
 package com.spacetraveler.window.render
 
+import com.spacetraveler.platform.removeRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
@@ -149,6 +150,9 @@ class PortholeScene(
      */
     private var activityConfig = WindowActivityConfig()
 
+    /** 天体分级和舷窗使用同一双眼外围范围。 */
+    val activeViewDegrees: Double get() = activityConfig.activeLimitDeg.toDouble()
+
     /** 带迟滞的逐窗判档器；键 = 舷窗 id。参数变化时通过 `updateConfig` 换一份。 */
     private val activityTracker = WindowActivityTracker(activityConfig)
 
@@ -243,9 +247,6 @@ class PortholeScene(
      */
     private val pendingFirstUpdate = PortholeBuildQueue()
 
-    /** [pendingFirstUpdate] 里的窗 id：`sync` 见到它们要跳过刷新，否则会把两段又并回一帧。 */
-    private val stagedFirstUpdateIds = HashSet<Long>()
-
     /** 本次会话已经建成的窗数（调试读数：证明是逐帧建的，不是一帧建完）。 */
     private var builtWindowCount = 0
 
@@ -308,18 +309,20 @@ class PortholeScene(
             // 新建 / 换墙重建：实体树与宇宙世界都要多次原生建网格，**不能在这一帧做**
             // （BUG-0049：6 扇窗同帧建等于数秒主线程占用）。排进队列，由帧循环逐帧推进。
             if (existing == null || needsRebuild(record, existing)) {
+                // 换墙使旧树上待灌的窗面失效，不能先把旧位姿提交一帧。
+                pendingFirstUpdate.forget(record.id)
                 pendingBuilds.enqueue(listOf(record))
                 queued++
                 continue
             }
-            // 已存在的窗：只做"刷新"（形状 / 位姿没变时几乎零成本）
-            // 树刚建好、窗面还没灌的那一帧不能在这里刷新：那会把第二阶段的 ~2 s 拉回这一帧
-            if (record.id in stagedFirstUpdateIds) continue
+            // 排队换墙后又撤销，旧建树请求也不能在随后覆盖当前墙面。
+            pendingBuilds.forget(record.id)
+            // 建树和灌窗面之间的编辑必须交给第二阶段，否则画面停在旧位置直到重启。
+            if (pendingFirstUpdate.refreshIfPending(record)) continue
             updateVisual(record, existing)
         }
         pendingBuilds.retainOnly(alive)
         pendingFirstUpdate.retainOnly(alive)
-        stagedFirstUpdateIds.retainAll(alive)
         if (queued > 0 || !pendingBuilds.isEmpty || !pendingFirstUpdate.isEmpty) {
             Log.i(
                 TAG_PORTHOLE_SCENE,
@@ -368,11 +371,9 @@ class PortholeScene(
             val visual = visuals[record.id]
             if (visual == null) {
                 // 树被销毁了（窗被删 / 换墙重建）：退回阶段一重新建
-                stagedFirstUpdateIds.remove(record.id)
                 pendingBuilds.enqueue(listOf(record))
             } else {
                 updateVisual(record, visual)
-                stagedFirstUpdateIds.remove(record.id)
                 builtWindowCount++
                 logPumpBuild(1, "灌窗面", startNanos)
                 return 1
@@ -386,7 +387,6 @@ class PortholeScene(
             val record = pendingBuilds.poll() ?: break
             if (ensureVisual(record) != null) {
                 pendingFirstUpdate.enqueue(listOf(record))
-                stagedFirstUpdateIds.add(record.id)
                 staged++
             }
         }
@@ -873,7 +873,6 @@ class PortholeScene(
         roomSideSigns.clear()
         pendingBuilds.clear()
         pendingFirstUpdate.clear()
-        stagedFirstUpdateIds.clear()
     }
 
     /** 删掉已经不在快照里的舷窗实体。 */
@@ -1073,7 +1072,7 @@ class PortholeScene(
             }
         // 还有别的窗在用同一个世界根：不能删
         if (universeWorlds.values.any { it === world }) return
-        runCatching { content.removeEntity(world) }
+        runCatching { content.removeRoomEntity(world) }
             .onFailure {
                 Log.w(TAG_PORTHOLE_SCENE, "PORTHOLE-SCENE: 宇宙世界移除失败 id=$id -> ${it.message}")
             }

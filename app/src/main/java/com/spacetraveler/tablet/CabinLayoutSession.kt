@@ -3,7 +3,9 @@ package com.spacetraveler.tablet
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import com.spacetraveler.cockpit.CockpitLayout
 import com.spacetraveler.cockpit.adapter.CockpitAssemblyRig
+import com.spacetraveler.math.Vec3
 import com.spacetraveler.companion.adapter.CompanionSystem
 import com.spacetraveler.hud.HudInventoryItem
 import com.spacetraveler.interaction.GrabCatalog
@@ -33,11 +35,13 @@ internal class CabinLayoutSession(context: Context, private val deployed: Mutabl
     }
 
     private val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-    private val archive = CabinPoseArchive(CabinItem.entries.mapNotNull { item ->
+    private var pinned = false
+    private var recallHead: CabinPose? = null
+    private val archive: CabinPoseArchive = CabinPoseArchive(CabinItem.entries.mapNotNull { item ->
         val raw = runCatching { preferences.getString(item.name, null) }.getOrNull()
         CabinPoseCodec.decode(item, raw)?.let { item to it }
     }.toMap()) { item, poses ->
-        preferences.edit().putString(item.name, CabinPoseCodec.encode(poses)).apply()
+        save(item, poses)
         Log.i("SpaceTraveler", "CABIN-SAVE: $item deployed=${poses.isNotEmpty()}")
     }
     val restored get() = archive.restored
@@ -59,6 +63,53 @@ internal class CabinLayoutSession(context: Context, private val deployed: Mutabl
         }
     }
 
+    private fun save(item: CabinItem, poses: List<CabinPose>) {
+        val encoded = CabinPoseCodec.encode(poses)
+        val edit = preferences.edit().putString(item.name, encoded)
+        if (item == CabinItem.GEAR) {
+            archive.gearReference()?.let { edit.putString("gearOffsets", CabinPoseCodec.encode(it)) }
+        } else {
+            val current = archive.current(item)
+            if (pinned && current != null) edit.putString("room_${item.name}", CabinPoseCodec.encode(current))
+            else edit.remove("room_${item.name}")
+        }
+        edit.apply()
+    }
+
+    private fun restoreFixed(item: CabinItem, origin: CabinPose): CabinPose? {
+        val legacy = archive.restore(item, origin)?.single() ?: return null
+        if (!pinned) return legacy
+        val key = "room_${item.name}"
+        CabinPoseCodec.decode(item, preferences.getString(key, null))?.singleOrNull()?.let { return it }
+        preferences.edit().putString(key, CabinPoseCodec.encode(listOf(legacy))).apply()
+        return legacy
+    }
+
+    fun recallGear(head: CabinPose, cockpit: CockpitAssemblyRig?) {
+        recallHead = head
+        if (cockpit == null) return
+        val roots = listOf(GrabCatalog.console, GrabCatalog.throttle, GrabCatalog.joystick)
+            .mapNotNull { cockpit.grabFixture(it.id) }
+        if (roots.size != 3) return
+        val saved = CabinPoseCodec.decode(CabinItem.GEAR, preferences.getString("gearOffsets", null))
+        val poses = archive.recalledGear(head, saved?.takeIf { it.size == 3 })
+        if (poses != null) {
+            poses.zip(roots).forEach { (pose, root) ->
+                root.placeAt(pose.point.toVector3())
+                root.setQuat(pose.rotation)
+            }
+            if (preferences.getString("GEAR", null) == "off") {
+                preferences.edit().putString("GEAR", CabinPoseCodec.encode(checkNotNull(archive.gearReference()))).apply()
+            }
+        } else {
+            val forward = head.rotation.rotate(Vec3.FORWARD)
+            val yaw = kotlin.math.atan2(-forward.x, -forward.z)
+            val center = head.point + head.rotation.rotate(Vec3(0f, -.38f, -.62f))
+            cockpit.moveGearTo(CockpitLayout.gearCenterForBox(center, yaw), yaw)
+        }
+        recallHead = null
+    }
+
     fun sample(
         frame: StageToContentFrame?,
         source: HmdPoseSource?,
@@ -68,7 +119,9 @@ internal class CabinLayoutSession(context: Context, private val deployed: Mutabl
         box: MusicBoxSystem?,
         bird: CompanionSystem?,
         flush: Boolean,
+        anchored: Boolean,
     ) {
+        pinned = anchored
         val now = SystemClock.elapsedRealtime()
         if (frame == null || (flush && lastHead == null) || (!flush && now < nextSampleMs)) return
         nextSampleMs = now + 200L
@@ -88,6 +141,7 @@ internal class CabinLayoutSession(context: Context, private val deployed: Mutabl
         if (HudInventoryItem.COCKPIT_GEAR !in deployed) {
             observe(CabinItem.GEAR, emptyList())
         } else if (cockpit != null) {
+            recallHead?.let { recallGear(it, cockpit) }
             val roots = listOf(GrabCatalog.console, GrabCatalog.throttle, GrabCatalog.joystick)
                 .mapNotNull { cockpit.grabFixture(it.id) }
             if (roots.size == 3) {
@@ -105,7 +159,7 @@ internal class CabinLayoutSession(context: Context, private val deployed: Mutabl
         if (HudInventoryItem.STAR_MAP !in deployed) {
             observe(CabinItem.CHART, emptyList())
         } else {
-            archive.restore(CabinItem.CHART, origin)?.single()?.let {
+            restoreFixed(CabinItem.CHART, origin)?.let {
                 if (immersive != null) immersive.restorePlacement(it.point, it.rotation)
                 else chart.restorePlacement(it.point, it.rotation)
             }
@@ -114,7 +168,7 @@ internal class CabinLayoutSession(context: Context, private val deployed: Mutabl
             observe(CabinItem.CHART, listOf(pose))
         }
         if (box != null) {
-            archive.restore(CabinItem.PLAYER, origin)?.single()?.let {
+            restoreFixed(CabinItem.PLAYER, origin)?.let {
                 box.summonAt(it.point, it.rotation)
                 playerRestoreFailed = !box.isSummoned
             }
@@ -125,7 +179,7 @@ internal class CabinLayoutSession(context: Context, private val deployed: Mutabl
             if (!playerRestoreFailed) observe(CabinItem.PLAYER, listOfNotNull(pose))
         }
         if (bird != null) {
-            archive.restore(CabinItem.PERCH, origin)?.single()?.let { bird.summon(it.point, it.rotation) }
+            restoreFixed(CabinItem.PERCH, origin)?.let { bird.summon(it.point, it.rotation) }
             // The perch asset loads asynchronously. A missing rig during load is not a stow.
             if (!bird.summoned) observe(CabinItem.PERCH, emptyList())
             else bird.perchBaseM()?.let {

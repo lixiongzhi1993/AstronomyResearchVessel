@@ -1,0 +1,42 @@
+com.spacetraveler    pid 5436
+  | group="main" sCount=1 ucsCount=0 flags=1 obj=0x728ec000 self=0x7f2862c0f380
+  | sysTid=5436 nice=-10 cgrp=foreground sched=1073741826/1 handle=0x7f2a005ad5f8
+  | state=S schedstat=( 7933815640 10420972790 14137 ) utm=636 stm=156 core=1 HZ=100
+  | stack=0x7fffa4948000-0x7fffa494a000 stackSize=8188KB
+  | held mutexes=
+  native: #00 pc 00096c76  /apex/com.android.runtime/lib64/bionic/libc.so (syscall+22) (BuildId: 438bd00e9febca6f555631c7c5febc24)
+  native: #01 pc 000708ab  /apex/com.android.runtime/lib64/bionic/libc.so (__futex_wait_ex+155) (BuildId: 438bd00e9febca6f555631c7c5febc24)
+  native: #02 pc 0007dfa8  /apex/com.android.runtime/lib64/bionic/libc.so (pthread_cond_wait+56) (BuildId: 438bd00e9febca6f555631c7c5febc24)
+  native: #03 pc 026d42d1  /system/lib64/libspatial.foundation.so (std::__ndk1::condition_variable::wait+17) (BuildId: 0813cdc1fc508f54746d3d13028647aeccd8c040)
+  native: #04 pc 026d5afa  /system/lib64/libspatial.foundation.so (std::__ndk1::__assoc_sub_state::__sub_wait+42) (BuildId: 0813cdc1fc508f54746d3d13028647aeccd8c040)
+  native: #05 pc 00b49903  /system/lib64/libspatial_client.so (???) (BuildId: 79408636bee7fffe0de3e992c2ef4cc4a4f74feb)
+  native: #06 pc 024c57ca  /system/lib64/libspatial.eal.client.so (spatial::ecs::resource::MeshResource::load+154) (BuildId: dc2c94221e1a6893dbada3db026e0dbfa4f0a449)
+  native: #07 pc 00510312  /system/lib64/libspatial_client.so (???) (BuildId: 79408636bee7fffe0de3e992c2ef4cc4a4f74feb)
+  native: #08 pc 004450d8  /system/lib64/libspatial_client.so (MeshResource_createWithMeshModelMoved+8) (BuildId: 79408636bee7fffe0de3e992c2ef4cc4a4f74feb)
+  native: #09 pc 002457e1  /system/lib64/libspatial_pack_loader.so (spatialpack::MeshResource::createWithMeshModelMoved+17) (BuildId: b989cd05170c0d69f380198561003ebcd2d9d5b8)
+  native: #10 pc 00270178  /system/lib64/libspatial_pack_loader.so (spatialpack::MeshResource::createWithMeshModel+8) (BuildId: b989cd05170c0d69f380198561003ebcd2d9d5b8)
+  native: #11 pc 0018487c  /system/lib64/libfoundation-jni.so (sdk::wrapper::ecs::MeshResource::createWithMeshModel+28) (BuildId: e12e95911b8ae235f5abc693b0340dacc1f443ab)
+  native: #12 pc 001864c7  /system/lib64/libfoundation-jni.so (Java_com_pico_spatial_foundation_extensions_spatial_resource_MeshResource_nativeCreateWithMeshModel+215) (BuildId: e12e95911b8ae235f5abc693b0340dacc1f443ab)
+
+  at com.pico.spatial.foundation.extensions.spatial.resource.MeshResource.nativeCreateWithMeshModel(Native method)
+  at com.pico.spatial.foundation.extensions.spatial.resource.MeshResource.createWithMeshModel(MeshResource.java:271)
+  at com.pico.spatial.core.ecs.resource.MeshResource$Companion.createWithMeshModel(r8-map-id-93217b417c97418e79c0e1c4c59ac27c7fa0c3bb1718e9db20eeaedfd57e5c33:5)
+  at com.spacetraveler.room.adapter.RoomMeshOccluder$Companion.loadAnchorMeshes(RoomMeshOccluder.kt:559)
+  at com.spacetraveler.room.adapter.RoomMeshOccluder$Companion.access$loadAnchorMeshes(RoomMeshOccluder.kt:354)
+  at com.spacetraveler.room.adapter.RoomMeshOccluder$Companion$loadAnchorMeshes$1.invokeSuspend(RoomMeshOccluder.kt)
+  at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+  at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:221)
+  at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:154)
+  at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:470)
+  at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$kotlinx_coroutines_core(CancellableContinuationImpl.kt:504)
+  at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$kotlinx_coroutines_core$default(CancellableContinuationImpl.kt:493)
+  at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:596)
+  at kotlinx.coroutines.android.HandlerContext$scheduleResumeAfterDelay$$inlined$Runnable$1.run(HandlerContext.java:14)
+  at android.os.Handler.handleCallback(Handler.java:995)
+  at android.os.Handler.dispatchMessage(Handler.java:103)
+  at android.os.Looper.loopOnce(Looper.java:284)
+  at android.os.Looper.loop(Looper.java:384)
+  at android.app.ActivityThread.main(ActivityThread.java:10420)
+  at java.lang.reflect.Method.invoke(Native method)
+  at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:621)
+  at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:946)

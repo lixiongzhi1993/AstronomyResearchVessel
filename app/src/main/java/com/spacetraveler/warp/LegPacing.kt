@@ -566,9 +566,10 @@ object LegPacingPlanner {
         run: LegRun,
         distanceLy: Double,
         tier: ThrottleTier,
+        reserveArrival: Boolean = false,
     ): Double {
         if (run.phase != LegPhase.FLIGHT) return 0.0
-        val remaining = run.flightSecondsLeft
+        val remaining = run.flightSecondsLeft + if (reserveArrival) run.budget.arrivalSeconds else 0.0
         if (remaining <= MINIMUM_REMAINING_SECONDS) return 0.0
         val bandMin = tier.speedBandKmPerSecond().min
         val floorDistanceLy = bandMin * remaining / ThrottleTier.KILOMETERS_PER_LIGHT_YEAR
@@ -620,6 +621,7 @@ object LegPacingPlanner {
         deltaSeconds: Double,
         ceilingKmPerSecond: Double,
         loadCompleted: Boolean,
+        reserveArrival: Boolean = false,
     ): LegRun {
         val delta = deltaSeconds.coerceIn(0.0, MAX_STEP_SECONDS)
         if (delta <= 0.0) return run
@@ -679,7 +681,7 @@ object LegPacingPlanner {
                 val arrived = distanceLy <= ARRIVAL_DISTANCE_LIGHT_YEARS
                 val capped =
                     !arrived &&
-                        requiredFlightSpeedKmPerSecond(run, distanceLy, tier) >=
+                        requiredFlightSpeedKmPerSecond(run, distanceLy, tier, reserveArrival) >=
                             speedCapKmPerSecond(tier, overdrive, ceilingKmPerSecond) * CAPPED_RATIO
                 val flightLeft =
                     if (capped) run.flightSecondsLeft else max(run.flightSecondsLeft - delta, 0.0)
@@ -783,6 +785,7 @@ object LegPacingPlanner {
         tier: ThrottleTier,
         overdrive: Boolean,
         ceilingKmPerSecond: Double,
+        reserveArrival: Boolean = false,
     ): LegCommand {
         if (!run.isControlling) return LegCommand(run.phase, null, null, null)
         val band = tier.speedBandKmPerSecond()
@@ -800,7 +803,7 @@ object LegPacingPlanner {
                 )
 
             LegPhase.FLIGHT -> {
-                val required = requiredFlightSpeedKmPerSecond(run, distanceLy, tier)
+                val required = requiredFlightSpeedKmPerSecond(run, distanceLy, tier, reserveArrival)
                 // 飞行段允许降档（装载段不许）：按平均速度判定，见 [downshiftTarget]。
                 val downshift =
                     downshiftTarget(distanceLy, run.flightSecondsLeft, tier)

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>舷窗星空对照 · PGC 1014</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#0d111a;color:#ebf1ff;font:16px/1.6 system-ui,sans-serif;max-width:1080px;padding:3vh 4vw}
+h1{font-size:clamp(22px,4vw,30px);margin:.25em 0}p{margin:.45em 0 1em;color:#b6c4d8}small{font-size:14px;letter-spacing:.06em;color:#91c6ef}
+figure{margin:0;position:relative;aspect-ratio:1240/820;overflow:hidden;border-radius:8px;background:#080b13}
+figure img{width:166.451613%;position:absolute;left:-47.580645%;top:-85.365854%;display:block}
+#layer{position:absolute;inset:0;clip-path:inset(0 50% 0 0)}
+#bar{position:absolute;top:0;bottom:0;left:50%;width:1px;background:#ffe090;pointer-events:none}
+input{width:100%;margin:12px 0 4px;accent-color:#ffe090;cursor:ew-resize}
+nav{display:flex;justify-content:space-between;gap:8px}button{font:inherit;color:#d9eaff;border:1px solid #455674;background:#161f2f;border-radius:6px;padding:5px 12px;cursor:pointer}
+a{color:#a1d0ff}button:hover{background:#243a57}
+</style>
+<small>PGC 1014　/　PICO 模拟器 · perf　/　0 km/s</small>
+<h1>同一扇舷窗，两幅星空</h1>
+<p>拖动滑块，观察飞船下方的密集星带和右上角的星云。两张截图均采自恢复全部更新之后，窗框和房间保持对齐。</p>
+<figure>
+<img src="sky-original.png" alt="原始星空，星点稀疏">
+<div id="layer"><img src="sky-lensed.png" alt="受黑洞引力偏折的星带"></div><div id="bar"></div>
+</figure>
+<input type="range" aria-label="偏折画面所占百分比" min="0" max="100" value="50" id="slide">
+<nav><button data-pos="100">偏折星空</button><button data-pos="50">左右对照</button><button data-pos="0">原始星空</button></nav>
+<p>连拍第 5、6 张，采样时间相隔约两秒。截图间隔无法用来计算闪烁频率。可查看<a href="sky-lensed.png">偏折原图</a>、<a href="sky-original.png">未偏折原图</a>和<a href="sky-frames.csv">逐张测量</a>。</p>
+<script>
+const slide=document.querySelector('#slide')
+function change(n){
+ slide.value=n
+ document.querySelector('#layer').style.clipPath='inset(0 '+(100-n)+'% 0 0)'
+ document.querySelector('#bar').style.left=n+'%'
+}
+slide.oninput=()=>change(slide.value)
+for(const b of document.querySelectorAll('button'))b.onclick=()=>change(b.dataset.pos)
+</script>
+</html>

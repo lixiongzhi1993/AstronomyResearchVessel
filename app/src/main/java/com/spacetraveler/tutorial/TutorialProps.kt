@@ -1,5 +1,6 @@
 package com.spacetraveler.tutorial
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
@@ -157,7 +158,7 @@ internal class TutorialProps(
             }
         }
         root.setSubtreeModelVisible(false)
-        content.addEntity(root)
+        content.addRoomEntity(root)
     }
 
     fun draw(cue: Cue, p: TutorialPractice, room: RoomScan?, sky: TextureResource, stars: StarCatalog?,

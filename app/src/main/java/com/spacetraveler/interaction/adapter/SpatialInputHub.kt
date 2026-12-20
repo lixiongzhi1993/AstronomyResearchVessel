@@ -1,5 +1,6 @@
 package com.spacetraveler.interaction.adapter
 
+import com.spacetraveler.platform.RoomWorldRoot
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.spacetraveler.interaction.ClickKind
@@ -88,7 +89,10 @@ class SpatialInputHub(private val logTag: String) {
      * @return 场景空间坐标（米）；容器未就绪 / 换算失败时 `null`
      */
     fun spacePointOf(x: Float, y: Float, z: Float): Vec3? =
-        viewContent?.spacePointOf(x, y, z)
+        viewContent?.let { view ->
+            val local = view.spacePointOf(x, y, z) ?: return@let null
+            RoomWorldRoot.of(view)?.contentFromRoom?.inverse()?.point(local) ?: local
+        }
 
     /**
      * 注册一块可点面。

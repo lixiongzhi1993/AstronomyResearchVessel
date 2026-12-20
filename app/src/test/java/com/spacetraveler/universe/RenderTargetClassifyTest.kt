@@ -28,6 +28,17 @@ class RenderTargetClassifyTest {
     /** 眼位前向：取 +X，方便用极角构造方向。 */
     private val forward = DoubleVec3(1.0, 0.0, 0.0)
 
+    @Test
+    fun `舷窗双眼余量内的天体保留角色 只看画出来的外沿`() {
+        val objects = listOf(
+            candidate("edge", 4.0, angleToForward = 72.0),
+            candidate("behind", 84.0, displayHalfAngleDegrees = 60.0, angleToForward = 132.9),
+        )
+        val frame = RenderTargetClassifier.classify(objects, forward, null, 3.0, viewLimitDegrees = 69.0)
+        assertEquals(RenderRole.SALIENT, frame.roleOf("edge"))
+        assertEquals(RenderRole.AMBIENT, frame.roleOf("behind"))
+    }
+
     /** 与 [forward] 夹角为 [degrees] 的单位方向（在 XY 平面内）。 */
     private fun direction(degrees: Double): DoubleVec3 =
         DoubleVec3(cos(Math.toRadians(degrees)), sin(Math.toRadians(degrees)), 0.0)

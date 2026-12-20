@@ -9,9 +9,12 @@ import com.spacetraveler.window.model.FrameColor
 import com.spacetraveler.window.model.FrameThickness
 import com.spacetraveler.window.model.HostPlane
 import com.spacetraveler.window.model.MAX_SHAPES_PER_WINDOW
+import com.spacetraveler.window.model.MAX_SHAPE_RADIUS_M
+import com.spacetraveler.window.model.MIN_SHAPE_RADIUS_M
 import com.spacetraveler.window.model.PortholeRecord
 import com.spacetraveler.window.model.PortholeState
 import com.spacetraveler.window.model.PortholeStyle
+import com.spacetraveler.window.model.maxShapeRadiusM
 import com.spacetraveler.window.session.AddShapeResult
 import com.spacetraveler.window.session.ConfirmResult
 import com.spacetraveler.window.session.MergePlanner
@@ -32,6 +35,7 @@ import com.spacetraveler.window.shape.Point2
 import com.spacetraveler.window.shape.RegularPolygonShape
 import com.spacetraveler.window.shape.Shape2D
 import kotlin.math.PI
+import kotlin.math.sqrt
 
 /**
  * 设置平板的状态与动作（Compose 侧）。
@@ -116,8 +120,20 @@ class PortholeEditorState(
     /** 下一次「新建 / 叠加」用的多边形边数（3–8）。 */
     var polygonSideCount: Int by mutableIntStateOf(DEFAULT_POLYGON_SIDE_COUNT)
 
-    /** 下一次「新建 / 叠加」用的尺寸（米）：正多边形是外接圆半径，圆是半径。 */
-    var shapeRadiusM: Float by mutableFloatStateOf(DEFAULT_SHAPE_RADIUS_M)
+    private var requestedRadiusM by mutableFloatStateOf(DEFAULT_SHAPE_RADIUS_M)
+
+    /** 切换图元时让预览、落点和实际创建使用同一个有效半径（米）。 */
+    var shapeRadiusM: Float
+        get() = requestedRadiusM.coerceIn(MIN_SHAPE_RADIUS_M, maxShapeRadiusM(polygonSideCount))
+        set(value) { requestedRadiusM = value }
+
+    /** 正方形在滑块与概览中显示边长，其他形状沿用半径（米）。 */
+    val displayedSizeM: Float
+        get() = if (polygonSideCount == 4) shapeRadiusM * sqrt(2f) else shapeRadiusM
+
+    /** 标点页与图元页共用滑块输入，但标点凸包不享受正方形的尺寸上限。 */
+    val pointRadiusM: Float
+        get() = shapeRadiusM.coerceAtMost(MAX_SHAPE_RADIUS_M)
 
     /** 多边形的绕心旋转角（度）。圆不受它影响。 */
     var rotationDeg: Float by mutableFloatStateOf(0f)
@@ -245,7 +261,7 @@ class PortholeEditorState(
 
     fun startPointWindow(hull: com.spacetraveler.window.shape.HullShape) {
         val radius = hull.points.maxOf { it.distanceTo(hull.centroid) }
-        val scaled = hull.scaled(shapeRadiusM / radius)
+        val scaled = hull.scaled(pointRadiusM / radius)
         startShape(scaled.translated(spawnCenterM - scaled.centroid))
     }
 
@@ -274,7 +290,7 @@ class PortholeEditorState(
                     stackedShapeCenterM(
                         existingShapes = record.shapes,
                         base = if (record.host?.spatialFrame != null) record.shapes.firstOrNull()?.centroid ?: record.anchor else spawnCenterM,
-                        // 新图元的外接半径就是面板上的尺寸（正多边形 = 外接半径、圆 = 半径）
+                        // 落点按外接半径计算，正方形显示的边长不参与夹取。
                         enclosingRadiusM = shapeRadiusM,
                         // 悬浮窗（host == null）没有墙可判，落点不做夹取
                         host = record.host ?: spawnHost,

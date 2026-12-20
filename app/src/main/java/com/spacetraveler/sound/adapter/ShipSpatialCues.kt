@@ -1,5 +1,6 @@
 package com.spacetraveler.sound.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.content.Context
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
@@ -310,7 +311,7 @@ class ShipSpatialCues(private val context: Context) : AutoCloseable {
                         soundRadiusLevel = SOUND_RADIUS_LEVEL,
                     )
                         .apply { distanceAttenuationMode = DistanceAttenuationMode.INVERSE_SQUARED }
-                container.addEntity(created)
+                container.addRoomEntity(created)
                 // 建之前就已经知道船在哪：立刻摆过去，避免首帧从原点出声
                 lastPosition?.let { position ->
                     created.components[TransformComponent::class.java]?.setPosition(

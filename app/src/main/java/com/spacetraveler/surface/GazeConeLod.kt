@@ -25,6 +25,36 @@ import kotlin.math.acos
  * - 本文件不 import 任何 SDK / Android 类型 —— 纯函数，可在 JVM 单测里把阈值钉死。
  */
 object GazeConeLod {
+    /** 在窗的真实四条边外提前加载，回滞仍由 GazeConeMembership 负责。 */
+    const val WINDOW_MARGIN_DEG = 8.0
+
+    /**
+     * 眼睛和每条窗边张成的四个平面。取最违反的半空间作为离开窗孔角距的下界，
+     * 在角点宁可多留一些几何，不能漏掉斜视时仍穿过窗口的光线。
+     */
+    fun outsideWindowRad(
+        eye: DoubleVec3,
+        window: com.spacetraveler.math.WindowViewport,
+        direction: DoubleVec3,
+    ): Double {
+        val center = window.centerM - eye
+        val depth = -center.dot(window.normalAxis)
+        if (!depth.isFinite() || depth <= 1e-4 || direction.lengthSquared() < 0.5) return 0.0
+        val forward = -direction.dot(window.normalAxis)
+        fun outside(axis: DoubleVec3, halfSize: Double): Double {
+            val mid = center.dot(axis)
+            val near = mid - halfSize
+            val far = mid + halfSize
+            val projected = depth * direction.dot(axis)
+            return maxOf(
+                (near * forward - projected) / kotlin.math.sqrt(near * near + depth * depth),
+                (projected - far * forward) / kotlin.math.sqrt(far * far + depth * depth),
+            )
+        }
+        val gap = maxOf(outside(window.rightAxis, window.halfWidthM), outside(window.upAxis, window.halfHeightM))
+        return if (gap.isFinite()) kotlin.math.asin(gap.coerceIn(0.0, 1.0)) else 0.0
+    }
+
 
     /**
      * 锥半角的初值（度）。ADR-0012 §2 给的范围是 25°–35°，取中值 30°。

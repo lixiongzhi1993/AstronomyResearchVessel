@@ -1,5 +1,6 @@
 package com.spacetraveler.telescope.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.annotation.ExperimentalSpatialApi
 import com.pico.spatial.core.container.SpatialViewContent
@@ -361,7 +362,7 @@ class TelescopeMountRig private constructor(
             model.setName("TelescopeRiggedModel")
             return runCatching {
                 assembly.addChild(model)
-                content.addEntity(assembly)
+                content.addRoomEntity(assembly)
                 TelescopeMountRig(assembly, model, mountScale)
             }.onFailure {
                 Log.w(TAG, "TELESCOPE-MOUNT: 装配失败 -> ${it.message}")

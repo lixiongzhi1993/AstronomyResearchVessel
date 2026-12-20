@@ -32,6 +32,8 @@ data class HostPlane(
     val halfWidthM: Float,
     val halfHeightM: Float,
     val spatialFrame: com.spacetraveler.window.render.PlaneFrame? = null,
+    /** 存档中已贴墙窗的原墙坐标系。离墙窗仍只使用 spatialFrame。 */
+    val mountedFrame: com.spacetraveler.window.render.PlaneFrame? = null,
 ) {
     /**
      * 平面上的点是否落在这面墙的矩形范围内。

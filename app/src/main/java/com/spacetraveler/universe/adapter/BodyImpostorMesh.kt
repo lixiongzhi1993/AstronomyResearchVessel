@@ -114,9 +114,11 @@ fun createBodyImpostorMeshModel(
         // （实测地球圆面变成一片深蓝、大洲完全看不见）。GENERIC 槽只有强度没有颜色，
         // 顶点色必须保留 tint，否则金星 / 火星会变成灰白点。
         val bakeCarriesAlbedo = discAtlas && body.discSkin.bakeCarriesAlbedo
-        val tintRed = if (bakeCarriesAlbedo) 1f else body.red
-        val tintGreen = if (bakeCarriesAlbedo) 1f else body.green
-        val tintBlue = if (bakeCarriesAlbedo) 1f else body.blue
+        // 专用网格不可用时也不能把黑洞当成白色恒星。普通天体维持原图集的反照率约定。
+        val shadow = body.kind == SkyBodyKind.BLACK_HOLE
+        val tintRed = if (shadow) 0f else if (bakeCarriesAlbedo) 1f else body.red
+        val tintGreen = if (shadow) 0f else if (bakeCarriesAlbedo) 1f else body.green
+        val tintBlue = if (shadow) 0f else if (bakeCarriesAlbedo) 1f else body.blue
 
         val (tangent, bitangent) = discBasisOf(direction)
         // 半角 → 半边长：用 tan 而不是弧度近似，大角尺寸（恒星 0.6°）时才不偏小。

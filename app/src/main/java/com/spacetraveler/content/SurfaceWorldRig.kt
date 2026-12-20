@@ -6,6 +6,7 @@ import com.pico.spatial.core.container.SpatialViewContent
 import com.spacetraveler.avatar.HandFrame
 import com.spacetraveler.avatar.HandJointKind
 import com.spacetraveler.avatar.HandSide
+import com.spacetraveler.avatar.startForSampling
 import com.spacetraveler.avatar.adapter.HandPoseSource
 import com.spacetraveler.avatar.gesture.HandGesture
 import com.spacetraveler.avatar.gesture.HandGestureClassifier
@@ -1059,16 +1060,13 @@ class SurfaceWorldRig(
                 .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 手部数据源创建失败 -> ${it.message}") }
                 .getOrNull()
                 ?: return
-        val started =
-            runCatching { source.start() }
-                .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 手部数据源启动失败 -> ${it.message}") }
-                .getOrDefault(false)
-        if (!started) {
-            Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 手部数据源不可用（手枪指向与捏合点击不生效）")
-            return
+        handSource = source.startForSampling { result ->
+            if (result.getOrDefault(false)) {
+                Log.i(TAG_SURFACE_WORLD, "SURFACE-WORLD: 手部数据源已启动 ${source.label}")
+            } else {
+                Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 暂无输入通道，等待权限或追踪恢复", result.exceptionOrNull())
+            }
         }
-        handSource = source
-        Log.i(TAG_SURFACE_WORLD, "SURFACE-WORLD: 手部数据源已启动 ${source.label}")
     }
 
     /**

@@ -1,5 +1,7 @@
 package com.spacetraveler.universe.adapter
 
+import com.spacetraveler.platform.addRoomEntity
+import com.spacetraveler.platform.removeRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.BoundingBox
@@ -157,11 +159,11 @@ class GalaxyDistanceChart(
             runCatching { previous.removeChild(target) }
                 .onFailure { Log.w(TAG_GALAXY_CHART, "GALAXY-CHART: 从旧世界摘除失败 -> ${it.message}") }
         } else {
-            runCatching { content.removeEntity(target) }
+            runCatching { content.removeRoomEntity(target) }
                 .onFailure { Log.w(TAG_GALAXY_CHART, "GALAXY-CHART: 从房间摘除失败 -> ${it.message}") }
         }
         if (world == null) {
-            content.addEntity(target)
+            content.addRoomEntity(target)
             hostedWorld = null
             return
         }
@@ -178,7 +180,7 @@ class GalaxyDistanceChart(
                 runCatching { world.removeChild(current) }
                     .onFailure { Log.w(TAG_GALAXY_CHART, "GALAXY-CHART: 从宇宙世界摘除失败 -> ${it.message}") }
             } else {
-                runCatching { content.removeEntity(current) }
+                runCatching { content.removeRoomEntity(current) }
                     .onFailure { Log.w(TAG_GALAXY_CHART, "GALAXY-CHART: 从房间摘除失败 -> ${it.message}") }
             }
         }
@@ -252,7 +254,7 @@ class GalaxyDistanceChart(
             hostedWorld = world
             Log.i(TAG_GALAXY_CHART, "GALAXY-CHART: 已挂进宇宙世界（窗外 Portal 可见）")
         } else {
-            content.addEntity(builtEntity)
+            content.addRoomEntity(builtEntity)
             hostedWorld = null
         }
         val millis = (System.nanoTime() - startedAtNanos) / NANOS_PER_MILLISECOND

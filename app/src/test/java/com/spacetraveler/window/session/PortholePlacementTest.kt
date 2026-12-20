@@ -20,6 +20,42 @@ class PortholePlacementTest {
     private fun position(record: PortholeRecord) =
         record.host!!.frameOn(listOf(wall))!!.toWorld(record.anchor)
 
+    @Test fun recoveredRoomBindsOneLegacyWallButNeverStealsGlassOrGuessesBetweenWalls() {
+        val original = window(1).copy(host = HostPlane(PlaneId(15935064), 3.265f, 1.70f))
+        val live = frame.copy(halfWidthM = 3.275f, halfHeightM = 1.605f)
+        val front = HostSurface(SurfaceKind.FRONT, live, live.toHostPlane(PlaneId(15702502)))
+        val glass = window(3).floating(inFrontOfViewer(eye, Vec3.FORWARD, .6f))
+        val snapshot = PortholeSnapshot(listOf(original, glass), 4)
+        fun restore(vararg surfaces: HostSurface) = PortholeEditSession(PortholeRegistry()).apply {
+            walls = surfaces.toList()
+        }.restoreLayout(snapshot, eye, Vec3.RIGHT, verifiedEmulatorRoom = true)
+        val result = restore(front)
+        assertEquals(front.hostPlane, result.first().host)
+        assertEquals(glass, result.last())
+        val another = front.copy(hostPlane = live.toHostPlane(PlaneId(999)))
+        assertFalse(restore(front, another).first().isAttachedToWall)
+    }
+
+    @Test fun mountedPoseSurvivesRekeyAndRepeatedSavesWithoutChangingLocalCoordinates() {
+        val saved = window(1).copy(host = wall.hostPlane.copy(mountedFrame = frame))
+        val changed = frame.copy(originM = frame.originM + Vec3(.05f, -.09f, -.10f))
+        val other = HostSurface(SurfaceKind.FRONT, changed, changed.toHostPlane(PlaneId(42)))
+        var snapshot = PortholeSnapshot(listOf(saved), 2)
+        repeat(10) {
+            val session = PortholeEditSession(PortholeRegistry()).apply { walls = listOf(other) }
+            val record = session.restoreLayout(snapshot, eye, Vec3.RIGHT, true).single()
+            assertEquals(other.planeId, record.host?.planeId)
+            assertEquals(frame, session.framesByPlane[other.planeId])
+            assertEquals(saved.outline, record.outline)
+            val written = PortholeRegistryCodec.encode(session.recordsForSave(rememberWalls = true), 2)
+            snapshot = checkNotNull(PortholeRegistryCodec.decode(written))
+            assertEquals(frame, snapshot.records.single().host?.mountedFrame)
+        }
+        val far = changed.copy(originM = changed.originM + Vec3.RIGHT)
+        val unrelated = other.copy(frame = far, hostPlane = far.toHostPlane(PlaneId(43)))
+        assertEquals(saved, recoverMountedWalls(listOf(saved), listOf(unrelated)).records.single())
+    }
+
     @Test fun missingWallWithIdenticalSizeNeverClaimsFloatingViewport() {
         val other = wall.copy(hostPlane = frame.toHostPlane(PlaneId(42)))
         for (surfaces in listOf(listOf(other), emptyList())) {

@@ -191,11 +191,12 @@ object RenderTargetClassifier {
         angleToViewCenterDegrees: Double,
         physicalHalfAngleDegrees: Double,
         approachRateDegreesPerSecond: Double,
+        viewLimitDegrees: Double = VIEW_HALF_ANGLE_DEG + VIEW_MARGIN_DEG,
     ): Double? {
         if (angleToViewCenterDegrees < 1.0) return 0.0
         if (!approachRateDegreesPerSecond.isFinite() || approachRateDegreesPerSecond <= 0.0) return null
         val gap =
-            (angleToViewCenterDegrees - physicalHalfAngleDegrees) - (VIEW_HALF_ANGLE_DEG + VIEW_MARGIN_DEG)
+            (angleToViewCenterDegrees - physicalHalfAngleDegrees) - viewLimitDegrees
         return max(0.0, gap / approachRateDegreesPerSecond)
     }
 
@@ -238,6 +239,7 @@ object RenderTargetClassifier {
         forward: DoubleVec3,
         navTargetId: String?,
         prefetchWindowSeconds: Double,
+        viewLimitDegrees: Double = VIEW_HALF_ANGLE_DEG + VIEW_MARGIN_DEG,
     ): RenderTargetFrame {
         // ── 第一遍：只算方向与入视判据（纯数学，允许全量）──
         val angles = DoubleArray(candidates.size)
@@ -256,12 +258,13 @@ object RenderTargetClassifier {
             // 会判成"已入视"，于是它每 30 s 抢一次 `SALIENT` 再退回（翻档）。
             // 按画出来的 60° 算是 `72.9° > 49°` ⇒ 不在视野内，与屏幕上的事实一致。
             sighted[index] =
-                (angle - drawnHalfAngleDegrees(candidate)) <= (VIEW_HALF_ANGLE_DEG + VIEW_MARGIN_DEG)
+                (angle - drawnHalfAngleDegrees(candidate)) <= viewLimitDegrees
             renderTarget[index] = isRenderTarget(candidate)
             enterSeconds[index] =
                 entersViewSeconds(
                     angleToViewCenterDegrees = angle,
-                    physicalHalfAngleDegrees = candidate.physicalHalfAngleDegrees,
+                    physicalHalfAngleDegrees = drawnHalfAngleDegrees(candidate),
+                    viewLimitDegrees = viewLimitDegrees,
                     approachRateDegreesPerSecond = candidate.approachRateDegreesPerSecond,
                 )
             growSeconds[index] =

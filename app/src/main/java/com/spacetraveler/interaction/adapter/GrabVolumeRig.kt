@@ -1,5 +1,6 @@
 package com.spacetraveler.interaction.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.ModelComponent
@@ -128,7 +129,7 @@ class GrabVolumeRig private constructor(
                 val model = entity.components[ModelComponent::class.java]
                 transform?.setScaleVector(Vector3(0f, 0f, 0f))
                 model?.isVisible = false
-                content.addEntity(entity)
+                content.addRoomEntity(entity)
                 Slot(entity, transform, model, material)
             }
             .onFailure { Log.w(TAG, "抓握体积层：建实例失败 -> ${it.message}") }

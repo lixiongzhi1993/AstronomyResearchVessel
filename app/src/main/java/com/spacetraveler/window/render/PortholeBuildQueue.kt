@@ -40,6 +40,13 @@ class PortholeBuildQueue {
     }
 
     /**
+     * 两帧之间又移动或编辑了同一扇窗。只更新已排队的快照，保持 FIFO 顺序。
+     * 返回 false 时调用方可当帧刷新已建好的窗。
+     */
+    internal fun refreshIfPending(record: PortholeRecord): Boolean =
+        pending.replace(record.id, record) != null
+
+    /**
      * 取下一扇要建的窗并从队列里移除。
      *
      * @return 下一扇窗的最新记录；队列空时 `null`

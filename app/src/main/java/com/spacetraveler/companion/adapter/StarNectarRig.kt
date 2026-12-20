@@ -1,5 +1,6 @@
 package com.spacetraveler.companion.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
@@ -111,7 +112,7 @@ class StarNectarRig private constructor(
                 model.setName("StarNectarModel")
                 val root = Entity().apply { setName("StarNectarRoot") }
                 root.addChild(model)
-                content.addEntity(root)
+                content.addRoomEntity(root)
                 val rig = StarNectarRig(root, model.findNode(NODE_PETALS), model.findNode(NODE_CORE))
                 rig.moveTo(baseM)
                 runCatching {

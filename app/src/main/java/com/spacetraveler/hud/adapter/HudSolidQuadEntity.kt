@@ -1,5 +1,6 @@
 package com.spacetraveler.hud.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.ModelComponent
@@ -125,7 +126,7 @@ class HudSolidQuadEntity private constructor(
                         }
                     val entity = ModelEntity(mesh = mesh, material = material).apply { setName(name) }
                     runCatching { entity.components[ModelComponent::class.java]?.isVisible = false }
-                    content.addEntity(entity)
+                    content.addRoomEntity(entity)
                     Log.i(TAG_HUD_SOLID, "HUD: 纯色四边形已挂上（$name）")
                     HudSolidQuadEntity(entity, material)
                 }

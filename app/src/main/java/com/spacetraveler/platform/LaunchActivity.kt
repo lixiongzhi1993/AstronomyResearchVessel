@@ -9,6 +9,7 @@ import androidx.core.app.ActivityCompat
 import com.pico.spatial.ui.platform.stub.SpatialLaunchActivity
 import com.spacetraveler.browser.adapter.MediaPermission
 import com.spacetraveler.musicbox.adapter.MusicAudioAccess
+import java.lang.ref.WeakReference
 
 /**
  * 应用的宿主 Activity。
@@ -23,6 +24,11 @@ import com.spacetraveler.musicbox.adapter.MusicAudioAccess
  * 所以音乐盒改成应用内列表，这个回调连同 `MusicBoxTrackPicker` 一起删除了。
  */
 class LaunchActivity : SpatialLaunchActivity() {
+    internal companion object {
+        // 空间面板的 LocalContext 可能是 SDK 桩 Activity，权限结果只在应用宿主分发。
+        @Volatile private var foreground: WeakReference<LaunchActivity>? = null
+        fun panelHost(): LaunchActivity? = foreground?.get()
+    }
 
     private val queue = PermissionQueue()
     private val main = Handler(Looper.getMainLooper())
@@ -32,11 +38,13 @@ class LaunchActivity : SpatialLaunchActivity() {
     override fun onResume() {
         super.onResume()
         resumedForPermissions = true
+        foreground = WeakReference(this)
         scheduleNext()
     }
 
     override fun onPause() {
         resumedForPermissions = false
+        if (foreground?.get() === this) foreground = null
         main.removeCallbacks(drain)
         super.onPause()
     }
@@ -99,10 +107,11 @@ class LaunchActivity : SpatialLaunchActivity() {
 
 /** 点击触发的媒体选择允许用户主动重试，自动请求在同一个宿主内只排队一次。 */
 internal fun Activity.queuePermission(permission: String, code: Int, automatic: Boolean = true): Boolean {
-    if (this !is LaunchActivity || isFinishing || isDestroyed) {
+    val host = this as? LaunchActivity ?: if (!automatic) LaunchActivity.panelHost() else null
+    if (host == null || host.isFinishing || host.isDestroyed || isFinishing || isDestroyed) {
         Log.w("SpaceTraveler", "PERMISSION: inactive host ${javaClass.name} for $permission")
         return false
     }
-    enqueuePermission(permission, code, automatic)
+    host.enqueuePermission(permission, code, automatic)
     return true
 }

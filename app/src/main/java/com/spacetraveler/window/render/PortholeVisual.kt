@@ -1,5 +1,6 @@
 package com.spacetraveler.window.render
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.annotation.ExperimentalSpatialApi
 import com.pico.spatial.core.container.SpatialViewContent
@@ -881,7 +882,7 @@ class PortholeVisual private constructor(
             realFaceMaterial: Material? = null,
         ): PortholeVisual {
             val root = Entity().apply { setName("Porthole_$recordId") }
-            content.addEntity(root)
+            content.addRoomEntity(root)
             return PortholeVisual(
                 recordId = recordId,
                 root = root,

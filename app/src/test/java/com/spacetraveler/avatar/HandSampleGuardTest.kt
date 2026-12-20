@@ -33,4 +33,28 @@ class HandSampleGuardTest {
         assertTrue(guard.accept(injected, 0L))
         assertTrue(guard.accept(injected, 40_000_000_000L))
     }
+
+    @Test fun permissionCanArriveAfterControllerStartupFailureWithoutRecreatingSource() {
+        for (throws in listOf(false, true)) {
+            var granted = false
+            var stopped = false
+            var starts = 0
+            val source = object : HandJointSource {
+                override val label = "test"
+                override fun start(): Boolean {
+                    starts++
+                    if (throws) error("controller unavailable")
+                    return false
+                }
+                override fun sample() = if (granted && !stopped) listOf(right) else emptyList()
+                override fun stop() { stopped = true }
+            }.startForSampling { assertFalse(it.getOrDefault(false)) }
+            assertTrue(source.sample().isEmpty())
+            granted = true
+            assertTrue(source.sample() == listOf(right))
+            assertTrue(starts == 1)
+            source.stop()
+            assertTrue(source.sample().isEmpty())
+        }
+    }
 }

@@ -23,7 +23,10 @@ import com.spacetraveler.platform.toVec3
  *
  * @param backplate 取当前平板背板实体（还没挂上时返回 `null`）
  */
-class TabletDeployFrameHost(private val backplate: () -> Entity?) {
+class TabletDeployFrameHost(
+    private val slideTarget: () -> Vec3? = { null },
+    private val backplate: () -> Entity?,
+) {
 
     /**
      * 当前平板帧。
@@ -39,7 +42,8 @@ class TabletDeployFrameHost(private val backplate: () -> Entity?) {
             FlightQuat(quaternion.x, quaternion.y, quaternion.z, quaternion.w)
                 .normalized()
                 .rotate(TABLET_FRONT_LOCAL)
-        return TabletDeployFrame(centerM = transform.position.toVec3(), facing = facing)
+        // A tap during slide-in must not use the parked (-30 m) or intermediate height.
+        return TabletDeployFrame(centerM = slideTarget() ?: transform.position.toVec3(), facing = facing)
     }
 
     private companion object {

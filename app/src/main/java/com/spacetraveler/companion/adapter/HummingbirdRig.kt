@@ -1,5 +1,6 @@
 package com.spacetraveler.companion.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
@@ -210,7 +211,7 @@ class HummingbirdRig private constructor(
             model.setName("BirdModel")
             val root = Entity().apply { setName("BirdCompanion") }
             root.addChild(model)
-            content.addEntity(root)
+            content.addRoomEntity(root)
             setSubtreeVisible(root, false)
 
             val skeletonRoots =

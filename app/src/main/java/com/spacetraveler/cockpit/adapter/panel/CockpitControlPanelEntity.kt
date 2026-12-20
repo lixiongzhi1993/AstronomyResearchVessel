@@ -1,5 +1,6 @@
 package com.spacetraveler.cockpit.adapter.panel
 
+import com.spacetraveler.platform.addRoomEntity
 import android.graphics.Bitmap
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
@@ -268,7 +269,7 @@ class CockpitControlPanelEntity private constructor(
                 if (parent != null) {
                     parent.addChild(entity)
                 } else {
-                    content.addEntity(entity)
+                    content.addRoomEntity(entity)
                 }
                 // 平台能命中的体积：没有它，眼追 / 捏合永远选不中这块按钮面
                 if (artwork == null) entity.attachInteractableSurface(label = name)

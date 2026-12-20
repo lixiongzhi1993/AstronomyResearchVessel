@@ -1,0 +1,4 @@
+﻿label,source,session,stage,frames,missing_frames,seconds,avg_fps,low_1,low_01,p95_ms,p99_ms,over_50ms,over_100ms,worst_ms,worst_end_ns,worst_previous_body_ms,samples,mean_pss_MiB,peak_pss_MiB,peak_rss_MiB,mean_cpu_one_core_pct,peak_thermal
+末轮,solo.jsonl,bc01f324-a2aa-44e0-989b-dd5026a99d72,cabin,3749,0,123.267,30.41,10.91,8.0,49.999998,83.33333,172,4,149.999994,1541286034572,34.1092,23,539.67,613.13,975.71,53.65,0.0
+单机首页,solo.jsonl,subset,cabin,1893,,60.25,31.42,11.63,10.0,50.0,66.67,76,0,100.0,,,11,543.28,613.13,975.71,54.46,0.0
+舷窗工坊切页,solo.jsonl,subset,cabin,775,,24.87,31.17,11.43,,50.0,66.67,32,1,116.67,,,4,532.66,540.92,903.57,53.48,0.0

@@ -71,8 +71,9 @@ object StarDisc {
      *
      * @return 顶点数 = 1 + [SEGMENTS]，三角形数 = [SEGMENTS]
      */
-    fun build(): StarMeshData {
-        val vertexCount = VERTEX_COUNT
+    fun build(segments: Int = SEGMENTS): StarMeshData {
+        require(segments in 3..1024)
+        val vertexCount = segments + 1
         val positions = FloatArray(vertexCount * 3)
         val normals = FloatArray(vertexCount * 3)
         val colors = FloatArray(vertexCount * 3) { 1f }
@@ -83,8 +84,8 @@ object StarDisc {
         uvs[1] = 0.5f
         normals[2] = 1f
 
-        for (segment in 0 until SEGMENTS) {
-            val angle = 2.0 * Math.PI * segment / SEGMENTS
+        for (segment in 0 until segments) {
+            val angle = 2.0 * Math.PI * segment / segments
             val x = cos(angle).toFloat()
             val y = sin(angle).toFloat()
             val vertex = segment + 1
@@ -96,10 +97,10 @@ object StarDisc {
             uvs[vertex * 2 + 1] = y * 0.5f + 0.5f
         }
 
-        val indices = IntArray(SEGMENTS * 3)
-        for (segment in 0 until SEGMENTS) {
+        val indices = IntArray(segments * 3)
+        for (segment in 0 until segments) {
             val current = segment + 1
-            val next = if (segment == SEGMENTS - 1) 1 else segment + 2
+            val next = if (segment == segments - 1) 1 else segment + 2
             indices[segment * 3] = 0
             // 逆时针（从 +Z 看）：圆心 → 当前 → 下一个
             indices[segment * 3 + 1] = current

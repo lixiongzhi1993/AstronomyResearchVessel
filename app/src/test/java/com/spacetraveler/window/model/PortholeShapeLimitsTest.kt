@@ -18,6 +18,26 @@ import org.junit.Test
 class PortholeShapeLimitsTest {
 
     @Test
+    fun `only squares can exceed the original radius and rotation preserves the side limit`() {
+        val center = Point2(0.3f, -0.2f)
+        val square = RegularPolygonShape(4, center, 3f, rotationRad = 0.4f)
+        val clamped = clampedToSizeRange(square) as RegularPolygonShape
+        assertEquals(center, clamped.center)
+        assertEquals(square.rotationRad, clamped.rotationRad, 0f)
+        val vertices = clamped.outlinePolygon()
+        for (i in vertices.indices) {
+            assertEquals(2.5f, vertices[i].distanceTo(vertices[(i + 1) % 4]), 1e-5f)
+        }
+        val smaller = square.copy(circumradiusM = 1.2f)
+        assertSame(smaller, clampedToSizeRange(smaller))
+        for (sides in listOf(3, 5, 6, 7, 8)) {
+            val other = clampedToSizeRange(square.copy(sideCount = sides))
+            assertEquals(0.60f, enclosingRadiusMOf(other), 1e-5f)
+        }
+        assertEquals(0.60f, enclosingRadiusMOf(clampedToSizeRange(EllipseShape.circle(center, 3f))), 1e-5f)
+    }
+
+    @Test
     fun `polygon enclosing radius is its circumradius`() {
         val shape = RegularPolygonShape(6, Point2(0.2f, -0.1f), 0.3f)
 

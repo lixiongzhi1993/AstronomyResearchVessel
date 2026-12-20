@@ -8,7 +8,7 @@ import com.spacetraveler.window.shape.Point2
 import kotlin.math.sqrt
 
 /**
- * 长按 Home 回正（系统重置视野）时，把所有舷窗重新吸附到最近的墙面上。
+ * 批量吸附到最近墙面的独立几何算法。Home 和空间校准不调用它。
  *
  * ## 规则
  *

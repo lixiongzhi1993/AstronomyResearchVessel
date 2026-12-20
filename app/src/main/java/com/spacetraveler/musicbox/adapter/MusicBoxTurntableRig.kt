@@ -1,5 +1,6 @@
 ﻿package com.spacetraveler.musicbox.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -1040,7 +1041,7 @@ class MusicBoxTurntableRig private constructor(
         fun attach(content: SpatialViewContent, centerM: Vec3): MusicBoxTurntableRig? =
             runCatching {
                 val root = Entity().apply { setName("MusicBoxTurntableRoot") }
-                content.addEntity(root)
+                content.addRoomEntity(root)
                 runCatching {
                     root.components[TransformComponent::class.java]?.setPosition(centerM.toVector3())
                 }

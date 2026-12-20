@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "run_id": "2026-12-19-2333-iteration",
+  "goal": "修复黑洞引力透镜和天体余光换模",
+  "created_at": "2026-12-19 23:33:44",
+  "updated_at": "2026-12-20 00:28:07",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "P1 消除静止透镜重复清空和重写",
+      "priority": "P1",
+      "acceptance": "静止不清空透镜，离场复原，过期任务失效",
+      "status": "done",
+      "evidence": "SkyLensTrackingTest 静止万帧。validation.md 中 145° 七张完整图星空区域逐像素一致",
+      "created_at": "2026-12-19 23:33:44",
+      "updated_at": "2026-12-20 00:28:06"
+    },
+    {
+      "id": "T2",
+      "title": "P2 修复黑洞色彩和轮廓",
+      "priority": "P1",
+      "acceptance": "纯黑阴影、轮廓细化和带衰减的短弧，超预算也不放大方片",
+      "status": "done",
+      "evidence": "StarDiscTest、CenterBodySurfaceTest、LensedStarsTest、oldEdge.png 和 finalEdge.png",
+      "created_at": "2026-12-19 23:33:44",
+      "updated_at": "2026-12-20 00:28:06"
+    },
+    {
+      "id": "T3",
+      "title": "P2 修复视野边缘换模与远景材质",
+      "priority": "P1",
+      "acceptance": "按窗框与天体外沿预留视野，黑洞远景和背后保留独立外观",
+      "status": "done",
+      "evidence": "RenderTargetClassifyTest、SkyLensTrackingTest、177° 分级状态和 far.png",
+      "created_at": "2026-12-19 23:33:44",
+      "updated_at": "2026-12-20 00:28:06"
+    },
+    {
+      "id": "T4",
+      "title": "P1 单测、模拟器复核与文档",
+      "priority": "P1",
+      "acceptance": "编译、单测、模拟器对照、文档与索引",
+      "status": "done",
+      "evidence": "validation.md、BUG-0415、BUG-0416、artifacts/release/v1.0.0-lens-qa/build3.log、index.log",
+      "created_at": "2026-12-19 23:33:44",
+      "updated_at": "2026-12-20 00:28:07"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "file": "ctx-01.md",
+      "title": "光路和星弧",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-19 23:49:44"
+    },
+    {
+      "id": "C2",
+      "file": "ctx-02.md",
+      "title": "星弧与余光回归完成",
+      "reason": "pre-final",
+      "tokens_est": null,
+      "created_at": "2026-12-20 00:28:07"
+    }
+  ]
+}

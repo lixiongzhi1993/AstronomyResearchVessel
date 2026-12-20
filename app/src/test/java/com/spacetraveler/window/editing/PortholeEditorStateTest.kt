@@ -1,15 +1,22 @@
 ﻿package com.spacetraveler.window.editing
 
+import com.spacetraveler.math.Vec3
 import com.spacetraveler.window.model.HostPlane
 import com.spacetraveler.window.model.MAX_SHAPES_PER_WINDOW
+import com.spacetraveler.window.model.MIN_SHAPE_RADIUS_M
 import com.spacetraveler.window.model.PlaneId
 import com.spacetraveler.window.model.PortholeRecord
 import com.spacetraveler.window.model.PortholeState
 import com.spacetraveler.window.model.PortholeStyle
+import com.spacetraveler.window.model.enclosingRadiusMOf
+import com.spacetraveler.window.model.maxShapeRadiusM
+import com.spacetraveler.window.pages.fromFraction
 import com.spacetraveler.window.session.ConfirmResult
 import com.spacetraveler.window.session.PortholeEditSession
 import com.spacetraveler.window.session.PortholeRegistry
+import com.spacetraveler.window.session.PortholeRegistryCodec
 import com.spacetraveler.window.session.PortholeWallOption
+import com.spacetraveler.window.session.inFrontOfViewer
 import com.spacetraveler.window.shape.EllipseShape
 import com.spacetraveler.window.shape.HullShape
 import com.spacetraveler.window.shape.Point2
@@ -27,6 +34,45 @@ import org.junit.Test
  * 因为这些是本轮新写的、最容易出现"点了没反应 / 提示词不匹配"的部分。
  */
 class PortholeEditorStateTest {
+    @Test
+    fun `正方形滑块拉满显示250厘米且完成和存档后边长不变`() {
+        val registry = PortholeRegistry()
+        val session = PortholeEditSession(registry)
+        session.workspaceOrigin = { inFrontOfViewer(Vec3(0f, 1.5f, 0f), Vec3.FORWARD, .58f) }
+        val state = PortholeEditorState(registry, session, host, spawn)
+        state.polygonSideCount = 4
+        state.shapeRadiusM = fromFraction(1f, MIN_SHAPE_RADIUS_M, maxShapeRadiusM(state.polygonSideCount))
+        assertEquals("250 cm", formatCentimeters(state.displayedSizeM))
+        val preview = state.nextShapeOutline()
+        assertEquals(2.5f, preview[0].distanceTo(preview[1]), 1e-5f)
+        state.startNewWindow()
+        state.finish()
+
+        val saved = PortholeRegistryCodec.encode(session.recordsForSave(), registry.peekNextId())
+        val restored = requireNotNull(PortholeRegistryCodec.decode(saved)).records.single()
+        assertEquals(PortholeState.REAL, restored.state)
+        val vertices = restored.outline
+        assertEquals(4, vertices.size)
+        for (i in vertices.indices) {
+            assertEquals(2.5f, vertices[i].distanceTo(vertices[(i + 1) % 4]), 1e-5f)
+        }
+    }
+
+    @Test
+    fun `大正方形切换到标点和圆后预览与新窗仍遵守原半径上限`() {
+        val (state, _) = newState()
+        state.polygonSideCount = 4
+        state.shapeRadiusM = maxShapeRadiusM(4)
+        val hull = requireNotNull(HullShape.fromPoints(state.nextShapeOutline()))
+        assertEquals(.60f, state.pointRadiusM, 1e-5f)
+        state.startPointWindow(hull)
+        assertEquals(.60f, enclosingRadiusMOf(state.currentRecord!!.shapes.single()), 1e-5f)
+        state.polygonSideCount = 0
+        assertEquals(.60f, state.displayedSizeM, 1e-5f)
+        state.startNewWindow()
+        assertEquals(.60f, enclosingRadiusMOf(state.currentRecord!!.shapes.single()), 1e-5f)
+    }
+
     @Test
     fun pointWindowPreservesHullAndSize() {
         val (state, registry) = newState()

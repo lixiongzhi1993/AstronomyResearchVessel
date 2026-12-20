@@ -104,6 +104,7 @@ class CenterBodySurfaceTest {
         val surface = centerBodySurfaceOf(bodyOf(SkyBodyKind.BLACK_HOLE), seed = 7L)!!
         assertEquals(CenterBodySurfaceStyle.ACCRETION_SHADOW, surface.style)
         val shadow = surface.appearance.baseColor
+        assertEquals(0f, shadow.red, 0f)
         assertTrue(
             "阴影必须是近黑（< 0.05）：压暗蓝白恒星色会读成'一颗很暗的蓝星'，不是黑洞",
             shadow.red < 0.05f && shadow.green < 0.05f && shadow.blue < 0.05f,

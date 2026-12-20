@@ -1,6 +1,8 @@
 package com.spacetraveler.interaction.adapter
 
 import android.util.Log
+import com.spacetraveler.room.RoomPose
+import com.spacetraveler.platform.RoomWorldRoot
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.math.Quat
@@ -38,8 +40,8 @@ import java.util.Locale
  * ## 实现要点（照官方写法）
  *
  * `convertPositionFrom(value, null)` 的 `null` 表示"输入是容器坐标"、返回值是
- * "**相对调用者**的坐标"。所以调用者必须是一个**变换为单位阵**的实体；
- * `SpatialView` 内部那个 `rootEntity` 拿不到，这里自建一个空实体挂在 content 下。
+ * 相对调用者的坐标。舱内以 RoomWorldRoot 作为调用者，直接拿到房间局部坐标。
+ * 另建一个单位实体只测 SDK 内容空间偏置，其它 Stage 仍按单位实体转换。
  * 空实体没有 `ModelComponent`，不会画出任何东西。
  *
  * 线程：`convertPositionFrom` 标了 `@MainThread`，本类只在帧循环（主线程）用。
@@ -58,10 +60,35 @@ class StageToContentFrame(private val content: SpatialViewContent) {
      * `null` = 建不出来（容器还没就绪 / 平台异常）⇒ 所有换算退化为"原样返回"，
      * 并在日志里说清退化了什么（不许静默）。
      */
-    private val anchor: Entity? =
+    private val probe: Entity? =
         runCatching { Entity().also { content.addEntity(it) } }
             .onFailure { Log.w(TAG_SPACE_FRAME, "SPACE-FRAME: 换算锚点建不出来，追踪值原样使用 -> ${it.message}") }
             .getOrNull()
+
+    // The neutral probe measures C_from_T independently of the currently applied root.
+    // Entity.convert*From on the room root gives R_from_T directly, including SDK offsets.
+    private val room = RoomWorldRoot.of(content)
+    private val anchor get() = room?.entity ?: probe
+
+    internal fun contentFromStage(): RoomPose? {
+        val entity = probe ?: return null
+        return runCatching {
+            val p = entity.convertPositionFrom(Vec3.ZERO.toVector3(), null).toVec3()
+            val q = entity.convertRotationFrom(Quat(0f, 0f, 0f, 1f), null)
+            val result = RoomPose.checked(p, FlightQuat(q.x, q.y, q.z, q.w)) ?: return null
+            val check = entity.convertPositionFrom(Vec3.RIGHT.toVector3(), null).toVec3()
+            result.takeIf { check.distanceTo(it.point(Vec3.RIGHT)) < .002f }
+        }.getOrNull()
+    }
+
+    internal fun roomFromStage(): RoomPose? {
+        val raw = contentFromStage() ?: return null
+        return room?.contentFromRoom?.inverse()?.times(raw) ?: raw
+    }
+
+    internal fun placeRoom(pose: RoomPose) {
+        checkNotNull(room).place(pose)
+    }
 
     /**
      * 是否启用换算（调试 A/B 用）。
@@ -81,18 +108,6 @@ class StageToContentFrame(private val content: SpatialViewContent) {
     /** 换算是否真的生效过（第一次成功后置真；给 `space frame status` 用）。 */
     private var conversionWorked: Boolean = false
 
-    /**
-     * 容器原点在 Stage 里的位置（米），即"内容空间原点 = Stage 的哪一点"。
-     *
-     * 由 `convertPositionFrom(Vec3.ZERO, null)` 得到初值时缓存；方向换算用它做基点。
-     * `null` = 还没算过 / 换算不可用。
-     */
-    private var contentOriginStageM: Vec3? = null
-
-    fun invalidateOrigin() {
-        contentOriginStageM = null
-    }
-
     /** 锚点是否可用。 */
     val ready: Boolean
         get() = anchor != null
@@ -107,7 +122,7 @@ class StageToContentFrame(private val content: SpatialViewContent) {
         val converted = convertRaw(pointStageM) ?: return pointStageM
         // 平台在容器还没合成时会返回全 0 / 非有限值：那种结果不能进判定（会把判定点吸到原点）
         if (!converted.isFinite()) return pointStageM
-        if (converted.lengthSquared() < MIN_PLAUSIBLE_LENGTH_SQUARED &&
+        if (room == null && converted.lengthSquared() < MIN_PLAUSIBLE_LENGTH_SQUARED &&
             pointStageM.lengthSquared() > MIN_PLAUSIBLE_LENGTH_SQUARED
         ) {
             return pointStageM
@@ -124,12 +139,7 @@ class StageToContentFrame(private val content: SpatialViewContent) {
      * @return 内容空间里的同长度方向；不可用时原样返回
      */
     fun toContentDirection(directionStage: Vec3): Vec3 {
-        val origin = contentOriginStageM ?: run {
-            if (!enabled) return directionStage
-            val computed = convertRaw(Vec3.ZERO) ?: return directionStage
-            contentOriginStageM = computed
-            computed
-        }
+        val origin = convertRaw(Vec3.ZERO) ?: return directionStage
         val tip = convertRaw(directionStage) ?: return directionStage
         val result = tip - origin
         return if (result.isFinite()) result else directionStage
@@ -201,7 +211,6 @@ class StageToContentFrame(private val content: SpatialViewContent) {
         enabled = value
         lastLogNanos = 0L
         lastLoggedDeltaM = Float.NaN
-        contentOriginStageM = null
         return if (value) {
             "空间换算：已开启（追踪值 → 内容空间）"
         } else {

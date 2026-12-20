@@ -1,5 +1,6 @@
 package com.spacetraveler.tablet
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +39,7 @@ import com.spacetraveler.platform.quatFromTo
  *
  * 1. 面板内容只能在 `SpatialView` 的 `attachments` 作用域里声明；
  * 2. **必须挂在一个能渲染的模型实体下**：直接把面板实体 `addEntity` 进场景不显示，
- *    要 `backplate.addChild(panelEntity)` 再 `content.addEntity(backplate)`；
+ *    要 `backplate.addChild(panelEntity)` 再 `content.addRoomEntity(backplate)`；
  * 3. `attachments` 每次重组都会重新执行，平台按 key 覆盖旧面板 ——
  *    不要自己加"只登记一次"的保护，否则面板会在 1 s 后被销毁且不再重建。
  *
@@ -186,7 +187,7 @@ fun attachSettingsTablet(
                 backplate.components.set(InteractableComponent())
             }
 
-            content.addEntity(backplate)
+            content.addRoomEntity(backplate)
             Log.i(TAG_SETTINGS_TABLET, "TABLET: 设置平板已挂上 at ${TABLET_POSITION_M}")
             backplate
         }

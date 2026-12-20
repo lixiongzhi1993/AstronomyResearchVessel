@@ -1,5 +1,6 @@
 package com.spacetraveler.porthole
 
+import com.spacetraveler.platform.removeRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.BoundingBox
@@ -145,7 +146,7 @@ internal class ShaderDomeGpu(
                 runCatching { host.removeChild(dome) }
                     .onFailure { Log.w(TAG, "${spec.labelZh}: 从宿主摘除失败 -> ${it.message}") }
             } else {
-                runCatching { content.removeEntity(dome) }
+                runCatching { content.removeRoomEntity(dome) }
                     .onFailure { Log.w(TAG, "${spec.labelZh}: 从场景摘除失败 -> ${it.message}") }
             }
         }

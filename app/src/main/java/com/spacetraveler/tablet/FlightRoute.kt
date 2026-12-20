@@ -198,11 +198,11 @@ internal class RouteTravel {
             phaseText = when {
                 session.warp.phase == WarpPhase.ALIGNING -> "对准中"
                 session.warp.phase == WarpPhase.CHARGING -> "充能中"
-                session.warp.isWithinCaptureWindow -> "减速中"
+                session.warp.isWithinCaptureWindow -> "即将抵达"
                 else -> "跃迁中"
             }
             // 远程段须保留升档能力。速度和逐级降档由 FlightSession 的航段调度控制。
-            session.setThrottleLever(if (session.warp.isWithinCaptureWindow) 0f else 1f)
+            session.setThrottleLever(1f)
         }
         return true
     }

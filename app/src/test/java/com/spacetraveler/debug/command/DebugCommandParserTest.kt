@@ -19,6 +19,13 @@ import org.junit.Test
 class DebugCommandParserTest {
 
     @Test
+    fun roomCalibrationIsIndependentOfRescanAndRecall() {
+        assertEquals(DebugCommandParseResult.Accepted(DebugCommand.RoomCalibrate),
+            DebugCommandParser.parse("room calibrate"))
+        assertTrue(DebugCommandParser.parse("room calibrate extra") is DebugCommandParseResult.Rejected)
+    }
+
+    @Test
     fun `recenter 指令与中文别名都指向同一重置视野命令`() {
         listOf("recenter", "重置视野", "回正").forEach { text ->
             assertEquals(

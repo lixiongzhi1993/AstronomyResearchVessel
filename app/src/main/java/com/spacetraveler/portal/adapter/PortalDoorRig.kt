@@ -1,5 +1,6 @@
 package com.spacetraveler.portal.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.annotation.ExperimentalSpatialApi
 import com.pico.spatial.core.container.SpatialViewContent
@@ -555,7 +556,7 @@ class PortalDoorRig private constructor(
                         Entity().apply {
                             setName("${name}World")
                             components.set(PortalWorldComponent())
-                            content.addEntity(this)
+                            content.addRoomEntity(this)
                         }
                     }.onFailure {
                         Log.w(TAG_PORTAL_DOOR, "PAIRED-PORTAL: $name 的 Portal 世界建不出来 -> ${it.message}")
@@ -704,7 +705,7 @@ class PortalDoorRig private constructor(
                 }
             root.addChild(curtain)
 
-            content.addEntity(root)
+            content.addRoomEntity(root)
             Log.i(
                 TAG_PORTAL_DOOR,
                 "PAIRED-PORTAL: $name 已装配 门框=${frame != null} " +

@@ -661,6 +661,29 @@ class FlightSessionWarpTest {
     }
 
     @Test
+    fun `抵达预告十秒真实推进直到停靠`() {
+        val route = layeredTargets(distanceLightYears = 1_000.0)
+        val ship = FlightSession(targeting = WarpTargeting(route.all), initialLocation = route.origin)
+        ship.runUntilTransit()
+        ship.setThrottleLever(.9f)
+        var frames = 0
+        while (!ship.warp.isWithinCaptureWindow && frames++ < 40_000) ship.advanceBy(frame)
+        assertTrue(ship.warp.isWithinCaptureWindow)
+        val before = ship.warpTravelledLightYears
+        var ticks = 0
+        while (ship.warp.isWithinCaptureWindow && ticks++ < 660) {
+            val prior = ship.warpTravelledLightYears
+            assertTrue("high speed at tick $ticks", ship.state.value.velocity.forwardKmPerSecond > 1e5)
+            ship.advanceBy(frame)
+            if (ship.warp.isWithinCaptureWindow) assertTrue("distance at tick $ticks", ship.warpTravelledLightYears > prior)
+        }
+        assertTrue(before < route.neighbor.distanceLightYears)
+        assertTrue("preview $ticks", ticks in 599..601)
+        assertEquals(1, ship.drainArrivals().size)
+        assertTrue(ship.state.value.velocity.magnitude() < 1e-3f)
+    }
+
+    @Test
     fun `倒计时窗口内拉杆会被目标行星系捕获`() {
         // "减速到站"的第二种入口：不需要把倒计时等完，窗口内拉杆 = 主动跳出 → 被捕获。
         // 负责人 2026-11-01：到达导航目标时**必然**落在某个行星系中心天体旁
@@ -1200,7 +1223,7 @@ class FlightSessionWarpTest {
         var performanceFrames = 0
         var windowOpened = false
         // 400 ly ÷ 4 ly/s = 100 s 走完；逼近段最多 100 s + 表演 10 s，40 000 帧（≈666 s）足够发现"永远不开窗"
-        while (!windowOpened && frames < 40_000) {
+        while ((!windowOpened || session.warp.isWithinCaptureWindow) && frames < 40_000) {
             session.advanceBy(frame)
             frames++
             when (session.approachPhase) {
@@ -1210,7 +1233,7 @@ class FlightSessionWarpTest {
             }
             if (session.warp.isWithinCaptureWindow) windowOpened = true
         }
-        assertTrue("逼近 + 表演之后应打开捕获窗口（$frames 帧）", windowOpened)
+        assertTrue("抵达表演与预告窗口同时开启（$frames 帧）", windowOpened)
 
         val approachSeconds = approachFrames * frame.toDouble()
         val performanceSeconds = performanceFrames * frame.toDouble()

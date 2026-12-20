@@ -200,4 +200,4 @@ adb shell am start -n com.spacetraveler/.platform.LaunchActivity --ez com.spacet
 
 [模拟器持窗记录](../changes/2026-12-18-wall-support.md)中，连续 8 轮采样起点间隔 1000 至 1031 ms，单轮耗时 182 至 270 ms。单轮耗时包含等待读取的时间，不能换算成渲染帧耗时。尚无同场景更新前后的平均帧率、1% Low 或真机对照数据。
 
-**回正信号的局限。** 当前使用的头姿接口未找到直接回正回调。连续两帧间隔在 1 至 150 ms 内，位移大于 20 cm 或前向量点积小于 0.94 时，额外请求扫描并清除缓存的坐标原点。恢复前台也会重新采样。快速动作可能多触发一次，小幅回正可能只由周期采样覆盖。这两条路径都保留稳定确认。相关测试见 [StableRoomTest](../../app/src/test/java/com/spacetraveler/room/StableRoomTest.kt)。
+**回正信号的局限。** 头姿跳变仅触发复核和飞控召回。房间定位使用原物理锚点及已确认的结构分块，详见 [ADR-0035](ADR-0035-room-calibration.md)。

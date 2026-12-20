@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "run_id": "2026-12-20-0329-anr-release-1-0-0",
+  "goal": "解决网格 ANR、锚点失效和舷窗卡顿，升级跃迁并重验 Release 1.0.0",
+  "created_at": "2026-12-20 03:29:02",
+  "updated_at": "2026-12-20 07:50:29",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "网格上传和挖孔减负",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "开场、房间遮挡改为后台准备，孔集去重并校验版本。签名包首装、权限和升级均未复现原 ANR。舷窗编辑最长 283.33 ms，保留长帧风险。见 performance.md。",
+      "created_at": "2026-12-20 03:29:02",
+      "updated_at": "2026-12-20 07:47:33"
+    },
+    {
+      "id": "T2",
+      "title": "模拟器整机重启恢复",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "QA100Final 旧故障存档升级与 QA100Stable 整机冷启均已核对墙面编号变化、1 号前墙、3 号悬浮和单开孔，手动校准位置正常。见最终用例 R15 至 R17。",
+      "created_at": "2026-12-20 03:29:02",
+      "updated_at": "2026-12-20 07:47:33"
+    },
+    {
+      "id": "T3",
+      "title": "跃迁倒计时和景物拖影",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "原包 R24 至 R25 跨团 PGC 5064336 与星线截图，Perf P03 至 P04 的 PGC 1014 预判窗 16 点均保持正速度、满推杆。实际震动待真机验证。",
+      "created_at": "2026-12-20 03:29:02",
+      "updated_at": "2026-12-20 07:47:33"
+    },
+    {
+      "id": "T4",
+      "title": "正式包和性能复验",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "本轮可执行复验已结束。签名包 4b2aec03，7298 项通过、1 跳过。Release 22 通过、首装手部服务 2 阻塞、5 未测。Perf 45 通过，单机静置 31.42 FPS。验收未完成，详见 docs/handover/2026-12-20-v1.0.0-warp/report.md。",
+      "created_at": "2026-12-20 03:29:02",
+      "updated_at": "2026-12-20 07:50:29"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "file": "ctx-01.md",
+      "title": "网格与空间恢复、倒计时和天图修改完成，进入验证",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-20 04:29:46"
+    },
+    {
+      "id": "C2",
+      "file": "ctx-02.md",
+      "title": "签名包重验及手眼、帧耗、交付校验",
+      "reason": "pre-final",
+      "tokens_est": null,
+      "created_at": "2026-12-20 07:50:29"
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 package com.spacetraveler.lighting.adapter
 
+import com.spacetraveler.platform.addRoomEntity
+import com.spacetraveler.platform.removeRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.DirectionalLightComponent
@@ -179,10 +181,10 @@ class SystemLightRig private constructor(
 
     /** Stage 拆除时摘掉实体（幂等）。 */
     fun release() {
-        runCatching { content.removeEntity(entity) }
+        runCatching { content.removeRoomEntity(entity) }
             .onFailure { Log.w(TAG_SYSTEM_LIGHT, "SYSTEM-LIGHT: 摘除失败 -> ${it.message}") }
         fillEntity?.let { fill ->
-            runCatching { content.removeEntity(fill) }
+            runCatching { content.removeRoomEntity(fill) }
                 .onFailure { Log.w(TAG_SYSTEM_LIGHT, "SYSTEM-LIGHT: 补光摘除失败 -> ${it.message}") }
         }
     }
@@ -221,7 +223,7 @@ class SystemLightRig private constructor(
                             setName("SystemLight")
                             components.set(light)
                         }
-                    content.addEntity(entity)
+                    content.addRoomEntity(entity)
                     // 补光（"整颗恒星是一盏灯"）：同一颗星的第二盏弱平行光，方向相反。
                     // 建不出来只少一层补光，主光照常（**不抛异常**）。
                     val fillAttached =
@@ -232,7 +234,7 @@ class SystemLightRig private constructor(
                                     setName("SystemLightFill")
                                     components.set(fillLight)
                                 }
-                            content.addEntity(fillEntity)
+                            content.addRoomEntity(fillEntity)
                             fillEntity to fillLight
                         }.onFailure {
                             Log.w(TAG_SYSTEM_LIGHT, "SYSTEM-LIGHT: 补光建不出来，只保留主光 -> ${it.message}")

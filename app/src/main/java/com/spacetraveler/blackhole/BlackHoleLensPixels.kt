@@ -35,6 +35,9 @@ package com.spacetraveler.blackhole
  * 换天体 / 关场景时调用方传 `isCancelled`，避免白烧 CPU。
  */
 object BlackHoleLensPixels {
+    /** 亚像素光路随六帧共用。只在光子环与不连续边缘保存额外命中。 */
+    internal class Edge(val index: Int, val samples: FloatArray)
+
 
     /**
      * 一张贴图的**几何缓冲**：每个像素光线打中盘面时留下的三个量。
@@ -53,6 +56,7 @@ object BlackHoleLensPixels {
         val orbitalCosine: FloatArray,
         /** 命中点的盘面方位角（弧度）；未命中时为 0。 */
         val azimuthRadians: FloatArray,
+        internal val edges: List<Edge> = emptyList(),
     ) {
         /** 像素总数。 */
         val pixelCount: Int get() = sizePx * sizePx
@@ -97,7 +101,34 @@ object BlackHoleLensPixels {
                 azimuth[index] = path.hitAzimuthRadians.toFloat()
             }
         }
-        return GeometryBuffer(sizePx, hitRadius, orbitalCosine, azimuth)
+        val edges = ArrayList<Edge>()
+        val ring = center * BlackHoleImage.SHADOW_RATIO_IN_IMAGE
+        for (row in 1 until sizePx - 1) {
+            if (isCancelled()) return null
+            for (column in 1 until sizePx - 1) {
+                val i = row * sizePx + column
+                val dx = column - center
+                val dy = center - row
+                val r2 = dx * dx + dy * dy
+                val hit = hitRadius[i] > 0f
+                if (kotlin.math.abs(r2 - ring * ring) > 4 * ring &&
+                    (hitRadius[i - 1] > 0f) == hit && (hitRadius[i + 1] > 0f) == hit &&
+                    (hitRadius[i - sizePx] > 0f) == hit && (hitRadius[i + sizePx] > 0f) == hit
+                ) continue
+                val samples = FloatArray(12)
+                repeat(4) { s ->
+                    val u = (dx + if (s % 2 == 0) -0.25 else 0.25) * invCenter
+                    val v = (dy + if (s < 2) -0.25 else 0.25) * invCenter
+                    if (BlackHoleImage.traceAt(u, v, camera, path)) {
+                        samples[3 * s] = path.hitRadiusRs.toFloat()
+                        samples[3 * s + 1] = path.hitOrbitalCosine.toFloat()
+                        samples[3 * s + 2] = path.hitAzimuthRadians.toFloat()
+                    }
+                }
+                edges += Edge(i, samples)
+            }
+        }
+        return GeometryBuffer(sizePx, hitRadius, orbitalCosine, azimuth, edges)
     }
 
     /**
@@ -120,25 +151,45 @@ object BlackHoleLensPixels {
         val sizePx = geometry.sizePx
         val pixels = IntArray(geometry.pixelCount)
         val radiance = HdrRgb()
+        fun shadeRay(radius: Float, orbital: Float, azimuth: Float): Int {
+            if (radius <= 0f) return 0
+            AccretionDiskLight.radiance(
+                radiusRs = radius.toDouble(), orbitalCosine = orbital.toDouble(),
+                azimuthRadians = azimuth.toDouble(), seed = seed, out = radiance, timeRs = timeRs,
+            )
+            val red = BlackHoleImage.toDisplayByte(radiance.red, exposure)
+            val green = BlackHoleImage.toDisplayByte(radiance.green, exposure)
+            val blue = BlackHoleImage.toDisplayByte(radiance.blue, exposure)
+            return (0xFF shl 24) or (red shl 16) or (green shl 8) or blue
+        }
+        var edgeIndex = 0
         for (row in 0 until sizePx) {
             if (isCancelled()) return null
             val rowOffset = row * sizePx
             for (column in 0 until sizePx) {
                 val index = rowOffset + column
-                val radius = geometry.hitRadiusRs[index].toDouble()
-                if (radius <= 0.0) continue
-                AccretionDiskLight.radiance(
-                    radiusRs = radius,
-                    orbitalCosine = geometry.orbitalCosine[index].toDouble(),
-                    azimuthRadians = geometry.azimuthRadians[index].toDouble(),
-                    seed = seed,
-                    out = radiance,
-                    timeRs = timeRs,
-                )
-                val red = BlackHoleImage.toDisplayByte(radiance.red, exposure)
-                val green = BlackHoleImage.toDisplayByte(radiance.green, exposure)
-                val blue = BlackHoleImage.toDisplayByte(radiance.blue, exposure)
-                pixels[index] = (0xFF shl 24) or (red shl 16) or (green shl 8) or blue
+                val edge = geometry.edges.getOrNull(edgeIndex)
+                if (edge?.index != index) {
+                    pixels[index] = shadeRay(geometry.hitRadiusRs[index], geometry.orbitalCosine[index],
+                        geometry.azimuthRadians[index])
+                    continue
+                }
+                edgeIndex++
+                var red = 0
+                var green = 0
+                var blue = 0
+                val rays = edge.samples
+                for (j in 0..9 step 3) {
+                    val rgb = shadeRay(rays[j], rays[j + 1], rays[j + 2])
+                    red += (rgb ushr 16) and 255
+                    green += (rgb ushr 8) and 255
+                    blue += rgb and 255
+                }
+                // ADD 层用 RGB 表达覆盖率。未命中部分贡献零，不能只除以命中的光线数。
+                if (red + green + blue > 0) {
+                    pixels[index] = (255 shl 24) or (((red + 2) / 4) shl 16) or
+                        (((green + 2) / 4) shl 8) or ((blue + 2) / 4)
+                }
             }
         }
         return pixels

@@ -190,10 +190,9 @@ private const val SUN_EFFECTIVE_TEMPERATURE_K = 5_772.0
 /**
  * 黑洞阴影的亮度（线性 RGB 三通道相同）。
  *
- * 0.02 是"接近纯黑但仍能被深度遮挡判断为非透明"的量级：纯 0 在加法混合的
- * 邻接层上偶尔会被当成"没画"（背景星透过来）。
+ * 阴影圆盘使用不透明写深度材质，遮挡与 RGB 无关。吸积盘另层加色。
  */
-private const val SHADOW_LEVEL = 0.02f
+private const val SHADOW_LEVEL = 0f
 
 /**
  * 吸积盘光晕的基色：**中性白**。

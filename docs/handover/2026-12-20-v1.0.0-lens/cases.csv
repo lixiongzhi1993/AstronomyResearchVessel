@@ -1,0 +1,47 @@
+﻿编号,前置条件与用例,包,SHA-256,预期,实际,结论,本地 evidence 证据路径
+R01,首装进入手眼授权，无预授权,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,焦点归还后及时响应,PID 5436 等待焦点达 5000 ms，ANR，随后同进程恢复,失败,release-events.txt both.log eye-ui.json resume/trace.log
+R02,首装按系统弹窗先手后眼,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,可请求并取得数据,两项回读已授权，26 关节可用，有效眼射线和 HUD 眼追,通过,first-cabin-permissions.txt first-cabin.log eyecheck.log
+R03,全新隔离用户层单机重复首装,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,无 ANR，获手眼权限,PID 3477，四项权限初始拒绝，最后手眼及空间获准，眼动有效，系统自启动无 ANR,通过,solo/cold-default-permissions.txt solo/retry-lastanr.txt solo/retry-live.log solo/first-cabin.png
+R04,撤销后重启并明确拒绝两项,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,驾驶舱仍可用,手眼均拒绝，驾驶舱节点可读,通过,denied-permissions.txt denied-cabin-ui.json
+R05,拒绝后在测试机恢复手眼授权,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,同进程重获服务,PID 7177 经 pm grant 回到手部服务可用和眼动有效,通过,restored-permissions.txt recovered-live.log
+R06,麦克风拒绝后再启动,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,可解释授权状态,后续出现已授权，原因未明，已恢复拒绝,阻塞,mic2-after-permissions.txt measured.log mic-reset.txt
+R07,正式包真人注视、捏合、拖拽和松手,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,端到端命中且单发,无真机动态关节输入,阻塞,eyecheck.log
+R08,原包启动页跳过教程,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,可进舱,开场与控制台均有画面和节点,通过,opening-burst/f1.png first-cabin.png first-cabin-ui.json
+R09,舷窗新建四边形并完成编辑,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,数量从 1 到 2,回读 2 扇,通过,first-cabin-ui.json windowAfter-ui.json windowAfter.png
+R10,舷窗编辑响应,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,操作连续，无秒级停顿,1483 ms 长帧，期间挖孔网格重建,失败,playing.log after-restart.jsonl
+R11,跨应用进程重启后回读舷窗,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,两扇舷窗均载入,PID 12874，建窗 1、3，界面回读 2 扇,通过,measured.log checkReload-ui.json after-restart.png
+R12,设置中重新校准空间,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,稳定时保持原位,WorldAnchor 连续 3 样，零偏差，558 ms 未移动,通过,manualResult.log manualResult-ui.json
+R13,驾驶、帮助、唱片和商城入口,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,打开并能返回,各页可操作，驾驶全停后读回 0 km/s,通过,normal.log flightBack-ui.json helpBack-ui.json recordBack-ui.json shopBack-ui.json
+R14,本地媒体系统弹窗授权,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,读取视频列表,真实弹窗授权，handler=true，列表出现样片,通过,localDialog-ui.json playing.log playSample-ui.json
+R15,本地 12 秒平面样片,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,能起播并结束返回,onPrepared、onStarted、画面、ENDED 和返回操作,通过,playing.log sample.png backMedia-ui.json backMedia-act.json
+R16,火星单航点,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,执行完成且不跳站,1/1 跳过 0,通过,arrival3-ui.json arrived.log fly.png
+R17,打开监测、重启后导出再关闭,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,两段可解析且开关复原,23635 帧无缺号，关已回读,通过,after-restart.jsonl monitorOffCheck-ui.json
+R18,旧签名 v1.0.0 设英文，覆盖安装后复启,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,英文选项保留,新包哈希匹配，设置仍为 English,通过,baseline-install.log upgraded-install.log checkEnglish-ui.json afterUpgrade.png
+R19,真实房间摘戴、连续 Home 和空间遮挡,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,与实体参考物对齐,无物理参考与真实双眼,阻塞,manualResult.log
+R20,连续转头观测星空、黑洞暗部、透镜、余光换模,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,近远景双眼无突变,本轮原包无定点动态对照,未测,-
+R21,完整教程、地表自由出舱与沉浸媒体手势,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,各场景手眼输入正确,未按完整交互流执行,未测,-
+R22,联网视频、网络磁盘与外部账号,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,导入与播放,未连接外部账号或网络源,未测,-
+R23,实际头显长时热稳态和双眼显示帧率,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,满足硬件运行需求,无真机帧时和温控数据,阻塞,-
+R24,QA100Lens 整机重启并手动重试,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,恢复旧锚点和 2 扇舷窗,系统实体注册返回 -1，自动和手动均超时，布局保护中,失败,resume/provider.txt resume/review.log resume/outcome-ui.json
+R25,QA100Live 新档正常冷启动,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,开场及时响应,PID 4825 开场网格上传中等待 5001 ms，ANR,失败,live/check-events.txt live/trace.log live/anr-ui.json
+R26,QA100Live 保持数据重启应用后按弹窗授权,签名 Release,eec405a0eed0e0626c82e8ac638d909ed5d076ad76260182aaac518f585893c2,进入舱内，手眼可用,PID 6677 进入驾驶舱并出现 1 扇舷窗,通过,live-repeat/first-cabin.log live-repeat/first-cabin.png live-repeat/first-cabin-permissions.txt
+P01,对准 HUD，按住、松开、移开目标,Perf,4a5fa6a02745ed7a81a0baa3787d1f0a6ca15dec12d1b77ad37141eb30805c38,仅命中按下沿切换,模拟两次 DIRECT_PINCH，移出不触发，调试点击开关,通过,edge.log edges.txt
+P02,模拟抓地球唱片并上轨,Perf,4a5fa6a02745ed7a81a0baa3787d1f0a6ca15dec12d1b77ad37141eb30805c38,拖入后可播放和停止,按握点校正模拟手，轨道 1 个，播放 ID 连续稳定,通过,record2.log grip-result.log
+P03,空间重扫与返回,Perf,4a5fa6a02745ed7a81a0baa3787d1f0a6ca15dec12d1b77ad37141eb30805c38,回到真实墙数据,READY、非演示，墙 25,通过,clean/responses.jsonl checks2.csv
+P04,移窗、删除后撤销,Perf,4a5fa6a02745ed7a81a0baa3787d1f0a6ca15dec12d1b77ad37141eb30805c38,可撤销,B3 撤销 1 步,通过,checks2.csv
+P05,语言、画质与跨进程草稿,Perf,4a5fa6a02745ed7a81a0baa3787d1f0a6ca15dec12d1b77ad37141eb30805c38,回读设置和火星草稿,4K 预设、英文、航点 1,通过,checks2.csv
+P06,望远镜逐档放大与锁定,Perf,4a5fa6a02745ed7a81a0baa3787d1f0a6ca15dec12d1b77ad37141eb30805c38,7 档单调且能锁定,1 至 3000 倍，太阳已锁定,通过,checks2.csv
+P07,星图相同站点重复确认,Perf,4a5fa6a02745ed7a81a0baa3787d1f0a6ca15dec12d1b77ad37141eb30805c38,不生成重复站点,G7 两次均 1 站,通过,checks2.csv
+P08,摇杆、平板、全停干预航线,Perf,4a5fa6a02745ed7a81a0baa3787d1f0a6ca15dec12d1b77ad37141eb30805c38,当前导航退出,R3、R4、R6 均从运行转停止,通过,checks2.csv
+P09,蜂鸟限购和花蜜,Perf,4a5fa6a02745ed7a81a0baa3787d1f0a6ca15dec12d1b77ad37141eb30805c38,不能重复购买，召唤采蜜,L1 第二次购买被拒，U03 任务为去花,通过,checks2.csv unmodified/responses.jsonl
+P10,越界后锁定银河,Perf,4a5fa6a02745ed7a81a0baa3787d1f0a6ca15dec12d1b77ad37141eb30805c38,能锁定原银河,首次在系内不成立，Z01 出界后锁定,通过,supplement/responses.jsonl
+P11,黑洞测试星系入口,Perf,4a5fa6a02745ed7a81a0baa3787d1f0a6ca15dec12d1b77ad37141eb30805c38,识别致密天体,黑洞、中子星、白矮星，仅目标列表,通过,checks2.csv
+P12,光滑球面出舱限制,Perf,4a5fa6a02745ed7a81a0baa3787d1f0a6ca15dec12d1b77ad37141eb30805c38,拒绝出舱,K1 已关闭出舱,通过,checks2.csv
+P13,内置浏览器首页,Perf,4a5fa6a02745ed7a81a0baa3787d1f0a6ca15dec12d1b77ad37141eb30805c38,页面加载完毕,M8 进度 100%，无接管视频,通过,checks2.csv
+P14,乐器切换,Perf,4a5fa6a02745ed7a81a0baa3787d1f0a6ca15dec12d1b77ad37141eb30805c38,可读到乐器状态,M1 有排队，后续状态与另行召唤可读,通过,clean/responses.jsonl edge.log
+Q01,运行时删除当前航点和接管,Perf 加探针,36e66f5d965d5d441e1b0ed72e5b86acab7219379f54eae11d4b426d887e912b,保护当前站，手动接管终止航线,最初 H2 序号 0 无效，S02 用 1 重测被拒，S02、S03 接管,通过,checks2.csv retest2/responses.jsonl
+Q02,星图异步搜索完成再读,Perf 加探针,36e66f5d965d5d441e1b0ed72e5b86acab7219379f54eae11d4b426d887e912b,PGC 1014 选中,S06 文案断言需复核，另读到已锁定和 SELECTED,通过,retest2/responses.jsonl
+Q03,降落、停靠和起飞,Perf 加探针,36e66f5d965d5d441e1b0ed72e5b86acab7219379f54eae11d4b426d887e912b,停靠后可离地,S10 DOCKED 到 IDLE 100 m,通过,checks2.csv
+Q04,跨团航线,Perf 加探针,36e66f5d965d5d441e1b0ed72e5b86acab7219379f54eae11d4b426d887e912b,推进至终点,S12 复跑 1/1 无跳过，草稿清空,通过,checks2.csv retest2/responses.jsonl
+Q05,T26 至 T28 远航性能,Perf 加探针,36e66f5d965d5d441e1b0ed72e5b86acab7219379f54eae11d4b426d887e912b,已锁定并进入目标阶段,未成功锁定，不能按跃迁计算,阻塞,profile/responses.jsonl
+Q06,S09 和 V12 唱片上轨性能,Perf 加探针,36e66f5d965d5d441e1b0ed72e5b86acab7219379f54eae11d4b426d887e912b,播放中采样,前置轨道为空，未得到可归因播放性能,阻塞,control/responses.jsonl retest2/responses.jsonl

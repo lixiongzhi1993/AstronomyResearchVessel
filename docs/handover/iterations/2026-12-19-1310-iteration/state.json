@@ -1,0 +1,169 @@
+{
+  "version": 1,
+  "run_id": "2026-12-19-1310-iteration",
+  "goal": "空间重定位与分组摆放",
+  "created_at": "2026-12-19 13:10:09",
+  "updated_at": "2026-12-19 14:59:00",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "P1 核实 SDK 定位能力及现有空间链路",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "R1，6.2.8 AAR javap -public，ViewRecenterReset 和 Host 旧链路",
+      "created_at": "2026-12-19 13:10:09",
+      "updated_at": "2026-12-19 13:13:28"
+    },
+    {
+      "id": "T2",
+      "title": "P1 实现房间映射和重定位回归",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "最终 RoomCalibrationTest 8/8，模拟器 WorldAnchor stable=3，过期扫描和锚点结果丢弃",
+      "created_at": "2026-12-19 13:10:09",
+      "updated_at": "2026-12-19 13:57:27"
+    },
+    {
+      "id": "T3",
+      "title": "P2 接入固定物件、飞控与平板摆放",
+      "priority": "P2",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "模拟器 store take 两侧 -0.60 和 +0.46 米，10 次回正 before1 与 after10 同值，遮挡体 48 件",
+      "created_at": "2026-12-19 13:10:09",
+      "updated_at": "2026-12-19 13:31:11"
+    },
+    {
+      "id": "T4",
+      "title": "P3 手动校准和交互保护",
+      "priority": "P3",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "设置页中英双语校准入口与自动流程共用状态机，校准时取消拖放与手势，suite2 全量通过",
+      "created_at": "2026-12-19 13:10:09",
+      "updated_at": "2026-12-19 13:34:35"
+    },
+    {
+      "id": "T5",
+      "title": "P1 全量测试构建与文档索引",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "assembleDebug + testDebugUnitTest 通过，7278 通过 1 默认跳过，ADR-0035、BUG-0413、变更和索引已更新，build_index.py --check 通过",
+      "created_at": "2026-12-19 13:10:09",
+      "updated_at": "2026-12-19 13:55:26"
+    },
+    {
+      "id": "T6",
+      "title": "P2 设备验证",
+      "priority": "P2",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "只读 emulator-5588 最终 APK SHA-256 核对，room_calibration_smoke.py 手动 + 10 轮通过，冷启、休眠、遮挡与两侧取出详见 validation.md",
+      "created_at": "2026-12-19 13:10:09",
+      "updated_at": "2026-12-19 13:55:26"
+    },
+    {
+      "id": "T7",
+      "title": "P2 PICO 实机物理参照验收",
+      "priority": "P2",
+      "acceptance": "",
+      "status": "bypassed",
+      "evidence": "",
+      "created_at": "2026-12-19 13:41:32",
+      "updated_at": "2026-12-19 13:43:15"
+    },
+    {
+      "id": "T8",
+      "title": "模拟器跨进程冷启动与舷窗画面复核",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "BUG-0414 修复，2 轮强停重启用同一 UUID，4 份存档哈希、实体读数、每轮 10 处窗外沿相符，详见 restart-validation.md。最终 7280 通过 1 默认跳过。",
+      "created_at": "2026-12-19 14:36:11",
+      "updated_at": "2026-12-19 14:59:00"
+    }
+  ],
+  "blockers": [
+    {
+      "id": "B1",
+      "task": "T7",
+      "kind": "external",
+      "summary": "ADB 仅见本轮创建的 PICO AVD，无法操作物理头显、真实房间与长按 Home。",
+      "attempts": 1,
+      "status": "bypassed",
+      "bypass": "用只读 PICO 模拟器跑 APK、休眠与持久化回归，用 JVM 注入非零变换。真机未验，连接可调试头显后从 ADR-0035 的独立桌角和墙角基准开始。",
+      "created_at": "2026-12-19 13:41:32",
+      "updated_at": "2026-12-19 13:43:15"
+    }
+  ],
+  "research": [
+    {
+      "id": "R1",
+      "file": "research-1-pico-6-2-8.md",
+      "topic": "PICO 6.2.8 房间基准",
+      "task": "T1",
+      "created_at": "2026-12-19 13:11:27"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "file": "ctx-01.md",
+      "title": "确定空间映射",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-19 13:13:28"
+    },
+    {
+      "id": "C2",
+      "file": "ctx-02.md",
+      "title": "校准、布局、模拟器初验",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-19 13:27:15"
+    },
+    {
+      "id": "C3",
+      "file": "ctx-03.md",
+      "title": "全量测试通过，继续验证冷启动",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-19 13:34:35"
+    },
+    {
+      "id": "C4",
+      "file": "ctx-04.md",
+      "title": "模拟器冷启和休眠通过，补异常与文档",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-19 13:43:15"
+    },
+    {
+      "id": "C5",
+      "file": "ctx-05.md",
+      "title": "交付前核对 APK、测试、文档和真机范围",
+      "reason": "pre-final",
+      "tokens_est": null,
+      "created_at": "2026-12-19 13:55:26"
+    },
+    {
+      "id": "C6",
+      "file": "ctx-06.md",
+      "title": "重启时核对非默认位姿与首帧渲染",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-19 14:36:11"
+    },
+    {
+      "id": "C7",
+      "file": "ctx-07.md",
+      "title": "跨应用重启恢复复测完成",
+      "reason": "pre-final",
+      "tokens_est": null,
+      "created_at": "2026-12-19 14:59:00"
+    }
+  ]
+}

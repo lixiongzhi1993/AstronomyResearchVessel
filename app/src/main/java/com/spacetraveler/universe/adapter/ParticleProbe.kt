@@ -1,5 +1,6 @@
 package com.spacetraveler.universe.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
@@ -84,7 +85,7 @@ fun buildParticleProbe(
     // 这里只是"如果存在就设为可见/不透明"，不作为失败条件。
     runCatching { entity.components[ModelComponent::class.java]?.isVisible = true }
 
-    content.addEntity(entity)
+    content.addRoomEntity(entity)
     Log.i(TAG_PARTICLE_PROBE, "探针：粒子实体已挂上 位置=$positionM")
     entity
 }.onFailure {

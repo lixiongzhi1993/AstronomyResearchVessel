@@ -1,5 +1,6 @@
 package com.spacetraveler.porthole
 
+import com.spacetraveler.platform.addRoomEntity
 import com.spacetraveler.surface.SmoothLanding
 import android.util.Log
 import com.spacetraveler.surface.adapter.createSurfaceViewTextureFromBitmap
@@ -124,7 +125,6 @@ import com.spacetraveler.universe.adapter.skyDomeRadiusM
 import com.spacetraveler.universe.toImpostorKey
 import kotlin.math.abs
 import kotlin.math.asin
-import kotlin.math.cos
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -1437,8 +1437,10 @@ class PortholeSpace(
     }
 
     private fun shouldDrawCenterBodyAsSphere(body: SkyBody): Boolean {
+        // 黑洞本身已经是轻量圆盘与两张板。任何距离都保留阴影和吸积盘，避免白色恒星替身。
+        if (body.kind == SkyBodyKind.BLACK_HOLE) return true
         val planned = plannedTierOf(body)
-        if (planned != null) return planned.ordinal >= RenderTier.LOW.ordinal
+        if (planned != null && planned.ordinal >= RenderTier.LOW.ordinal) return true
         return body.halfAngleDegrees > SPHERE_STAR_MIN_HALF_ANGLE_DEG
     }
 
@@ -1804,7 +1806,7 @@ class PortholeSpace(
     private var starBody: SkyBody? = null
 
     internal val arrivalRing = ArrivalRingPreload(earthDiscUploadExecutor)
-    private val skyLens = SkyLensRig(earthDiscUploadExecutor)
+    internal val skyLens = SkyLensRig(earthDiscUploadExecutor)
 
     /** 星体表面扰动的种子；同一个种子始终给出同一个表面（便于 A/B 对比截图）。 */
     private var starSeed: Long = STAR_DEFAULT_SEED
@@ -2229,7 +2231,7 @@ class PortholeSpace(
                 if (!apertureless) components.set(PortalWorldComponent())
             }
         world.components[TransformComponent::class.java]?.setPosition(Vector3.ZERO)
-        content.addEntity(world)
+        content.addRoomEntity(world)
 
         // 天球自己的根：**所有"天"都挂在它下面，星尘不挂**。
         //
@@ -3656,7 +3658,10 @@ class PortholeSpace(
         val objects = deepSky ?: return
         val radiusM = SkyLayerRadii.deepSkyRadiusM(skyRadiusM)
         val model = createDeepSkyMeshModel(objects, radiusM, scale)
-        runCatching { mesh.replaceWithMeshModel(model, deepSkyBoundingBox(radiusM)) }
+        runCatching {
+            mesh.replaceWithMeshModel(model, deepSkyBoundingBox(radiusM))
+            skyLens.forget(mesh)
+        }
             .onFailure {
                 Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 深空亮度替换失败 -> ${it.message}")
                 return
@@ -4506,7 +4511,10 @@ class PortholeSpace(
             val smoothDisc = !SmoothLanding.GENERATE_WORLD && physicalHalf >= SurfaceBandSpec.T0_T1_BOUNDARY_DEG
             val discPlacement = if (smoothDisc) placement.discPlacement(physicalHalf) else placement
             val wantsLowSphere = !smoothDisc &&
-                plannedTierOf(sky)?.let { it.ordinal >= RenderTier.LOW.ordinal } == true
+                plannedTierOf(sky)?.let {
+                    // 视窗仍覆盖圆面时，余光降预算只减细节，保持球面材质和轮廓。
+                    it.ordinal >= RenderTier.LOW.ordinal || sky.halfAngleDegrees >= SPHERE_STAR_MIN_HALF_ANGLE_DEG
+                } == true
             // 真机策略禁用或预热尚未完成时，避免每帧构造再销毁一个注定无法显示的圆面。
             val discEligible = SKY_DISC_PLANETS_ENABLED && !wantsLowSphere &&
                 sky.halfAngleDegrees >= MIN_DISC_HALF_ANGLE_DEG
@@ -4816,7 +4824,7 @@ class PortholeSpace(
             Log.i(
                 TAG_PORTHOLE_SPACE,
                 "GAZE-CONE: 锥内=${gazeInside.size} ${gazeInside.sorted()} " +
-                    "半角=${"%.0f".format(GazeConeLod.DEFAULT_HALF_ANGLE_DEG)}°" +
+                    "窗外余量=${"%.0f".format(GazeConeLod.WINDOW_MARGIN_DEG)}°" +
                     " 窗轴=${skyRigs.mapNotNull { it.viewport }.joinToString(",") { viewport ->
                         "%.2f/%.2f/%.2f".format(
                             -viewport.normalAxis.x,
@@ -4854,32 +4862,7 @@ class PortholeSpace(
     /**
      * 这颗行星是否落在**第 [rigIndex] 扇窗的注视锥**内（带回滞 + 最短停留）。
      *
-     * ## 锥轴为什么是"窗朝外的法线"，而不是船头
-     *
-     * ADR-0012 写的是"头朝向"。在本项目里，**头朝向就是"透过哪扇窗看"**：
-     * 舷窗固定在舱壁上，玩家靠转向改变窗外内容，头就对着窗。
-     *
-     * 而且 `FlightState.headingDirection()` **不能**直接当 Stage 轴用：它返回的是
-     * `A · forward`（虚拟的天球朝向），而本函数要比较的天体方向已经乘过
-     * `R = P · A⁻¹`（天球 → Stage）。两者跨坐标系相比，偏航 40° 会算出 80°
-     * （相当于把转向放大一倍），舷窗本身倾斜（`P ≠ I`）时更不对应任何一扇窗。
-     *
-     * 窗法线在 Stage 里是**固定的**，天体方向随姿态转，所以"窗法线 → 天体"的夹角
-     * 才是"这扇窗现在看得到谁"的正确判据；多扇窗各自一个锥，互不覆盖。
-     * 这条坐标系约定由 `GazeConeFrameTest` 锁住。
-     *
-     * ## 锥要按天体角径放大（BUG-0147）
-     *
-     * 判据是 `angle < 30° + 天体半角`，不是 `angle < 30°`：锥回答的是"这扇窗看不看得见它"，
-     * 而天体张开自己的角半径 —— 一颗 30° 的天体球心偏出窗轴 40°，`40° − 30° = 10°`
-     * 仍落在窗内（半视场约 27.5°）。旧判据把它算成"看不见"并退回 impostor 贴片，
-     * 实测饱和度从 0.224 掉到 0.102、角向亮度标准差从 33 掉到 11（一张只有径向剖面的圆盘）。
-     *
-     * ## 坐标与降级
-     *
-     * 天体方向先经 [SkyFrameGeometry.stageDirection] 乘天球姿态（天球 → Stage），
-     * 与窗法线同坐标系再比。**没有窗面位姿的窗不参与过滤**（返回 true）：锥过滤只是
-     * 省顶点预算的优化，拿不到窗位姿时必须退回"全升格"，不能把天体藏掉。
+     * 按眼位和实际窗孔判断。缺失窗面数据时允许升格。
      *
      * @param rigIndex [skyRigs] 的下标（就是"第几扇窗"）
      * @param sky 本帧的天体（方向在天球坐标）
@@ -4889,13 +4872,10 @@ class PortholeSpace(
         val viewport = skyRigs.getOrNull(rigIndex)?.viewport ?: return true
         val skyToStage = effectiveSkyRotation ?: FlightQuat.IDENTITY
         val stageDirection = SkyFrameGeometry.stageDirection(sky.direction, skyToStage)
-        // 窗外方向 = 窗法线反向（`WindowViewport.normalAxis` 指向房间内侧，见其注释）
-        val outward = Vec3(-viewport.normalAxis.x.toFloat(), -viewport.normalAxis.y.toFloat(), -viewport.normalAxis.z.toFloat())
-        val membership =
-            gazeMemberships.getOrPut(gazeKey(sky.label, rigIndex)) { GazeConeMembership() }
-        val angle = GazeConeLod.angleRadOf(outward.toDoubleVec3(), stageDirection.toDoubleVec3())
-        // 锥按天体自己的角径放大：占满窗口的天体即使球心偏出窗轴 40° 也还在窗里，
-        // 判成"锥外"就会退回只有径向剖面的 impostor 贴片（BUG-0147 实测）。
+        val membership = gazeMemberships.getOrPut(gazeKey(sky.label, rigIndex)) {
+            GazeConeMembership(Math.toRadians(GazeConeLod.WINDOW_MARGIN_DEG))
+        }
+        val angle = GazeConeLod.outsideWindowRad(eyeWorldM.toDoubleVec3(), viewport, stageDirection.toDoubleVec3())
         val bodyHalfAngleRad = Math.toRadians(sky.halfAngleDegrees.toDouble())
         return membership.update(angle, bodyHalfAngleRad, System.nanoTime() * NANOS_TO_SECONDS)
     }
@@ -6942,7 +6922,6 @@ class PortholeSpace(
         if (starLayerRetryAtMs > 0L && nowMilliseconds() < starLayerRetryAtMs) return
         val direction = body.direction
         if (direction.lengthSquared() < 0.5f) return
-        starBody = body
         skyBodies = listOf(body)
         // 每个天体一套自己的表面：种子由**天体名**派生（label 是系统的稳定编号，如
         // `A1656-G3-S2 A`）。同一个系统永远是同一张表面，换一个系统就换一套米粒 /
@@ -7067,6 +7046,8 @@ class PortholeSpace(
             scheduleStarLayerRetry()
             return
         }
+        // ensureStarResources 可能刚拆掉上一颗星，成功挂载后才发布新本体。
+        starBody = body
         resetStarLayerRetry()
 
         Log.i(
@@ -7075,7 +7056,7 @@ class PortholeSpace(
                 "视直径=${"%.2f".format(2f * body.halfAngleDegrees)}° 窗数=$installed " +
                 "天球方向=${direction.describe()} " +
                 "逼近=${"%.2f".format(starApproachProgress)} " +
-                "圆盘顶点=${StarDisc.VERTEX_COUNT} 圆面贴图=${StarSurfaceDisc.TEXTURE_SIZE_PX}² " +
+                "圆盘顶点=${if (resources.surface.style == CenterBodySurfaceStyle.ACCRETION_SHADOW) 257 else StarDisc.VERTEX_COUNT} 圆面贴图=${StarSurfaceDisc.TEXTURE_SIZE_PX}² " +
                 "光晕板=1 " +
                 resources.surface.describe(),
         )
@@ -7129,7 +7110,9 @@ class PortholeSpace(
                 ?: run {
                     // 单位圆盘：半径 1、位于 z=0、UV 覆盖 [0,1]²，尺寸由实体缩放给。
                     // 没有顶点色 —— 一切表面细节都在圆面贴图里（`StarSurfaceDisc`）
-                    val meshData = StarDisc.build()
+                    val meshData = StarDisc.build(
+                        if (surface.style == CenterBodySurfaceStyle.ACCRETION_SHADOW) 256 else StarDisc.SEGMENTS,
+                    )
                     persistSharedResource(
                         createStarMeshResource(meshData, unitStarDiscBoundingBox(), "StarDisc"),
                         "圆盘网格",
@@ -7672,7 +7655,7 @@ class PortholeSpace(
      * 只脱离实体，**不释放网格与贴图**：下一次还会用到，而重建要 0.5–1 s。
      */
     private fun detachStarLayer() {
-        skyLens.clear()
+        // 本体换档不改变背景光路。透镜按 skyBodies 更新，离场时显式还原。
         if (starBody == null && worldRigs.none { it.star != null }) return
         worldRigs.forEach { rig ->
             rig.star?.detach()
@@ -7688,7 +7671,7 @@ class PortholeSpace(
     private fun refreshSkyLens() {
         skyLens.update(
             skyBodies.firstOrNull(), skySphereMesh, sharedStarPointMesh, sharedStarHaloMesh,
-            sharedStarPointLightMesh, sharedProceduralStarMesh,
+            sharedStarPointLightMesh, sharedProceduralStarMesh, sharedDeepSkyMesh,
         )
     }
 
@@ -8648,6 +8631,7 @@ class PortholeSpace(
      * 而 `createWithMeshModel` 的 0.5 s 代价比分一次显存更贵。
      */
     fun clearSkyBodies() {
+        skyLens.clear()
         if (skyBodies.isEmpty() && bodyImpostorMesh == null && planetProxyMeshes.isEmpty() &&
             starGlareMesh == null
         ) {
@@ -8709,6 +8693,7 @@ class PortholeSpace(
      * @return 一行读数（实体数 / 网格数），写进组合根日志
      */
     fun disposePlanetSystemWorld(reason: String): String {
+        skyLens.clear()
         if (!hasPlanetSystemWorldContent()) {
             Log.i(TAG_PORTHOLE_SPACE, "SYSTEM-DISPOSE: 行星系层已销毁（$reason）无内容")
             return "无内容"

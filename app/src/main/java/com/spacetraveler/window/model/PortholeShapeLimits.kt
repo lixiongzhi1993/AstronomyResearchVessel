@@ -4,6 +4,7 @@ import com.spacetraveler.window.shape.EllipseShape
 import com.spacetraveler.window.shape.HullShape
 import com.spacetraveler.window.shape.RegularPolygonShape
 import com.spacetraveler.window.shape.Shape2D
+import kotlin.math.sqrt
 
 /**
  * 单个图元的尺寸下限（米，外接半径）。
@@ -13,16 +14,15 @@ import com.spacetraveler.window.shape.Shape2D
  */
 const val MIN_SHAPE_RADIUS_M = 0.10f
 
-/**
- * 单个图元的尺寸上限（米，外接半径）。
- *
- * 0.60 m：直径 1.2 m，等于旧矩形观察窗的宽度 —— 再大的单块图元已经不是"一扇舷窗"，
- * 而是整面墙，会与「默认整墙观察窗」那条取证布置混在一起。
- *
- * **只约束玩家输入的尺寸**（平板滑块 / 将来的拖拽缩放），不约束从真实窗复制来的凸包：
- * 复制品的尺寸由那扇真实窗决定，夹小它等于静默改掉复制结果（见 [clampedToSizeRange]）。
- */
+/** 正方形以外的图元沿用旧观察窗宽度 1.2 m 对应的外接半径上限（米）。 */
 const val MAX_SHAPE_RADIUS_M = 0.60f
+
+/** 单个正方形的轮廓边长上限（米），旋转不影响边长。 */
+const val MAX_SQUARE_SIDE_M = 2.5f
+
+/** 平板滑块和编辑会话共用外接半径上限。正方形的对角线等于外接圆直径。 */
+internal fun maxShapeRadiusM(sideCount: Int): Float =
+    if (sideCount == 4) MAX_SQUARE_SIDE_M / sqrt(2f) else MAX_SHAPE_RADIUS_M
 
 /**
  * 一扇虚拟舷窗最多几块图元。
@@ -63,19 +63,17 @@ fun enclosingRadiusMOf(shape: Shape2D): Float =
     }
 
 /**
- * 把玩家输入的图元尺寸夹进 [MIN_SHAPE_RADIUS_M]..[MAX_SHAPE_RADIUS_M]。
+ * 把玩家输入的图元尺寸夹进 [MIN_SHAPE_RADIUS_M] 到 [maxShapeRadiusM] 之间。
  *
  * ## 为什么在领域层夹
  *
  * 平板滑块本来就走不到范围外，但领域层是唯一的**数据入口**：将来的控制点拖拽缩放、
  * 调试通道、以及任何新调用点都会绕开滑块。同一条范围写在两处必然漂移，
- * 所以范围只在这里定义（`window/pages` 只读这两个常量）。
+ * 所以范围只在这里定义，平板滑块也按同一规则取值。
  *
  * ## 为什么凸包不夹
  *
- * 凸包来自「复制真实窗」（`copyToVirtual`），它的尺寸是那扇真实窗的尺寸，
- * 不是玩家输入的"尺寸"参数 —— 默认整墙观察窗的凸包外接半径远超 0.6 m。
- * 夹小它会让复制品与原件不一样，而且玩家看不出为什么。
+ * 复制真实窗得到的凸包必须保留原尺寸。手动标点创建的凸包由标点页单独限制。
  *
  * @param shape 要写进记录的图元
  * @return 缩放后的图元；已在范围内或凸包时**原样返回**同一实例
@@ -83,7 +81,8 @@ fun enclosingRadiusMOf(shape: Shape2D): Float =
 fun clampedToSizeRange(shape: Shape2D): Shape2D {
     if (shape is HullShape) return shape
     val radius = enclosingRadiusMOf(shape)
-    val target = radius.coerceIn(MIN_SHAPE_RADIUS_M, MAX_SHAPE_RADIUS_M)
+    val sideCount = (shape as? RegularPolygonShape)?.sideCount ?: 0
+    val target = radius.coerceIn(MIN_SHAPE_RADIUS_M, maxShapeRadiusM(sideCount))
     if (target == radius) return shape
     // 等比缩放（支点是自身重心，ADR-0006 D4），形状比例与旋转角不变
     return shape.scaled(target / radius)

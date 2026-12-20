@@ -153,18 +153,31 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
     // 保留原墙记录，下次既能找回原墙，也能按新的头显方向重新生成等待位置。
     private val awaitingPlacement = mutableMapOf<Long, Pair<PortholeRecord, PortholeRecord>>()
 
-    internal fun restoreLayout(snapshot: PortholeSnapshot, eye: Vec3, forward: Vec3): List<PortholeRecord> {
+    internal fun restoreLayout(
+        snapshot: PortholeSnapshot, eye: Vec3, forward: Vec3, verifiedEmulatorRoom: Boolean = false,
+    ): List<PortholeRecord> {
         awaitingPlacement.clear()
-        val displayed = restoreWindows(snapshot.records, walls, eye, forward) { window, original ->
+        val saved = if (verifiedEmulatorRoom) {
+            val recovery = recoverMountedWalls(snapshot.records, walls)
+            walls = recovery.surfaces
+            recovery.records
+        } else snapshot.records
+        val displayed = restoreWindows(saved, walls, eye, forward) { window, original ->
             awaitingPlacement[window.id] = window to original
         }
         registry.restore(displayed, snapshot.nextId)
         return displayed
     }
 
-    internal fun recordsForSave() = registry.snapshot().map { window ->
+    internal fun recordsForSave(rememberWalls: Boolean = false) = registry.snapshot().map { window ->
         val saved = awaitingPlacement[window.id]
-        if (saved != null && saved.first == window) saved.second else window
+        val host = window.host
+        when {
+            saved != null && saved.first == window -> saved.second
+            rememberWalls && host != null && window.isAttachedToWall && !window.isVirtual ->
+                window.copy(host = host.copy(mountedFrame = framesByPlane[host.planeId]))
+            else -> window
+        }
     }
 
     private fun place(record: PortholeRecord): Boolean {
@@ -271,8 +284,7 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
     /**
      * 新建一个虚拟舷窗并进入编辑态。
      *
-     * 初始图元的尺寸会先夹进 [com.spacetraveler.window.model.MIN_SHAPE_RADIUS_M]..
-     * [com.spacetraveler.window.model.MAX_SHAPE_RADIUS_M]（凸包除外，见 `clampedToSizeRange`）。
+     * 初始图元的尺寸按形状限制（凸包除外，见 [clampedToSizeRange]）。
      *
      * @param firstShape 初始图元（平板里选好类型后生成的那个）
      * @param style 初始边框样式
@@ -315,7 +327,7 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
      * 允许暂时不连通：玩家可以先摆好两块再拖到一起，"图形确定"时才会拦。
      *
      * 两条上限在**领域层**判（平板按钮与将来的控制点拖拽共用同一处）：
-     * 图元数不超过 [MAX_SHAPES_PER_WINDOW]；尺寸夹进 `MIN_SHAPE_RADIUS_M..MAX_SHAPE_RADIUS_M`。
+     * 图元数不超过 [MAX_SHAPES_PER_WINDOW]，尺寸按 [clampedToSizeRange] 处理。
      *
      * @param shape 要叠上去的图元（米，平面坐标）
      * @return 见 [AddShapeResult]；被拒时不改注册表（也就不会占一步撤销）

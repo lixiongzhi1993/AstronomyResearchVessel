@@ -1,5 +1,6 @@
 package com.spacetraveler.companion.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
@@ -78,7 +79,7 @@ class PerchRig private constructor(private val root: Entity) {
                 model.setName("CompanionPerchModel")
                 val root = Entity().apply { setName("CompanionPerchRoot") }
                 root.addChild(model)
-                content.addEntity(root)
+                content.addRoomEntity(root)
                 val rig = PerchRig(root)
                 rig.moveTo(baseM, rotation)
                 Log.i(TAG_PERCH, "PERCH: 已生成（杆顶 y=+${CompanionSpec.PERCH_TOP_LOCAL_M} m）")

@@ -1,5 +1,6 @@
 package com.spacetraveler.companion.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.content.Context
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
@@ -369,7 +370,7 @@ class CompanionAudio private constructor(
                         Vector3(position.x, position.y, position.z),
                     )
                 }
-                container.addEntity(created)
+                container.addRoomEntity(created)
                 if (kind == Kind.HUM) humEmitter = created else chirpEmitter = created
                 Log.i(TAG_BIRD_SOUND, "BIRD-SOUND: 音源已挂上（${created.getName()}）")
                 created

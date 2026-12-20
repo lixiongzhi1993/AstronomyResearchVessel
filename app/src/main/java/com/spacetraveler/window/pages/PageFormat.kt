@@ -56,8 +56,7 @@ internal fun pendingShapeLabel(sideCount: Int): String =
 // ────────────────────────── 参数区间 ──────────────────────────
 
 // 尺寸区间（单个图元的外接半径）不在这一层定义：它是**领域规则**，
-// 由 `window/model/PortholeShapeLimits.kt` 的 MIN_SHAPE_RADIUS_M / MAX_SHAPE_RADIUS_M 唯一给出，
-// 会话层夹取用的就是那两个值（缺口 #31）。页面只读、不改。
+// 平板与会话层共用 `window/model/PortholeShapeLimits.kt` 的 MIN_SHAPE_RADIUS_M 和 maxShapeRadiusM。
 
 /** 旋转滑块上限（度）：一圈。 */
 internal const val MAX_ROTATION_DEG = 360f

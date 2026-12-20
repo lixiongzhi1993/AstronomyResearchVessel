@@ -1,5 +1,7 @@
 ﻿package com.spacetraveler.universe.adapter
 
+import com.spacetraveler.platform.addRoomEntity
+import com.spacetraveler.platform.removeRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
@@ -151,7 +153,7 @@ class GalaxyDiskShader(
             world.addChild(builtEntity)
             hostedWorld = world
         } else {
-            content.addEntity(builtEntity)
+            content.addRoomEntity(builtEntity)
             hostedWorld = null
         }
         applyTransform()
@@ -295,11 +297,11 @@ class GalaxyDiskShader(
             runCatching { previous.removeChild(entity) }
                 .onFailure { Log.w(TAG, "GALAXY-DISK: 从旧宇宙世界摘除失败 -> ${it.message}") }
         } else {
-            runCatching { content.removeEntity(entity) }
+            runCatching { content.removeRoomEntity(entity) }
                 .onFailure { Log.w(TAG, "GALAXY-DISK: 从房间摘除失败 -> ${it.message}") }
         }
         if (world == null) {
-            content.addEntity(entity)
+            content.addRoomEntity(entity)
             hostedWorld = null
             return
         }
@@ -315,7 +317,7 @@ class GalaxyDiskShader(
                 runCatching { world.removeChild(current) }
                     .onFailure { Log.w(TAG, "GALAXY-DISK: 从宇宙世界摘除实体失败 -> ${it.message}") }
             } else {
-                runCatching { content.removeEntity(current) }
+                runCatching { content.removeRoomEntity(current) }
                     .onFailure { Log.w(TAG, "GALAXY-DISK: 摘除实体失败 -> ${it.message}") }
             }
         }

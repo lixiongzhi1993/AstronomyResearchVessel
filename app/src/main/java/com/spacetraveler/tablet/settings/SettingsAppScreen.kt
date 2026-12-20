@@ -1,5 +1,7 @@
 package com.spacetraveler.tablet.settings
 
+import com.spacetraveler.tablet.CalibrationStatus
+import com.spacetraveler.tablet.RoomCalibrationSession
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -109,7 +111,8 @@ import com.spacetraveler.universe.SkyPanoramaQuality
  * @param onBack 返回主屏
  */
 @Composable
-fun SettingsAppScreen(
+internal fun SettingsAppScreen(
+    calibration: RoomCalibrationSession,
     birdName: BirdNameSettings,
     settings: SkyQualitySettings,
     navSphere: NavSphereSettings,
@@ -187,6 +190,21 @@ fun SettingsAppScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
 
+            SettingsGroup {
+                LinkRow(
+                    title = tabletString(R.string.room_calibrate),
+                    value = tabletString(when (calibration.status) {
+                        CalibrationStatus.IDLE -> R.string.room_check
+                        CalibrationStatus.TRACKING -> R.string.room_tracking
+                        CalibrationStatus.CHECKING -> R.string.room_checking
+                        CalibrationStatus.APPLIED -> R.string.room_applied
+                        CalibrationStatus.UNCHANGED -> R.string.room_unchanged
+                        CalibrationStatus.UNAVAILABLE -> R.string.room_unavailable
+                    }),
+                    onClick = { calibration.request("manual") },
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
             BirdNamePanel(birdName) { showNameLimit = true }
             Spacer(modifier = Modifier.height(10.dp))
 

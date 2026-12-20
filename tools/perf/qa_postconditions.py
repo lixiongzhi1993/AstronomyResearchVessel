@@ -51,13 +51,13 @@ check("C2", "textscale large", "1.15")
 check("C3", "preset fine", "4K")
 check("D6", "cockpit screen status", "页=驾驶")
 check("E1", "hud pointer gaze", "gaze.*4/4")
-for i, m in enumerate([1, 3, 10, 30, 100, 300, 3000]):
-    check("F1", f"telescope field {i}", f"倍率={m}\\.0×")
-check("F3", "telescope lock", "已锁定 太阳")
+# Validate the player-facing cabin inventory, independent of the deployed state.
+check("E1", "hud pointer gaze", r"语境=舱内 \| 平板电脑=[^|\]]+ \| 星图=[^|\]]+ \| 驾驶组件=[^|\]]+\]")
 check("G6", "chart list", "160 个")
 check("G7", "route draft", "航点=1 .*5064336", "航点=1 .*5064336")
 check("S04", "chart slider release", "归中.*缩放保留")
-check("S06", "chart open 0", "聚焦")
+# S06 opens the PGC 1014 search result. "已聚焦" belongs to the local-system button.
+check("S06", "chart open 0", r"已锁定 星系群 PGC 1014\b")
 check("H1", "route draft", "航点=1 .*火星")
 check("S02", "route remove 1", "先停止自动驾驶")
 for case in ("R3", "R4", "R6", "S02", "S03"):

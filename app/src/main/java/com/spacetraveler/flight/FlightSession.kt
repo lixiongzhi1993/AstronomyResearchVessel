@@ -1307,17 +1307,9 @@ class FlightSession(
             current = adoptTargetWhileTargetless(current)
 
             // ---- ④ 档位 ----
-            // 抵达退出窗口里**冻结档位与航程**：此刻飞船已经在目标门口，10 秒只是
-            // "退出的机会窗口"。若继续推进，满油门的玩家会在这 10 秒里升档到更大一级
-            // 结构（目标被换掉），或者飞出 10 秒的距离 —— 两种都与"已经到站"矛盾。
-            val holdingAtArrival = warp.isWithinCaptureWindow
-            if (!holdingAtArrival) advanceTier(current, deltaSeconds)
-
-            // ---- ⑤ 记录本次跃迁飞过的距离（供下一帧算剩余时间）----
-            if (!holdingAtArrival) accumulateTravelledDistance(current, deltaSeconds)
-            // ---- ⑤.5 累计飞行里程（含巡航，供天球跟随当位移尺子）----
-            // 不按 `holdingAtArrival` 冻结：抵达窗口里船确实没动（速度被重标定为 0 附近），
-            // 按速度累加本来就不会长；而"冻结"会漏掉这 10 s 里玩家重新加速的情况。
+            // The final ten seconds are still flight. Lock only the tier and destination.
+            if (!warp.isWithinCaptureWindow) advanceTier(current, deltaSeconds)
+            accumulateTravelledDistance(current, deltaSeconds)
             accumulateOdometer(current, deltaSeconds)
 
             // ---- ⑥ 降档后清零前进速度（必须在积分之前）----
@@ -1351,7 +1343,10 @@ class FlightSession(
         // ---- ⑧ 积分 ----
         // 逼近接管期间速度指令来自调度器（需求 3），不是杆位；见 [approachAdjustedInput]。
         // 最后再过一次输入装饰链：停靠输入闸在这里生效（默认恒等，不改变任何既有行为）。
-        val next = FlightDynamics.step(current, finalInput, deltaSeconds)
+        // A docking event owns this tick. A held throttle may accelerate again on the next one.
+        val next = if (deltaSeconds > 0f && exitedWarpThisFrame && lastWarpEvent == WarpEvent.ARRIVED) {
+            current
+        } else FlightDynamics.step(current, finalInput, deltaSeconds)
         mutableState.value = next
         return next
     }
@@ -1706,7 +1701,8 @@ class FlightSession(
         if (run == null) {
             // 预算的**第一优先级是装载时间**（负责人 2026-11-26）：
             // 装载估计来自本机实测（[LoadTimeEstimator]），飞行 / 抵达表演时长随后抽签。
-            val budget = budgetOf(target, stage)
+            val base = budgetOf(target, stage)
+            val budget = if (isTerminal(target)) base.copy(arrivalSeconds = WarpTransit.COUNTDOWN_SECONDS) else base
             if (!LegPacingPlanner.shouldBegin(distance, ceilingKmPerSecond, budget)) {
                 legCommand = LegCommand.NONE
                 approachDecelerating = false
@@ -1720,8 +1716,14 @@ class FlightSession(
         }
         // 按**入场级别**问探针（§8.1）：抵达表演只要求这一级就位，更高层级装配窗口内换。
         val loadCompleted = legLoadReadyProbe(stage, run.budget.arrivalTier)
+        val terminal = isTerminal(target)
+        // Do not consume the preview while the destination gate is still waiting for assets.
+        if (terminal && run.phase == LegPhase.ARRIVE && !warp.isWithinCaptureWindow) {
+            return paceFinalLeg(current, run, distance)
+        }
         run =
             LegPacingPlanner.advance(
+                reserveArrival = terminal,
                 run = run,
                 distanceLy = distance,
                 tier = tier,
@@ -1731,8 +1733,11 @@ class FlightSession(
                 loadCompleted = loadCompleted,
             )
         legRun = run
+        if (terminal && (run.phase == LegPhase.ARRIVE || warp.isWithinCaptureWindow)) {
+            return paceFinalLeg(current, run, distance)
+        }
         var command =
-            LegPacingPlanner.command(run, distance, tier, overdrive, ceilingKmPerSecond)
+            LegPacingPlanner.command(run, distance, tier, overdrive, ceilingKmPerSecond, reserveArrival = terminal)
         val downshift = command.downshiftTo
         val planned = command.targetSpeedKmPerSecond
         // **一次只降一档**（2026-11-16）：调度器给出的是"能容纳要求速度"的那一档，
@@ -1774,7 +1779,9 @@ class FlightSession(
             command.isControlling &&
                 commandSpeed != null &&
                 commandSpeed < tier.speedBandKmPerSecond().max
-        if (gated || stepTier == null || stepSpeed == null) return current
+        if (gated || stepTier == null || stepSpeed == null) {
+            return if (terminal && run.isControlling) paceFinalLeg(current, run, distance) else current
+        }
         // 这一拍用掉了：下一档要重新数满 5 s
         distanceDescentSeconds = 0f
         val speedBefore = current.velocity.forwardKmPerSecond
@@ -1790,7 +1797,27 @@ class FlightSession(
             )
         // 挡住 ⑥ 的"降档归零"：速度已经由调度器摆到计划值，再归零就停死了
         descendedThisFrame = true
-        return current.copy(velocity = current.velocity.copy(forwardKmPerSecond = stepSpeed))
+        val shifted = current.copy(velocity = current.velocity.copy(forwardKmPerSecond = stepSpeed))
+        return if (terminal) paceFinalLeg(shifted, run, distance) else shifted
+    }
+
+    /** Reserve distance for actual transit during the ETA preview, even on very short legs.
+     * Distance is integrated before dynamics, so bound both the incoming step and the next command. */
+    private fun paceFinalLeg(current: FlightState, run: LegRun, distanceLy: Double): FlightState {
+        val preview = run.phase == LegPhase.ARRIVE || warp.isWithinCaptureWindow
+        val seconds = warp.countdownSeconds ?: if (preview) WarpTransit.COUNTDOWN_SECONDS else run.remainingSeconds
+        if (!seconds.isFinite() || seconds <= 0.0 || distanceLy <= 0.0) return current
+        val limit = distanceLy * ThrottleTier.KILOMETERS_PER_LIGHT_YEAR / seconds
+        val planned = if (preview) {
+            legCommand = LegCommand(LegPhase.ARRIVE, limit, null, 0.0)
+            approachDecelerating = true
+            limit
+        } else {
+            val speed = legCommand.targetSpeedKmPerSecond ?: return current
+            legCommand = legCommand.copy(targetSpeedKmPerSecond = minOf(speed, limit))
+            minOf(current.velocity.forwardKmPerSecond, limit)
+        }
+        return current.copy(velocity = current.velocity.copy(forwardKmPerSecond = planned))
     }
 
     /** 作废当前航段的逼近调度（抵达 / 错过 / 取消跃迁 / 换目标时调用）。 */
@@ -1811,6 +1838,10 @@ class FlightSession(
      * @param target 航段目标
      * @param stage 装载阶段（`null` 时按目标层级推）
      */
+    private fun isTerminal(target: WarpTarget) = WarpDescent.isDockingTerminal(
+        target.kind, target.id, childrenOf = { parent -> targeting?.childrenOf(parent).orEmpty() },
+    )
+
     private fun budgetOf(
         target: WarpTarget,
         stage: LegLoadStage = LegPacingPlanner.stageFor(target.kind),
@@ -2121,13 +2152,7 @@ class FlightSession(
                 // 是航点，那一刻要降档接着下潜，不是退出跃迁（2026-11-15 修正）。
                 // 2026-11-16 起判据不是"层级 == 行星系"，而是"这一层有没有下一级成员"：
                 // 关闭「开启虚拟天体」后，只有星系 / 团数据的目标就是终点，同样要开窗口。
-                exitWindowAllowed =
-                    target != null &&
-                        WarpDescent.isDockingTerminal(
-                            kind = target.kind,
-                            id = target.id,
-                            childrenOf = { parentId -> targeting?.childrenOf(parentId).orEmpty() },
-                        ),
+                exitWindowAllowed = target != null && isTerminal(target),
             )
         if (event == WarpEvent.NONE) return current
         lastWarpEvent = event
@@ -2728,7 +2753,8 @@ class FlightSession(
             return when (run.phase) {
                 // 装载 / 飞行 / 抵达表演：到站门关着（> 0）。抵达表演段喂的是"抵达剩余"，
                 // 于是门在表演放完的那一帧才开 —— 这就是"贴脸放到 60° 再开窗口"。
-                LegPhase.LOAD, LegPhase.FLIGHT, LegPhase.ARRIVE -> run.remainingSeconds
+                LegPhase.LOAD, LegPhase.FLIGHT -> run.remainingSeconds
+                LegPhase.ARRIVE -> if (warp.target?.let(::isTerminal) == true) 0.0 else run.remainingSeconds
                 // 表演放完 = 到站门打开：行星系在这里开 10 s 捕获窗口（需求 4），
                 // 星系 / 团是航点，不开窗口，当帧就判到站降档。
                 //
@@ -3011,6 +3037,7 @@ class FlightSession(
         predictedLanding = null
         // 抵达 = 三条解除锁定之一（2026-11-15）：预定落点与 `warp` 里的一起清
         lockedLanding = null
+        clearApproach()
         val exited = exitWarpToSupercruise(current)
         val docked = dockAtTarget(exited, landing?.centerDirection ?: target.direction)
         // 排进抵达队列：组合根靠它装窗外天体。没有落点也要记（星表缺失时不装天体，

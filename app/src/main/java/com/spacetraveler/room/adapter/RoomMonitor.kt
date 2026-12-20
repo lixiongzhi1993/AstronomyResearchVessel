@@ -4,7 +4,11 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import com.pico.spatial.core.math.Vector3
-import com.pico.spatial.sense.mesh.MeshAnchor
+import com.spacetraveler.room.RoomPose
+import com.spacetraveler.room.RoomConsensus
+import com.spacetraveler.room.RoomReference
+import com.spacetraveler.room.RoomReferenceSet
+import com.spacetraveler.platform.EmulatorRuntime
 import com.pico.spatial.sense.mesh.MeshTrackingManager
 import com.pico.spatial.sense.plane.PlaneTrackingManager
 import com.spacetraveler.math.Vec3
@@ -28,14 +32,67 @@ internal class RoomMonitor {
     private var stable: StableRoom? = null
     private var published: RoomScan? = null
     private var tracked: StableObservations<MeshSample>? = null
-    var anchors: List<MeshAnchor> = emptyList()
+    var anchors: List<RoomMesh> = emptyList()
         private set
     val running get() = stable != null
-    private var applied: List<MeshAnchor> = emptyList()
+    private var applied: List<RoomMesh> = emptyList()
     private var retryMs = 0L
     val needsRefresh get() = applied !== anchors && SystemClock.elapsedRealtime() >= retryMs
-    fun applied(snapshot: List<MeshAnchor>, success: Boolean) {
+    fun applied(snapshot: List<RoomMesh>, success: Boolean) {
         if (success) applied = snapshot else retryMs = SystemClock.elapsedRealtime() + 5000L
+    }
+
+    // Fixed references only from a published snapshot, never from the current candidate scan.
+    private var references = emptyList<RoomReference>()
+    private var saveReferences: ((List<RoomReference>) -> Unit)? = null
+    private var recoveryStarted = false
+    private var nextRecoveryLog = 0L
+
+    fun bindReferences(saved: List<RoomReference>, save: (List<RoomReference>) -> Unit) {
+        references = saved
+        saveReferences = save
+    }
+
+    private fun MeshSample.reference() = RoomReference(id, semantic, geometry, anchor.pose)
+
+    private fun remember(samples: List<MeshSample>) {
+        if (hasReferences) return
+        references = RoomReferenceSet.select(samples.map { it.reference() })
+        if (hasReferences) {
+            saveReferences?.invoke(references)
+            Log.i("SpaceTraveler", "[ROOM-CAL] saved structure count=${references.size}")
+        }
+    }
+
+    private fun consensus(samples: List<MeshSample>, baseline: List<RoomReference>): RoomConsensus? =
+        RoomReferenceSet.locate(baseline, samples.map { it.reference() }, EmulatorRuntime.isEmulator())
+
+    /** Recovery only. Do not run a second continuous geometry poller. */
+    val hasReferences get() = references.size >= 3
+
+    suspend fun recover(): RoomConsensus? {
+        if (references.size < 3) return null
+        val baseline = references
+        // At cold start watch() waits for a trustworthy mapping before starting a scan.
+        if (!recoveryStarted && !running) {
+            MeshTrackingManager.start()
+            recoveryStarted = true
+        }
+        val raw = MeshTrackingManager.loadAllAnchors()
+        return withContext(Dispatchers.Default) {
+            val live = raw.mapNotNull { it.snapshot(RoomPose.Identity)?.let(::meshSample) }
+            val result = consensus(live, baseline)
+            val now = SystemClock.elapsedRealtime()
+            if (now >= nextRecoveryLog) {
+                nextRecoveryLog = now + 15000L
+                val refs = RoomReferenceSet.select(live.map { it.reference() })
+                val ids = refs.count { r -> baseline.any { it.id == r.id } }
+                val same = refs.count { r -> baseline.any { it.geometry == r.geometry && it.label == r.label } }
+                Log.i("SpaceTraveler", "[ROOM-CAL] structural saved=${baseline.map { it.label }} " +
+                    "live=${refs.map { it.label }} ids=$ids equal=$same accepted=${result?.accepted ?: 0}")
+            }
+            result
+        }
     }
 
     private var lastPosition: Vec3? = null
@@ -55,14 +112,9 @@ internal class RoomMonitor {
             ((p - position).lengthSquared() > .20f * .20f || Vec3.dot(f, forward) < .94f)
     }
 
-    /**
-     * 丢弃已确认的稳定房间缓存，迫使下一次 [watch] 走完整首次扫描。
-     *
-     * 系统回正（长按 Home）后 Stage 坐标系原点会变，旧网格原本的坐标已失效；
-     * 只靠轮询增量更新会把旧墙留在原地，所以必须清空 stable / published / tracked
-     * 并重新从空间数据读取完整 mesh 与平面（包括墙壁）。
-     */
+    /** Explicit rescan only. A recenter keeps all stable room-local observations. */
     fun invalidateStable() {
+        recoveryStarted = false
         stable = null
         published = null
         tracked = null
@@ -73,32 +125,64 @@ internal class RoomMonitor {
     suspend fun watch(
         context: Context, request: Int, viewer: () -> Vec3,
         holdingWindow: () -> Boolean, mountedWindows: () -> List<MountedWindow>,
+        mapping: () -> RoomPose?, epoch: () -> Long, onResidual: () -> Unit,
         publish: (RoomScanOutcome) -> Unit,
     ) {
         var requested = true
         var lastSample = 0L
         var previous: MeshRead? = null
+        var previousEpoch = -1L
         while (true) {
             val started = SystemClock.elapsedRealtime()
             try {
-                val granted = spatialDataGranted(context)
-                if (!granted) {
-                    interrupt()
-                    // 系统权限框会暂停 Activity。恢复轮询时仅显式重试才再次弹窗。
-                    if (!requested || permissionAttempt == request) {
-                        if (requested) publish(RoomScanOutcome.denied("空间数据权限未授予"))
-                        requested = false
-                        delay(2000)
-                        continue
-                    }
-                    permissionAttempt = request
-                }
-                if (stable == null || !granted) {
+                val ticket = epoch()
+                if (previousEpoch != ticket) {
                     previous = null
-                    var first = emptyList<MeshAnchor>()
-                    val outcome = loadRoomScan(context, viewer = viewer) { first = it }
+                    previousEpoch = ticket
+                    interrupt()
+                }
+                // A missing permission may itself prevent localization. Never wait for a
+                // mapping before offering the existing permission dialog / explicit retry.
+                if (!spatialDataGranted(context)) {
+                    interrupt()
+                    if (requested && permissionAttempt != request) {
+                        permissionAttempt = request
+                        if (awaitSpatialDataPermission(context)) continue
+                    }
+                    if (requested) publish(RoomScanOutcome.denied("空间数据权限未授予"))
+                    requested = false
+                    delay(2000)
+                    continue
+                }
+                val frame = mapping()
+                if (frame == null) {
+                    interrupt()
+                    delay(150)
+                    continue
+                }
+                fun stale(): Boolean {
+                    val invalid = epoch() != ticket || mapping()?.near(frame, .003f, .15f) != true
+                    if (invalid) Log.i("SpaceTraveler", "[ROOM-CAL] discard scan epoch=$ticket")
+                    return invalid
+                }
+                if (stable == null) {
+                    previous = null
+                    var first = emptyList<RoomMesh>()
+                    val outcome = loadRoomScan(context, viewer = viewer, mapping = frame) { first = it }
+                    if (stale()) continue
                     if (outcome.scan != null && stable == null) {
-                        val samples = withContext(Dispatchers.Default) { first.mapNotNull(::meshSample) }
+                        val baseline = references
+                        val (samples, residual) = withContext(Dispatchers.Default) {
+                            val raw = first.mapNotNull(::meshSample)
+                            raw to consensus(raw, baseline)
+                        }
+                        if (stale()) continue
+                        if (residual != null && !residual.pose.near(RoomPose.Identity, .04f, 2f)) {
+                            onResidual()
+                            delay(1000)
+                            continue
+                        }
+                        remember(samples)
                         tracked = StableObservations(samples,
                             { a, b -> if (a.id == b.id) 0f else null },
                             { a, b -> a.similar(b) },
@@ -112,7 +196,9 @@ internal class RoomMonitor {
                 } else {
                     val currentRoom = stable ?: continue
                     val eye = viewer()
-                    val meshes = MeshTrackingManager.loadAllAnchors().toList()
+                    val loaded = MeshTrackingManager.loadAllAnchors()
+                    val meshes = withContext(Dispatchers.Default) { loaded.mapNotNull { it.snapshot(frame) } }
+                    if (stale()) continue
                     val planes = try {
                         PlaneTrackingManager.loadAllAnchors().toList()
                     } catch (cancelled: CancellationException) {
@@ -121,28 +207,36 @@ internal class RoomMonitor {
                         if (meshes.isEmpty()) throw failure
                         emptyList()
                     }
-                    val (scan, samples) = withContext(Dispatchers.Default) {
+                    val baseline = references
+                    val (scan, samples, residual) = withContext(Dispatchers.Default) {
                         // 每轮都读全部锚点。只有观察位置与网格内容均未改变时才复用上次的三角形采样。
                         val raw = meshes.mapNotNull(::meshSample)
                         val mesh = previous?.takeIf { it.matches(raw, eye) }?.scan
                             ?: RoomScan.fromMesh(meshes, eye, verbose = false).also {
                                 previous = MeshRead(raw, eye, it)
                             }
-                        val walls = if (mesh.hasHostableWall()) mesh else RoomScan.fromSense(planes, eye)
-                        val horizontal = (mesh.horizontalSurfaces + RoomScan.horizontalSurfacesFromPlanes(planes))
+                        val walls = if (mesh.hasHostableWall()) mesh else RoomScan.fromSense(planes, eye, frame)
+                        val horizontal = (mesh.horizontalSurfaces + RoomScan.horizontalSurfacesFromPlanes(planes, frame))
                             .distinctBy { it.kind }
-                        walls.copy(horizontalSurfaces = horizontal) to raw
+                        Triple(walls.copy(horizontalSurfaces = horizontal), raw, consensus(raw, baseline))
                     }
-                    if (stable !== currentRoom) continue
+                    if (stable !== currentRoom || stale()) continue
+                    // A rigid residual across unchanged walls is evidence of a stale SDK mesh frame.
+                    if (residual != null && !residual.pose.near(RoomPose.Identity, .04f, 2f)) {
+                        interrupt()
+                        onResidual()
+                        delay(1000)
+                        continue
+                    }
                     val now = SystemClock.elapsedRealtime()
                     if (lastSample == 0L || now - lastSample > 4000L) interrupt()
                     val holding = holdingWindow()
                     val mounted = mountedWindows()
-                    val changed = withContext(Dispatchers.Default) { currentRoom.update(scan, now, holding, mounted) }
-                    // Home 回正期间旧坐标系的扫描绝不能覆盖新房间。
-                    if (stable !== currentRoom) continue
+                    // Commit stable observations atomically after the final epoch check.
+                    val changed = currentRoom.update(scan, now, holding, mounted)
                     if (tracked?.update(samples, now) { holding && it.isWall } == true) {
                         anchors = tracked!!.current.map { it.anchor }
+                        remember(tracked!!.current)
                     }
                     if (changed != null) published = changed
                     if (holding) Log.i("SpaceTraveler", "ROOM-SCAN: 持窗 采样起点=$started " +
@@ -184,7 +278,7 @@ private class MeshRead(val samples: List<MeshSample>, val viewer: Vec3, val scan
 // Position alone misses meshes reconstructed directly in world coordinates. Track
 // local bounds too, and transformed basis vectors for rotations about the centroid.
 private data class MeshSample(
-    val anchor: MeshAnchor, val semantic: String, val position: Vec3,
+    val anchor: RoomMesh, val semantic: String, val position: Vec3,
     val right: Vec3, val up: Vec3, val min: Vec3, val max: Vec3, val geometry: Long,
 ) {
     val id = anchor.anchorUUID
@@ -196,13 +290,11 @@ private data class MeshSample(
     private fun near(a: Vec3, b: Vec3) = (a - b).lengthSquared() <= .025f * .025f
 }
 
-private fun meshSample(anchor: MeshAnchor): MeshSample? {
-    val transform = anchor.transform ?: return null
-    val position = transform.position ?: return null
-    val q = transform.quaternion ?: return null
-    val scale = transform.scale ?: Vector3.ONE
-    val vertices = anchor.vertices ?: return null
-    if (vertices.isEmpty()) return null
+private fun meshSample(anchor: RoomMesh): MeshSample? {
+    val position = anchor.position
+    val q = anchor.quaternion
+    val scale = anchor.scale
+    val vertices = anchor.vertices
     var x0 = Float.POSITIVE_INFINITY
     var y0 = Float.POSITIVE_INFINITY
     var z0 = Float.POSITIVE_INFINITY
@@ -214,7 +306,7 @@ private fun meshSample(anchor: MeshAnchor): MeshSample? {
     geometry = geometry * 31 + scale.x.toBits()
     geometry = geometry * 31 + scale.y.toBits()
     geometry = geometry * 31 + scale.z.toBits()
-    anchor.indices?.forEach { geometry = geometry * 31 + it }
+    anchor.indices.forEach { geometry = geometry * 31 + it }
     for (p in vertices) {
         geometry = geometry * 31 + p.x.toBits()
         geometry = geometry * 31 + p.y.toBits()

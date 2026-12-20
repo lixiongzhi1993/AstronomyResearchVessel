@@ -15,6 +15,13 @@ import org.junit.Test
  * 出错的表现都在真机窗外，空间层又截不到图（KB C20），所以钉在这里。
  */
 class StarDiscTest {
+    @Test fun `黑洞高精轮廓的边长误差在千像素半径下低于十分之一像素`() {
+        val disc = StarDisc.build(256)
+        assertEquals(257, disc.vertexCount)
+        assertEquals(256, disc.triangleCount)
+        assertEquals(1, disc.indices.last())
+        assertTrue(1000.0 * (1.0 - kotlin.math.cos(Math.PI / disc.triangleCount)) < 0.1)
+    }
 
     @Test
     fun `圆盘是 64 段三角扇 —— 顶点数 65、三角形数 64`() {

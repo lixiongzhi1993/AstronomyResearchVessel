@@ -1,5 +1,6 @@
 package com.spacetraveler.room.adapter
 
+import com.spacetraveler.room.RoomPose
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.sense.base.SemanticLabelType
 import com.pico.spatial.sense.plane.PlaneAnchor
@@ -51,13 +52,13 @@ import kotlin.math.abs
  * @param anchors 平面锚点（`PlaneTrackingManager.loadAllAnchors()` 的原始结果）
  * @return 最多两块：一块地板 + 一块天花板；没有对应语义或形状退化时为空
  */
-fun RoomScan.Companion.horizontalSurfacesFromPlanes(
-    anchors: List<PlaneAnchor>,
+internal fun RoomScan.Companion.horizontalSurfacesFromPlanes(
+    anchors: List<PlaneAnchor>, mapping: RoomPose,
 ): List<HorizontalSurface> {
     val candidates =
         anchors.mapNotNull { anchor ->
-            val kind = anchor.horizontalKind() ?: return@mapNotNull null
-            anchor.toHorizontalSurface(kind)
+            val kind = anchor.horizontalKind(mapping) ?: return@mapNotNull null
+            anchor.toHorizontalSurface(kind, mapping)
         }
     // 准入（缺口 #32）：桌面 / 床面 / 柜顶被误标成 FLOOR / CEILING 时按高度带筛掉。
     // 地板基准必须一次性算完再判，所以放在这里而不是边收边判。
@@ -75,7 +76,7 @@ fun RoomScan.Companion.horizontalSurfacesFromPlanes(
  * 只信语义不够 —— 实测模拟器会把竖直的面标成 `CEILING`（`VERTICAL/CEILING size=0.09x2.18`），
  * 那是墙，不是天花板。
  */
-private fun PlaneAnchor.horizontalKind(): HorizontalKind? {
+private fun PlaneAnchor.horizontalKind(mapping: RoomPose): HorizontalKind? {
     val kind =
         when (semantics) {
             SemanticLabelType.FLOOR -> HorizontalKind.FLOOR
@@ -87,7 +88,7 @@ private fun PlaneAnchor.horizontalKind(): HorizontalKind? {
     val rightAxis = quaternion.rotateVector(Vector3(1f, 0f, 0f))
     val depthAxis = quaternion.rotateVector(Vector3(0f, 0f, 1f))
     val isHorizontal =
-        abs(rightAxis.y) < HORIZONTAL_AXIS_MAX_Y && abs(depthAxis.y) < HORIZONTAL_AXIS_MAX_Y
+        abs(mapping.q.rotate(rightAxis.toVec3()).y) < HORIZONTAL_AXIS_MAX_Y && abs(mapping.q.rotate(depthAxis.toVec3()).y) < HORIZONTAL_AXIS_MAX_Y
     return if (isHorizontal) kind else null
 }
 
@@ -97,7 +98,7 @@ private fun PlaneAnchor.horizontalKind(): HorizontalKind? {
  * 顶点坐标约定与网格锚点一致：`世界 = position + q.rotate(局部 × scale)`。
  * 局部 `y = 0` 是因为四个角都在平面自身内（局部 X / Z 才是面内轴）。
  */
-private fun PlaneAnchor.toHorizontalSurface(kind: HorizontalKind): HorizontalSurface? {
+private fun PlaneAnchor.toHorizontalSurface(kind: HorizontalKind, mapping: RoomPose): HorizontalSurface? {
     val transform = transform ?: return null
     val position = transform.position ?: return null
     val quaternion = transform.quaternion ?: return null
@@ -117,8 +118,9 @@ private fun PlaneAnchor.toHorizontalSurface(kind: HorizontalKind): HorizontalSur
             position
                 .plus(rightAxis.times(halfAlongX * signRight))
                 .plus(depthAxis.times(halfAlongZ * signDepth))
-                .toVec3()
+                .toVec3().let(mapping::point)
         }
+    if (corners.any { !it.lengthSquared().isFinite() }) return null
     return HorizontalSurface.of(kind, corners, "$kind(plane)")
 }
 

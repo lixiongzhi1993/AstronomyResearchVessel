@@ -1,5 +1,6 @@
 package com.spacetraveler.hud.adapter
 
+import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.BoundingBox
@@ -417,8 +418,8 @@ class HudCelestialModelRig private constructor(
                 setName("HudCelestialFog")
             }
             if (parent == null) {
-                content.addEntity(solid)
-                content.addEntity(fog)
+                content.addRoomEntity(solid)
+                content.addRoomEntity(fog)
             } else {
                 solidMaterial.setOpacity(0.74f)
                 solidMaterial.setBaseColor(Color4(0.95f, 0.97f, 1f, 1f))

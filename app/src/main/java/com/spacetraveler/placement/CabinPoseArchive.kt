@@ -56,6 +56,28 @@ internal class CabinPoseArchive(
     private val dirty = mutableMapOf<CabinItem, Adjustment>()
     private val pending = initial.filterValues { it.isNotEmpty() }.toMutableMap()
 
+    private var gearOffsets = initial[CabinItem.GEAR]?.takeIf { it.isNotEmpty() }
+
+    /** A recall is not an edit. Keep the previous headset reference even across repeated resets. */
+    fun recalledGear(head: CabinPose, fallback: List<CabinPose>?): List<CabinPose>? {
+        val offsets = dirty[CabinItem.GEAR]?.relative ?: gearOffsets ?: fallback ?: return null
+        val poses = offsets.map { it.restoredAt(head) }
+        pending.remove(CabinItem.GEAR)
+        last[CabinItem.GEAR] = poses
+        gearOffsets = offsets
+        return poses
+    }
+
+    fun current(item: CabinItem) = last[item]
+
+    /** Persist even an old-format or just-adjusted layout when the gear is put away. */
+    fun gearReference() = gearOffsets
+
+    private fun save(item: CabinItem, poses: List<CabinPose>) {
+        if (item == CabinItem.GEAR && poses.isNotEmpty()) gearOffsets = poses
+        write(item, poses)
+    }
+
     val restored get() = pending.isEmpty()
     fun deployed(item: CabinItem, fallback: Boolean = false) = initial[item]?.isNotEmpty() ?: fallback
 
@@ -66,11 +88,14 @@ internal class CabinPoseArchive(
         if (poses.isNotEmpty() && poses.size != item.parts) return
         val before = last[item]
         if (before == null || before.size != poses.size) {
+            if (item == CabinItem.GEAR && poses.isEmpty()) {
+                gearOffsets = dirty[item]?.relative ?: gearOffsets
+            }
             last[item] = poses
             dirty.remove(item)
             pending.remove(item)
             if (before != null || item !in initial || deployed(item) != poses.isNotEmpty()) {
-                write(item, poses.map { it.relativeTo(head) })
+                save(item, poses.map { it.relativeTo(head) })
             }
             return
         }
@@ -80,7 +105,7 @@ internal class CabinPoseArchive(
         }
         val changed = dirty[item] ?: return
         if (flush || nowMs - changed.lastMoveMs >= 10_000L) {
-            write(item, changed.relative)
+            save(item, changed.relative)
             dirty.remove(item)
         }
     }

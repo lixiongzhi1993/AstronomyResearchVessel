@@ -206,11 +206,12 @@ object DebugCommandParser {
           porthole stack <n>       连续「叠加一块」n 次（走同一套落点夹取与数量上限）
           porthole save            立刻把当前布置落盘（重启回读判据）
           porthole clear           清掉落盘布置（下次启动回默认布置）
+          room calibrate           重新校准空间（与设置页相同）
           room status              打一行房间扫描四态读数（相位 / 墙数 / 来源 / 理由 / 演示 / 过渡页出口）
           room surfaces            打一行承载面准入读数（门 / 窗 / 坡面 / 桌面床面为什么不算）
           room retry               重扫房间（等同平板失败态点「重新扫描」；扫描中会忽略）
           room demo                进入演示房间（等同平板失败态点「使用演示房间」；不读不写舷窗存档）
-          recenter                 模拟长按 Home 回正：重置视野 / 锚点前 0.5 m / 收起物体 / 重扫房间 / 舷窗吸附
+          recenter                 模拟长按 Home 回正：校准房间 / 飞船模型前 0.5 m / 恢复驾驶组件
           room carve <on|off>      只开 / 关舷窗墙面挖孔（逐像素 A/B 的干净变量；别用 occluder off 代替）
           starmap [status]         打一行沙盘读数（锚点 / 桌子与模型半径 / 壳半径与不透明度 / 各构件位置与可见性）
           starmap layer <table|ring|tier|dots|shell|ship|waypoints> <on|off>  单独显隐一层（截图 A/B 用）
@@ -3517,6 +3518,10 @@ object DebugCommandParser {
                 rejectExtraArgs("room surfaces", rest)
                     ?: DebugCommandParseResult.Accepted(DebugCommand.RoomSurfacesLine)
             }
+            "calibrate", "校准" -> {
+                rejectExtraArgs("room calibrate", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.RoomCalibrate)
+            }
             "retry", "rescan", "重试", "重扫" -> {
                 rejectExtraArgs("room retry", rest)
                     ?: DebugCommandParseResult.Accepted(DebugCommand.RoomScanRetry)
@@ -3528,7 +3533,7 @@ object DebugCommandParser {
             "carve", "挖孔" -> parseRoomCarve(rest)
             else ->
                 DebugCommandParseResult.Rejected(
-                    "不认识的 room 子指令「$action」（支持 status / surfaces / retry / demo / carve）",
+                    "不认识的 room 子指令「$action」（支持 status / surfaces / calibrate / retry / demo / carve）",
                 )
         }
     }

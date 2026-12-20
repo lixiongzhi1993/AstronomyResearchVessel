@@ -92,14 +92,10 @@ object BlackHoleGlowPaths {
     /**
      * 动画帧的贴图边长（纹素）：384。
      *
-     * 为什么比单帧的 [BAKED_TEXTURE_SIZE_PX]（512）小一档：贴图要一次留
-     * [ANIMATION_FRAME_COUNT] 份常驻显存，512 × 6 = 6.0 MB，384 × 6 = 3.4 MB。
-     * 384 在舷窗里仍是 2–7 纹素/度（阴影半角 10°–30°），光子环约 1.5 像素，
-     * 与 512 的差别只有"贴着阴影的那一圈略软"，换来的是显存与烘焙时间都降 45%。
-     *
-     * 尺寸同时决定几何缓冲的开销（ODE 是逐像素的）：384² 的 ODE 在模拟器上约 3 s。
+     * 640² × 6 张 RGBA 共 9.38 MiB（不含 mip）。只在轮廓附近做四次亚像素采样，
+     * 共享光路，避免常驻整套超采样纹理。
      */
-    const val ANIMATION_TEXTURE_SIZE_PX = 384
+    const val ANIMATION_TEXTURE_SIZE_PX = 640
 
     /**
      * 动画帧数：6。

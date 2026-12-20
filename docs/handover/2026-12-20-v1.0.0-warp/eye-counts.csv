@@ -1,0 +1,8 @@
+﻿snapshot,pid,hands,eyes,hand_ready,eye_logs,valid_eye_logs,hud_eye,calibrations
+first-cabin,5681,True,True,0,44,43,9,1
+denied,6891,False,False,0,0,0,0,2
+restored,6891,True,True,0,40,39,9,2
+persist,12713,True,True,0,136,135,31,2
+measured,12713,True,True,0,326,325,72,2
+powerAfter,3514,True,True,1,462,461,101,2
+manualResult,12713,True,True,0,431,430,95,3
