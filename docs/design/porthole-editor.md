@@ -163,7 +163,7 @@ end
 
 **等待放置期间的存档**。`PortholeEditSession.restoreLayout` 暂存原记录和本轮展示记录。若退出时展示记录未变，`recordsForSave` 仍写原记录。下次启动能找回原墙时恢复吸附，否则按新的头显方向重新展示。玩家调整后以新记录为准，删除的窗不会写回。
 
-平面 ID 由量化的法线和偏移得到，跨房间或空间原点变化时可能失配。尚未接入持久化空间锚点。实现见 [PortholePlacement](../../app/src/main/java/com/spacetraveler/window/session/PortholePlacement.kt) 与 [PortholeEditSession](../../app/src/main/java/com/spacetraveler/window/session/PortholeEditSession.kt)。
+**整机重启后复核墙面**。先按 [ADR-0035](../architecture/ADR-0035-room-calibration.md) 恢复原房间，再判断平面。PICO 模拟器重新拟合墙面后，平面 ID 可能改变。[RecoveryWallFrames](../../app/src/main/java/com/spacetraveler/window/session/RecoveryWallFrames.kt) 会核对原墙法线、距离、尺寸和窗心范围，优先采用通过校验的原编号，否则仅接受唯一匹配。渲染、编辑和墙洞沿用原墙坐标系。旧档没有该坐标系时，按原编号或受限的尺寸与轮廓匹配处理。离墙玻璃、虚拟窗不参与。真机未开放模拟器的跨编号重识别。见 [BUG-0418](../bugs/BUG-0418-reboot-reference.md)。
 
 ---
 

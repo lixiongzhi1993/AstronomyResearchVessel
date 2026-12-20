@@ -1,4 +1,4 @@
-﻿---
+---
 name: github-submission
 description: >-
   把本仓库推送到 GitHub 私有仓库 `lixiongzhi1993/AstronomyResearchVessel`，并把超过仓库单文件限额的

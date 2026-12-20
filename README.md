@@ -2,6 +2,8 @@
 
 [项目名称与工程标识](docs/glossary.md#项目正式名称)
 
+[v1.0.0 安装包与校验文件](https://github.com/lixiongzhi1993/AstronomyResearchVessel/releases/tag/v1.0.0) · [模拟器复验与真机待验项](docs/handover/2026-12-20-v1.0.0-warp/report.md) · [本轮交接](docs/handover/handoff-2026-12-20.md)
+
 面向儿童与家庭的混合现实天文教育应用。把房间变成科考船驾驶舱，在太空场景里观察天体、对照真实资料，理解从行星到星系的空间尺度。
 
 以观察、提问和验证为设计目标。飞行、舷窗、语音蜂鸟和天体唱片服务于探索与学习。教学内容应区分真实观测数据、模拟演示与艺术表现。

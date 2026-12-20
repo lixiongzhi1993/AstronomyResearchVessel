@@ -199,3 +199,8 @@ editor-asset/.CacheData/
 # 用 `git add -f` 显式覆盖这条规则，并在 docs/asset-attribution.md 登记来源与许可。
 # 判据 = git check-ignore -v "docs/跃迁特效.glb"
 /docs/*.glb
+
+# 本机上架工作区含联系信息、视频和重复打包的素材。
+/docs/vibelab/
+# 模拟器标准错误输出与根目录的调试日志同样只在本地使用。
+/.planet-emu.err
