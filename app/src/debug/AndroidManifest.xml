@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  仅 debug 变体：局域网调试指令通道（debug/command/DebugCommandServer）要监听端口。
+
+  为什么只放在这里：
+  - 产品路径（`main`）不需要任何网络能力 —— 星表与天图都在 assets 里，Wi-Fi 只用来读信号强度；
+  - release 包不带这条权限，即便调试代码被误调用，`ServerSocket` 也起不来，
+    相当于多一道"产品包里不可能有调试入口"的硬保证。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+</manifest>

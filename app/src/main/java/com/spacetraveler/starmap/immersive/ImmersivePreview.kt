@@ -1,0 +1,393 @@
+package com.spacetraveler.starmap.immersive
+
+import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.blackbodySrgb
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * 选中光圈里**加载出来的东西**长什么样（2026-12-04 需求星图第 3–7 条）。
+ *
+ * ## 为什么预览必须由"真实子结构"生成
+ *
+ * 需求反复写"点一个光点 → 光圈里加载出对应结构 → 再展开撑满立方体"。如果预览
+ * 是另画一套示意图，就会出现"光圈里是一个旋涡、展开后是别的星系团"这种换脸。
+ * 所以预览的几何**直接来自该结构的子结构表**（星系团的子结构 = 星系，行星系的
+ * 子结构 = 天体），尺寸统一归一化到 `[-1, 1]` 的单位球，渲染层只按光圈半径缩放。
+ *
+ * ## 单位
+ *
+ * 本类所有坐标是**归一化坐标**（−1..1，单位球）；渲染层乘光圈半径即可，不含米。
+ * 这样同一份预览既能画在 21 cm 的光圈里，也能画在 HUD-2 的 6 cm 缩略图里。
+ *
+ * ## 确定性
+ *
+ * 抖动全部由 [seed] 决定，同一结构每次点开位置一致（不会"每次点开都是新的星云"）。
+ */
+enum class ImmersivePreviewKind {
+
+    /** 只有球壳（微波背景）：球面由选中球画，预览不带点。 */
+    SPHERE,
+
+    /** 宇宙网：稀疏光点 + 纤维雾。 */
+    UNIVERSE_WEB,
+
+    /** 星系团：雾 + 星系贴片 + 少量亮光点。 */
+    CLUSTER_WISP,
+
+    /** 星系：盘状光点（真实星场 / 螺旋兜底）。 */
+    GALAXY_DISK,
+
+    /** 行星系：轨道环 + 天体小球。 */
+    ORBIT_SYSTEM,
+
+    /** 天体：按原始天体的类型显示球面。 */
+    CELESTIAL_BODY,
+}
+
+/**
+ * 预览里的一个光点。
+ *
+ * @param x 归一化 X（−1..1）
+ * @param y 归一化 Y（−1..1）
+ * @param z 归一化 Z（−1..1）
+ * @param color 颜色（sRGB）
+ * @param radius 半径（相对预览半径的比例，0.005 ≈ 21 cm 光圈上的 1 mm 光点）
+ */
+data class ImmersivePreviewPoint(
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val color: ImmersiveFogColor,
+    val radius: Float,
+    val star: Boolean = false,
+)
+
+/**
+ * 预览里的一条轨道环。
+ *
+ * @param radius 轨道半径（相对预览半径的比例，0..1）
+ * @param color 环色（sRGB）
+ * @param thickness 环线宽（相对预览半径的比例）
+ */
+data class ImmersivePreviewOrbit(
+    val radius: Float,
+    val color: ImmersiveFogColor,
+    val thickness: Float,
+    val u: Vec3 = Vec3.RIGHT,
+    val v: Vec3 = Vec3.UP,
+)
+
+/**
+ * 预览里的一片**星系二维贴图**（星系团内部用）。
+ *
+ * @param x 归一化 X
+ * @param y 归一化 Y
+ * @param z 归一化 Z
+ * @param size 贴片半边长（相对预览半径的比例）
+ * @param color 颜色（sRGB）
+ * @param spinRad 绕视线方向的滚转角（弧度，确定性）
+ */
+data class ImmersivePreviewSprite(
+    val x: Float,
+    val y: Float,
+    val z: Float,
+    val size: Float,
+    val color: ImmersiveFogColor,
+    val spinRad: Float,
+)
+
+/**
+ * 一份完整的预览模型。
+ *
+ * @param kind 预览形态（决定渲染层怎么摆雾）
+ * @param palette 该结构的雾配色
+ * @param points 光点（归一化坐标）
+ * @param orbits 轨道环
+ * @param sprites 星系贴片
+ * @param body 天体球；`null` = 不画球
+ * @param seed 确定性种子
+ */
+data class ImmersivePreview(
+    val kind: ImmersivePreviewKind,
+    val palette: ImmersiveFogPalette,
+    val points: List<ImmersivePreviewPoint> = emptyList(),
+    val orbits: List<ImmersivePreviewOrbit> = emptyList(),
+    val sprites: List<ImmersivePreviewSprite> = emptyList(),
+    val body: ImmersiveBody? = null,
+    val seed: Long = 0L,
+    val system: ImmersiveSystem? = null,
+) {
+
+    /** 有没有需要画的几何（纯球壳预览也算"有"：球由选中球层画）。 */
+    val isEmpty: Boolean
+        get() = points.isEmpty() && orbits.isEmpty() && sprites.isEmpty() && body == null
+}
+
+/**
+ * 由"被选中的结构 + 它的真实子结构"生成预览模型（纯函数）。
+ */
+object ImmersivePreviewFactory {
+
+    /** 星系盘最多画多少点：光圈 20 cm 上 420 点已能读成旋臂，再多人眼看不出。 */
+    const val GALAXY_POINT_BUDGET: Int = 420
+
+    /** 星系团最多画多少片星系贴图。 */
+    const val CLUSTER_SPRITE_BUDGET: Int = 28
+
+    /**
+     * 生成预览。
+     *
+     * @param structure 被选中的结构
+     * @param children 它的子结构（星系团 → 星系；行星系 → 天体；可空）
+     * @param palette 该结构的雾配色（由光谱算出）
+     */
+    fun of(
+        structure: ImmersiveStructure,
+        children: List<ImmersiveStructure>,
+        palette: ImmersiveFogPalette,
+    ): ImmersivePreview {
+        val seed = seedOf(structure.id)
+        val base = dotColorOf(structure)
+        return when (structure.tier) {
+            ImmersiveTier.COSMIC_MICROWAVE_BACKGROUND -> ImmersivePreview(
+                kind = ImmersivePreviewKind.SPHERE,
+                palette = palette,
+                seed = seed,
+            )
+            ImmersiveTier.OBSERVABLE_UNIVERSE -> universePreview(children, palette, base, seed)
+            ImmersiveTier.GALAXY_CLUSTER -> clusterPreview(children, palette, base, seed)
+            ImmersiveTier.GALAXY -> galaxyPreview(children, palette, base, seed, ImmersiveDisk(structure.id.hashCode().toLong()))
+            ImmersiveTier.PLANETARY_SYSTEM -> systemPreview(children, palette, seed)
+            ImmersiveTier.CELESTIAL_BODY -> bodyPreview(structure, base, seed)
+        }
+    }
+
+    // ------------------------------------------------------------ 各层预览
+
+    /** 宇宙网：光点就是星系团区域，位置直接取自子结构（真实方向）。 */
+    private fun universePreview(
+        children: List<ImmersiveStructure>,
+        palette: ImmersiveFogPalette,
+        base: ImmersiveFogColor,
+        seed: Long,
+    ): ImmersivePreview {
+        val points = children.map { child ->
+            val direction = normalizedOrFallback(child)
+            ImmersivePreviewPoint(
+                x = direction.x * 0.92f,
+                y = direction.y * 0.92f,
+                z = direction.z * 0.92f,
+                color = dotColorOf(child),
+                radius = UNIVERSE_DOT_FRACTION,
+            )
+        }
+        return ImmersivePreview(
+            kind = ImmersivePreviewKind.UNIVERSE_WEB,
+            palette = palette,
+            points = points,
+            seed = seed,
+        )
+    }
+
+    /** 星系团：星系贴片 + 少量亮光点。 */
+    private fun clusterPreview(
+        children: List<ImmersiveStructure>,
+        palette: ImmersiveFogPalette,
+        base: ImmersiveFogColor,
+        seed: Long,
+    ): ImmersivePreview {
+        val random = DeterministicRandom(seed)
+        val sprites = children.take(CLUSTER_SPRITE_BUDGET).map { child ->
+            val direction = normalizedOrFallback(child)
+            // 位置沿真实方向，但把半径压到 0.75 内：贴片外缘不要贴住光圈边
+            val radial = 0.22f + 0.53f * random.nextFloat()
+            ImmersivePreviewSprite(
+                x = direction.x * radial,
+                y = direction.y * radial,
+                z = direction.z * radial,
+                size = 0.05f + 0.05f * random.nextFloat(),
+                color = dotColorOf(child).lerp(base, 0.35f),
+                spinRad = random.nextFloat() * PI.toFloat() * 2f,
+            )
+        }
+        // 亮光点：星系贴片之间再撒一些"更远的成员"，让团看起来有纵深
+        val points = ArrayList<ImmersivePreviewPoint>(CLUSTER_EXTRA_DOTS)
+        repeat(CLUSTER_EXTRA_DOTS) {
+            val direction = random.onSphere()
+            val radial = 0.25f + 0.7f * random.nextFloat()
+            points += ImmersivePreviewPoint(
+                x = direction.x * radial,
+                y = direction.y * radial,
+                z = direction.z * radial,
+                color = base.lerp(WHITE, 0.55f),
+                radius = CLUSTER_DOT_FRACTION,
+            )
+        }
+        return ImmersivePreview(
+            kind = ImmersivePreviewKind.CLUSTER_WISP,
+            palette = palette,
+            points = points,
+            sprites = sprites,
+            seed = seed,
+        )
+    }
+
+    /**
+     * 星系：优先用真实子结构（行星系）的面内位置；没有子结构时用确定性螺旋兜底。
+     *
+     * 兜底也必须是**纯函数**：星图在星表尚未就绪时不能画一颗空白球。
+     */
+    private fun galaxyPreview(
+        children: List<ImmersiveStructure>,
+        palette: ImmersiveFogPalette,
+        base: ImmersiveFogColor,
+        seed: Long,
+        disk: ImmersiveDisk,
+    ): ImmersivePreview {
+        val points = ArrayList<ImmersivePreviewPoint>(GALAXY_POINT_BUDGET)
+        val outer = children.maxOfOrNull { it.centerM.length() } ?: 0f
+        if (outer > 0f) for (child in children.take(ImmersiveStructureSource.MAX_SYSTEMS)) {
+            val p = child.centerM * (0.85f / outer)
+            points += ImmersivePreviewPoint(p.x, p.y, p.z, dotColorOf(child), 0.032f)
+        }
+        val random = DeterministicRandom(seed)
+        // 银心与亮星有较宽的晕，旋臂间保留暗隙。每颗星有独立离盘高度。
+        points += ImmersivePreviewPoint(0f, 0f, 0f, GOLD, 0.21f)
+        repeat(GALAXY_POINT_BUDGET - points.size) {
+            val r = 0.035 + 0.89 * random.nextFloat()
+            val scatter = if (it % 6 == 0) 1.6 else 0.48
+            val p = disk.point(it % 2, r, (random.nextFloat() - 0.5) * scatter,
+                (random.nextFloat() - 0.5) * (0.17 - r * 0.12))
+            val tint = if (r < 0.23) GOLD else if (it % 11 == 0) ROSE else ICE
+            val magnitude = random.nextFloat()
+            points += ImmersivePreviewPoint(p.x, p.y, p.z, tint.lerp(base, 0.22f),
+                0.008f + 0.019f * magnitude * magnitude * magnitude)
+        }
+        return ImmersivePreview(
+            kind = ImmersivePreviewKind.GALAXY_DISK,
+            palette = palette,
+            points = points,
+            seed = seed,
+        )
+    }
+
+    private fun systemPreview(
+        children: List<ImmersiveStructure>,
+        palette: ImmersiveFogPalette,
+        seed: Long,
+    ): ImmersivePreview {
+        val system = ImmersiveSystem.of(children, preview = true)
+        return ImmersivePreview(
+            kind = ImmersivePreviewKind.ORBIT_SYSTEM,
+            palette = palette,
+            points = system.balls,
+            orbits = system.orbits,
+            system = system,
+            seed = seed,
+        )
+    }
+
+    /** 放大只改变显示尺度，保留小球的外观身份。 */
+    private fun bodyPreview(
+        structure: ImmersiveStructure,
+        base: ImmersiveFogColor,
+        seed: Long,
+    ): ImmersivePreview = ImmersivePreview(
+        kind = ImmersivePreviewKind.CELESTIAL_BODY,
+        palette = ImmersiveFog.paletteFor(structure),
+        body = structure.body ?: ImmersiveBody(seed, base, ImmersiveSurfaceKind.ROCK, Vec3.UP),
+        seed = seed,
+    )
+
+    // ------------------------------------------------------------ 工具
+
+    /**
+     * 子结构相对自身容器中心的方向（归一化）。
+     *
+     * 子结构的 `centerM` 已经是立方体本地坐标；这里只用到方向，所以先减容器中心是
+     * 更准确的，但预览不知道容器中心 —— 用原点近似的误差只影响几个百分点的构图。
+     */
+    private fun normalizedOrFallback(structure: ImmersiveStructure): Vec3Local {
+        val length = sqrt(
+            structure.centerM.x * structure.centerM.x +
+                structure.centerM.y * structure.centerM.y +
+                structure.centerM.z * structure.centerM.z,
+        )
+        if (length < 1e-5f) {
+            return Vec3Local(0f, 0f, 1f)
+        }
+        return Vec3Local(
+            structure.centerM.x / length,
+            structure.centerM.y / length,
+            structure.centerM.z / length,
+        )
+    }
+
+    /** 光点颜色：有光谱用黑体色，没有光谱用该层基色；统一提亮一点。 */
+    fun dotColorOf(structure: ImmersiveStructure): ImmersiveFogColor {
+        val kelvin = structure.spectrumKelvin
+        val base = if (kelvin != null) {
+            val (red, green, blue) = blackbodySrgb(kelvin)
+            ImmersiveFogColor(red, green, blue)
+        } else {
+            ImmersiveFog.baselineOf(structure.tier)
+        }
+        return base.lerp(WHITE, 0.22f)
+    }
+
+    /** 结构 id → 确定性种子（`String.hashCode` 足够，且与 JVM 版本无关）。 */
+    fun seedOf(id: String): Long = id.hashCode().toLong() * 0x5DEECE66DL + 0xBL
+
+    // ------------------------------------------------------------ 常量
+
+    /** 宇宙网光点半径比例。 */
+    private const val UNIVERSE_DOT_FRACTION: Float = 0.008f
+
+    /** 星系团额外光点数。 */
+    private const val CLUSTER_EXTRA_DOTS: Int = 84
+
+    /** 星系团光点半径比例。 */
+    private const val CLUSTER_DOT_FRACTION: Float = 0.006f
+
+    private val GOLD = ImmersiveFogColor(1f, 0.78f, 0.46f)
+    private val ROSE = ImmersiveFogColor(1f, 0.38f, 0.62f)
+    private val ICE = ImmersiveFogColor(0.49f, 0.79f, 1f)
+    private val WHITE = ImmersiveFogColor(1f, 1f, 1f)
+}
+
+/** 预览工厂内部用的三元组（不引入 SDK 类型）。 */
+private data class Vec3Local(val x: Float, val y: Float, val z: Float)
+
+/**
+ * 确定性伪随机数（xorshift64*）：预览抖动不能用 `Random()`，否则每次点开都变样。
+ *
+ * @param seed 任意种子
+ */
+private class DeterministicRandom(seed: Long) {
+
+    private var state: Long = if (seed == 0L) 0x9E3779B97F4A7C15uL.toLong() else seed
+
+    /** 下一个 64 位。 */
+    private fun next(): Long {
+        var x = state
+        x = x xor (x ushr 12)
+        x = x xor (x shl 25)
+        x = x xor (x ushr 27)
+        state = x
+        return x * 2685821657736338717L
+    }
+
+    /** [0, 1) 的 float。 */
+    fun nextFloat(): Float = ((next() ushr 40).toInt() and 0xFFFFFF) / 16777216f
+
+    /** 单位球面上一个方向。 */
+    fun onSphere(): Vec3Local {
+        val z = nextFloat() * 2f - 1f
+        val angle = nextFloat() * (2f * PI.toFloat())
+        val radial = sqrt((1f - z * z).coerceAtLeast(0f))
+        return Vec3Local(radial * cos(angle), z, radial * sin(angle))
+    }
+}

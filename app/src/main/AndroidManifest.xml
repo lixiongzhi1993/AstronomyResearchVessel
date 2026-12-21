@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- 平板状态条要读 WiFi 信号强度。
+         两条都是普通权限（安装即授予，无运行时弹窗）；
+         不需要 ACCESS_FINE_LOCATION —— 那只在读 SSID/BSSID 时才要求，本项目不读。
+         电量不需要任何权限（ACTION_BATTERY_CHANGED 是只读的系统广播）。 -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- 网页引擎与网络磁盘（SMB / WebDAV）都要联网。普通权限，安装即授予。
+         只加 INTERNET，不加 `usesCleartextTraffic` 全局放行：内网 NAS 常是 http，
+         但放行范围要用 networkSecurityConfig 精确控制（见 res/xml/network_security_config.xml）。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- SDK 6.2 起空间网格和平面检测的运行时权限。只写在清单里不够，
+         进场景前还要向用户要一次授权（官方《升级 SDK》6.1.9 → 6.2.8）。
+         6.1 没有这条，所以旧模拟器不授权也能读到网格。 -->
+    <uses-permission android:name="com.picovr.permission.SPATIAL_DATA" />
+    <!-- 第一人称手挂件要读手部 26 关节（官方《手部追踪》）。同样只写清单不够：
+         还需要 Full Space，并在运行时向用户要一次授权（`avatar/adapter/HandPoseSource`）。
+         拿不到就降级到手柄腕位姿；手柄也没有时手挂件不画，不影响走动。 -->
+    <uses-permission android:name="com.picovr.permission.HAND_TRACKING" />
+    <!-- 眼球注视射线要高亮 / 瞄准，靠 `EyeTrackingProvider`（官方《眼动追踪》）。
+         同样是运行时权限：清单之后还要在 Activity 上申请，否则 `latestData` 恒为 null，
+         高亮就退回"头朝向"（只动眼不转头时看着像"没有眼追"）。
+         运行时申请见 `tablet/EyeRaySource`。 -->
+    <uses-permission android:name="com.picovr.permission.EYE_TRACKING" />
+
+    <!-- 「流媒体播放」页要列出本机视频（`MediaStore.Video`）。
+         MediaStore 只对自己写入的媒体免权限；列出别的来源（下载 / adb push / 相册）必须持有读媒体权限，
+         否则查询**不报错但返回 0 行**。13 起是分类型的 READ_MEDIA_VIDEO，12 及以下只有粗粒度的那条。
+         运行时请求见 `browser/adapter/MediaPermission`。 -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <!-- 音乐盒的「添加音乐」要在平板里列出本机音频（`MediaStore.Audio`）。
+         与视频同一条口径：缺权限时查询安静返回 0 行。运行时请求见
+         `musicbox/adapter/MusicAudioAccess`（**不能**用系统选文件界面，见 BUG-0319）。 -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
+    <!-- 语音指令（宠物蜂鸟「啾啾」）要读麦克风，把玩家说的一句话交给识别服务转文本。
+         这是运行时权限：清单之后还要在 Activity 上申请，见
+         `companion/adapter/MicrophoneAccess`（两条 STT 通道共用同一个请求码）。
+         没授权不会崩，只是识别器不会启动（`bird mic status` 会写明缺权限）。 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Android 11+ 的包可见性：`SpeechRecognizer.isRecognitionAvailable` 与
+         `createSpeechRecognizer` 都要按这个 action 查系统识别服务。不声明的话
+         在 targetSdk 30+ 上查不到 `com.qualcomm.qti.voiceai.speech/.SpeechRecognitionService`
+         （真机 OS 6.3.1 的默认识别服务），会被误判成"设备没有识别服务"。
+         `com.bytedance.pico.matrix` 同理，但它是**按包名**查的：PPS 语音识别要用
+         `createPackageContext("com.bytedance.pico.matrix")` 反射取它里面的 ASR 引擎
+         （`SpeechReflectHelper.getAsrEngineClass`），看不见这个包就直接
+         `NameNotFoundException` → 初始化失败。 -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <package android:name="com.bytedance.pico.matrix" />
+    </queries>
+
+    <application
+        android:name=".platform.SpatialApplication"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_spatial_launcher"
+        android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
+        android:roundIcon="@mipmap/ic_spatial_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.SpatialApp"
+        tools:targetApi="31"
+        tools:ignore="UnusedAttribute"
+        android:usesCleartextTraffic="true">
+
+        <activity
+            android:name=".platform.LaunchActivity"
+            android:exported="true"
+            android:theme="@style/Theme.SpatialApp">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- DefaultStage 直接承载启动与首次进舱。Mixed 保留真实房间透视。 -->
+            <meta-data android:name="pico.spatial.stage.id" android:value="LaunchStage" />
+            <meta-data android:name="pico.spatial.stage.style" android:value="1" />
+            <meta-data android:name="pico.spatial.stage.immersion" android:value="0" />
+        </activity>
+
+        <meta-data
+            android:name="icon.3d.list"
+            android:resource="@array/icon_3d_list" />
+        <meta-data
+            android:name="icon.sdf.list"
+            android:resource="@array/icon_sdf_list" />
+
+        <!-- PICO 平台服务（PPS）语音识别要的 APP ID：PICO 开发者平台按应用分配。
+             值来自 `local.properties` 的 `pvr.app.id`（见 `app/build.gradle.kts` 的
+             `pvrAppIdFromLocalProperties`），**不要把真实 ID 提交进仓库**。
+             留空也能构建：真机上 Matrix 可能按包名下发配置，由 `PpsSpeechInput` 的
+             初始化结果回答（`bird mic status` 会显示读到了什么）。 -->
+        <meta-data
+            android:name="pvr.app.id"
+            android:value="${pvrAppId}" />
+    </application>
+
+</manifest>

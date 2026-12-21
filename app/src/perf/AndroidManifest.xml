@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  仅 perf 变体（真机性能取证构建）：把诊断通道打开。
+
+  为什么需要：perf 构建刻意是**非 debuggable**（ART 才会做 AOT 优化，见
+  `platform/DiagnosticsGate.kt` 与 `app/build.gradle.kts` 的 `perf` 构建注释），
+  而调试指令服务 / `OPEN_STAGE` 启动参数原先只认 `FLAG_DEBUGGABLE`。
+  没有这一行，perf 包装上去就只能手动点 UI，量不到帧体与切片。
+
+  main / debug / release 三份清单都**不含**这条，所以产品包里诊断入口仍然关着。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <meta-data
+            android:name="com.spacetraveler.diagnostics"
+            android:value="true" />
+    </application>
+
+</manifest>

@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AstronomyResearchVessel · 手势与操作手册</title>
+<style>
+:root{color-scheme:dark;--bg:#08131f;--panel:#102234;--edge:#284258;--dim:#a2b9cd;--aqua:#72ebda;--amber:#ffc370;--ink:#eff8ff}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 17% 0%,#102b40,transparent 55%),var(--bg);color:var(--ink);font:17px/1.65 "Microsoft YaHei UI","Microsoft YaHei",sans-serif;min-height:100vh}
+button,a{touch-action:manipulation;cursor:pointer;font:inherit;color:inherit}
+a{text-decoration:none}
+button{border:0;background:none;padding:0}
+a:focus-visible,button:focus-visible{outline:3px solid var(--amber);outline-offset:-3px}
+a:hover,button:hover{color:var(--aqua)}
+main{width:min(1240px,95%);margin:auto;padding:20px 0}
+header,footer,.brand,.title,.info,.pager,.tag,.lesson,.subhead{display:flex;align-items:center;gap:12px}
+header,footer,.subhead{justify-content:space-between}
+.brand{font-weight:650;font-size:21px;letter-spacing:1px}
+.brand svg{width:45px;height:40px}
+.brand span{border-left:1px solid #45657b;padding-left:16px;margin-left:5px;font-size:16px;font-weight:400;color:#c8ddea}
+.index{font:14px/1.5 Consolas,monospace;color:var(--dim);letter-spacing:2px}
+.index b{color:var(--aqua);font-size:18px}
+nav{display:flex;margin:14px 0 16px;border-bottom:1px solid var(--edge)}
+nav a{flex:1;text-align:center;padding:11px 0;border-bottom:3px solid transparent;color:#b5cadd;font-weight:600;white-space:nowrap}
+nav a[aria-current]{color:var(--aqua);background:linear-gradient(transparent,#1e4f574f);border-color:currentColor}
+#topics{display:flex;gap:10px;margin:0 0 16px;flex-wrap:wrap}
+#topics a{color:#ccdfed;border:1px solid var(--edge);border-radius:12px;background:#112436;transition:background .15s,border-color .15s}
+#topics a:hover{border-color:#62b6bb}
+#topics a[aria-current]{background:linear-gradient(120deg,#16434c,#10303b);border-color:var(--aqua);color:var(--aqua)}
+#topics.poses{display:grid;grid-template-columns:repeat(5,1fr)}
+.poses a{position:relative;display:grid;justify-items:center;gap:1px;padding:10px 0 11px}
+.poses svg{width:100%;height:clamp(85px,12.5vh,133px);margin-top:3px}
+.poses strong{font-size:18px}
+.poses span{font-size:13px;font-weight:bold;letter-spacing:1px;color:var(--aqua)}
+.poses a:nth-child(n+3) span{color:var(--amber)}
+.poses small{color:#bad0e1;font-size:14px}
+.list a{padding:9px 17px}
+article{border:1px solid var(--edge);border-radius:17px;overflow:hidden;background:var(--panel)}
+.subhead{background:#14293c;padding:17px 26px;border-bottom:1px solid var(--edge);flex-wrap:wrap}
+h1{font-size:clamp(21px,2vw,26px);margin:0;line-height:1.42}
+.tag{gap:6px;font-size:15px;color:var(--aqua);white-space:nowrap}
+.tag svg{width:39px;height:39px}
+#actions{display:flex;gap:4px;background:#0a1928;padding:4px;border-radius:10px;flex-wrap:wrap}
+#actions:empty{display:none}
+#actions a{padding:6px 15px;font-size:16px;color:#bed1e0;border-radius:7px}
+#actions a[aria-current]{background:var(--aqua);color:#0a2430;font-weight:700}
+#actions a:hover:not([aria-current]){background:#24435b}
+.lesson{align-items:stretch;gap:0}
+figure{position:relative;flex:0 0 46%;margin:0;display:flex;flex-direction:column;justify-content:center;padding:17px 16px 12px;border-right:1px solid var(--edge);background:radial-gradient(ellipse at center,#17446399,transparent 71%),linear-gradient(#28507338 1px,transparent 1px),linear-gradient(90deg,#28507338 1px,transparent 1px),#0a1b2b;background-size:auto,27px 27px,27px 27px,auto}
+figure svg{display:block;width:100%;max-height:315px}
+figcaption{text-align:center;color:#cae9fb;font-size:16px;padding-top:8px}
+section{flex:1;min-width:0;padding:22px 30px;align-self:center}
+ol{margin:0;padding:0;list-style:none;counter-reset:line}
+li{display:grid;grid-template-columns:31px auto;gap:12px;align-items:start;color:#d7e6f1;line-height:1.68}
+li+li{margin-top:15px}
+li::before{counter-increment:line;content:counter(line);border:1px solid #386773;background:#17394a;border-radius:50%;color:var(--aqua);font:600 16px/28px Consolas,monospace;text-align:center}
+li strong{color:#fff}
+aside{color:#c2d6e7;font-size:16px;padding-top:14px;border-top:1px solid #2d4457;margin-top:18px}
+aside span{color:var(--amber);font-weight:600;margin-right:10px}
+.info{flex-wrap:wrap;border-top:1px solid var(--edge);padding:11px 25px;gap:6px 23px;font-size:15px;color:var(--dim)}
+.info a{color:var(--aqua);padding:3px 0}
+.info a:hover{text-decoration:underline}
+footer{margin-top:14px;color:var(--dim);font-size:15px}
+footer a{border:1px solid var(--edge);border-radius:9px;padding:8px 16px;background:#102031;color:#d5e8fa}
+svg{fill:none;stroke:#cce9fc;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round;overflow:visible}
+svg text{font:600 17px "Microsoft YaHei",sans-serif;stroke:none;letter-spacing:.5px}
+.hand{fill:#14394d;stroke:#d6f2ff;stroke-width:3.2}
+.detail{fill:none;stroke:#7ba8bf;stroke-width:2}
+.hot{fill:none;stroke:var(--amber);stroke-width:4.2}
+.fine{fill:none;stroke:#6390ac;stroke-width:1.5}
+.wing{fill:#135564;stroke:var(--aqua);stroke-width:2.8}
+@media(min-width:1450px){main{padding-top:32px}}
+@media(max-height:850px) and (min-width:860px){main{padding:10px 0}nav{margin:5px 0 10px}nav a{padding:8px 0}.poses a{padding:5px 0 6px}.poses svg{height:80px}.subhead{padding:10px 20px}figure svg{max-height:254px}#topics{margin-bottom:11px}section{padding:15px 23px}li+li{margin-top:10px}aside{margin-top:13px;padding-top:10px}.info{padding:7px 21px}footer{margin-top:10px}}
+@media(max-width:940px){body{font-size:16px}.poses small{display:none}section{padding:18px}.list a{padding:8px 13px}.subhead{padding:13px 16px}figure{padding:10px;flex-basis:45%}.info{padding:9px 15px}nav a{font-size:15px}.poses strong{font-size:16px}}
+@media(max-width:760px){.lesson{display:block}figure{border:0;border-bottom:1px solid var(--edge)}figure svg{max-height:265px}.brand span,footer span{display:none}nav{overflow-x:auto;scrollbar-width:thin}nav a{padding:10px 14px}#topics{gap:6px}.poses strong{font-size:14px;text-align:center}.poses span{letter-spacing:0;font-size:12px}.poses svg{height:63px}.poses a{padding:7px 1px}.title{flex-wrap:wrap;gap:6px 12px}#actions a{font-size:15px;padding:6px 10px}footer a{padding:7px 10px;font-size:14px}.info{gap:6px 14px}main{padding:10px 0}h1{font-size:21px}}
+@media(max-width:490px){.poses span{font-size:11px}.poses strong{font-size:13px;line-height:1.35}.poses a{display:flex;flex-direction:column;align-items:center}.poses svg{height:53px}.brand{font-size:18px}.list a{padding:7px 10px;font-size:14px}.info{font-size:14px}.subhead{gap:8px}figcaption{font-size:14px}.tag svg{width:31px;height:31px}#actions{width:100%;justify-content:space-around}#actions a{padding:6px 5px;font-size:14px}footer a{max-width:49%}}
+
+#lookup,#close{padding:5px 13px;border:1px solid #457282;color:var(--aqua);border-radius:8px;font-size:15px;background:#123042}
+#lookup:hover,#close:hover{background:#1c4755}
+dialog{width:min(880px,96%);max-height:88vh;overscroll-behavior:contain;border:1px solid #48748a;border-radius:15px;background:#102133;color:var(--ink);padding:0 24px 15px;scrollbar-color:#376077 #102133}
+dialog::backdrop{background:#030a14c9;backdrop-filter:blur(4px)}
+dialog header{position:sticky;top:0;background:#102133;border-bottom:1px solid var(--edge);padding:14px 0}
+h2{font-size:22px;margin:0}
+dialog p{color:var(--dim);font-size:16px}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{border-bottom:1px solid var(--edge);padding:8px 11px;text-align:left}
+thead th{background:#183347;font-weight:500;color:#bbd2e3}
+tbody th{width:21%;white-space:nowrap}
+td a{display:inline-block;line-height:2.1;color:var(--aqua);margin-right:20px}
+td a:hover{text-decoration:underline}
+td a:after{content:' ↗';font-size:12px}
+li div,aside,figcaption{text-wrap:pretty}
+@media(min-width:860px) and (max-height:960px){
+ main{padding:9px 0}
+ .subhead{padding:10px 20px}
+ nav{margin:7px 0 12px}
+ nav a{padding:8px 0}
+ .poses a{padding:5px 0 6px}
+ .poses svg{height:clamp(76px,10vh,100px)}
+ #topics{margin-bottom:10px}
+ section{padding:15px 23px}
+ .info{padding:7px 21px}
+ footer{margin-top:10px}
+}
+@media(min-width:860px) and (max-height:820px){
+
+ section{padding:13px 21px}
+}
+@media(max-width:760px){
+ .index{display:none}
+ .poses span{text-align:center}
+ .poses strong{text-wrap:balance}
+ dialog{padding:0 10px 12px}
+ table{font-size:14px}
+ th,td{padding:6px 5px}
+ td a{display:block;margin:0;line-height:1.6;padding:5px}
+ .pager{gap:0}
+ #lookup{padding:5px 8px;font-size:14px}
+}
+@media(max-width:490px){
+ .poses span{display:flex;align-items:center;justify-content:center;min-height:24px;line-height:1.35}
+ .poses a:last-child strong{max-width:4.25em}
+ .poses a:last-child strong i{display:block}
+ .poses a:nth-child(3)>span{font-size:0}
+ .poses a:nth-child(3)>span:before{content:"HUD 专用";font-size:11px}
+ .brand{gap:5px;font-size:16px}
+ .brand svg{width:33px}
+ .poses a{justify-content:flex-start}
+}
+.poses i{font-style:normal}
+@media(min-width:761px) and (max-height:740px){.poses small{display:none}.poses svg{height:70px}}
+@media(max-width:760px){
+ nav{display:grid;grid-template-columns:repeat(4,1fr);gap:1px 3px}
+ nav a{font-size:14px;padding:5px 0}
+}
+@media(max-width:359px){nav a{font-size:12px}.poses> a>span{letter-spacing:0}}
+</style>
+</head>
+<body>
+<!-- 手型均按 160 × 160 绘制。橙线标出动作部位，青色用于目标或反馈。 -->
+<svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
+<defs>
+<g id="pose-grip">
+ <path class="hand" d="M48 146L47 130Q29 115 24 91L21 68Q18 53 32 48L41 48Q44 28 56 27Q67 26 71 36Q74 19 88 23Q98 24 99 37Q110 26 119 35L125 48Q139 45 140 62L139 88Q135 107 117 128L117 146"/>
+ <path class="hand" d="M41 48L40 69Q39 83 51 85Q65 88 67 72L71 36M67 74Q67 90 82 89Q94 89 95 74L99 37M95 75Q97 91 109 89Q120 88 121 76L125 48M121 76Q122 90 133 89L139 85"/>
+ <path class="hand" d="M24 91L23 71Q22 56 38 55L79 53Q97 52 94 66Q92 76 73 78L57 81Q61 101 72 105"/>
+ <path class="detail" d="M67 56L67 68Q88 72 89 60M48 130Q74 138 98 132M45 92L56 83M80 110Q90 98 112 100M77 45L92 46M104 53L116 54M127 64L134 65"/>
+ <path class="hot" d="M42 45Q45 22 61 28M72 33Q80 14 95 28M101 36Q115 23 124 46M128 49Q138 47 140 61"/>
+</g>
+<g id="pose-open">
+ <path class="hand" d="M59 150L56 132Q43 119 36 102L13 76Q8 64 21 64Q31 64 45 81L35 29Q35 16 48 20L66 67L63 14Q68 2 79 12L85 65L94 21Q102 10 111 23L105 72L125 42Q139 34 140 49L122 98Q119 117 109 134L110 150"/>
+ <path class="detail" d="M45 81Q74 92 67 121M54 89Q77 75 109 86M76 113L102 104M67 134L100 135M46 47L54 44M69 39L78 38M94 46L104 48M120 62L127 66"/>
+</g>
+<g id="pose-pinch">
+ <path class="hand" d="M75 148L67 130Q42 117 35 97L19 80Q10 66 24 64Q36 65 49 83Q58 92 70 82L74 69L52 49L32 59Q17 68 15 56Q13 48 30 34L45 24Q55 17 67 26L91 43L73 18Q69 5 82 7L112 38Q115 24 124 30L140 57Q148 73 139 92L124 128L128 145"/>
+ <path class="hand" d="M70 82L74 69L52 49L32 59Q17 68 15 56Q13 48 30 34L45 24Q55 17 67 26L97 49L109 69"/>
+ <path class="detail" d="M91 43L108 59M112 38L125 60M68 85Q93 88 99 111M65 129Q88 138 107 133M25 72L33 70L41 79M30 50L24 44M51 40L52 31M77 61L86 53"/>
+ <path class="hot" d="M37 56Q17 69 15 55M19 80Q10 66 24 64Q32 64 42 76"/>
+ <circle cx="20" cy="62" r="5" stroke="none" fill="#ffcc76"/>
+</g>
+<g id="pose-sword">
+ <path class="hand" d="M49 148L46 130Q26 111 25 86Q23 73 42 71L40 20Q42 5 55 12Q61 15 61 30L66 66L66 14Q72 2 82 10Q86 14 86 28L88 70Q96 57 109 65L116 74Q132 67 135 89L133 112Q131 122 117 133L117 148"/>
+ <path class="hand" d="M88 70L87 96Q86 107 98 108Q110 110 112 94L116 74M112 94Q111 110 124 111Q133 112 134 101M26 95Q21 75 36 73L65 69L86 82Q96 90 85 98Q78 102 61 91L48 94Q62 104 66 118"/>
+ <path class="detail" d="M47 37L57 36M70 35H81M48 59L58 58M71 54H82M67 89L74 79M95 83L105 84M120 89L128 90M53 132Q83 140 110 133"/>
+ <path class="hot" d="M42 62L40 20Q42 5 55 12M66 26L66 14Q72 2 82 10Q86 14 86 28L87 62"/>
+</g>
+<g id="pose-point">
+ <path class="hand" d="M43 148L42 130Q25 114 23 88Q23 74 41 73L41 21Q43 7 54 11Q62 13 62 28L65 67Q74 54 85 61L92 70Q102 58 114 70L119 78Q137 73 138 93L134 114L117 134L117 148"/>
+ <path class="hand" d="M65 67L64 92Q63 107 76 109Q87 110 89 97L92 70M89 97Q90 112 101 111Q115 110 115 96L119 78M115 98Q114 112 126 113L134 110M23 89Q23 75 36 73L61 69L86 80Q97 93 82 99L58 92L47 96Q59 103 62 118"/>
+ <path class="detail" d="M47 38H57M47 57H58M65 91L71 78M98 86H109M123 93H131M49 132Q74 140 103 133"/>
+ <path class="hot" d="M41 65V21Q43 7 54 11Q62 13 62 28L64 56"/>
+</g>
+<g id="pose-flat">
+ <path class="hand" d="M153 64L134 65L95 52Q83 48 59 52L27 58Q18 60 19 66L9 70Q2 73 6 80L14 82Q7 91 22 94L30 94Q24 104 42 104L77 103Q106 110 124 98L151 106"/>
+ <path class="hand" d="M125 96Q113 119 82 122Q73 120 78 112L97 96L103 84"/>
+ <path class="detail" d="M19 66L63 60L84 60M14 82L58 73L83 72M30 94L62 86L85 86M14 72L22 72L23 77L14 78M21 86L31 85L31 90L22 91M36 96L45 95L45 100L37 100M108 72L130 81"/>
+ <path class="hot" d="M50 54L75 50Q87 48 105 55L131 64"/>
+</g>
+<g id="pose-bird" class="wing">
+ <path d="M-75 -7L-39 -13Q-32 -36 -6 -20L9 -6Q39 -42 73 -48Q59 -14 26 3L58 27L9 16Q-25 21 -39 -9Z"/>
+ <path d="M-4 -5Q-8 -30 9 -61Q25 -37 18 -15M-9 3Q12 -24 59 -42M9 16L26 3M-21 13L-27 25M-8 16L-10 25"/>
+ <circle cx="-26" cy="-14" r="3" fill="#fff"/>
+</g>
+</defs></svg>
+<main>
+<header><div class="brand"><svg viewBox="0 0 50 46" aria-hidden="true"><circle cx="25" cy="23" r="16"/><ellipse cx="25" cy="23" rx="25" ry="7" transform="rotate(-32 25 23)" stroke="#72ebda"/><path d="M35 6h10M40 1v10" stroke="#ffc370"/></svg>AstronomyResearchVessel<span>手势与操作手册</span></div><div class="pager"><button id="lookup" aria-haspopup="dialog">组件手势速查</button><div class="index"></div></div></header>
+<nav aria-label="章节"></nav>
+<div id="topics" role="group" aria-label="选择手势或组件"></div>
+<article>
+ <div class="subhead"><div class="title"><h1></h1><div class="tag"></div></div><div id="actions" role="group" aria-label="切换操作"></div></div>
+ <div class="lesson" aria-live="polite"><figure></figure><section><ol></ol><aside></aside></section></div>
+ <div class="info"></div>
+</article>
+<footer></footer>
+</main>
+<dialog id="guide" aria-labelledby="table-name">
+ <header><h2 id="table-name">组件手势速查</h2><button id="close" autofocus>关闭 ×</button></header>
+ <p>按部位查手势，点操作名称看图解。自锁定部位要在原处握满 3 秒，松手后重新固定。</p>
+ <table><thead><tr><th>组件</th><th>手势与操作</th></tr></thead><tbody></tbody></table>
+</dialog>
+<script>
+const glow='#72ebda',warm='#ffc370',line='#c5e6fa',dim='#7397b5',dark='#0d2336',green='#89e99f'
+const arr=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('')
+const path=(d,s=line,w=2.5,f='none',more='')=>`<path d="${d}" stroke="${s}" stroke-width="${w}" fill="${f}" ${more}/>`
+const circle=(x,y,r,s=line,f='none',w=2.5)=>`<circle cx="${x}" cy="${y}" r="${r}" stroke="${s}" fill="${f}" stroke-width="${w}"/>`
+const ellipse=(x,y,rx,ry,s=line,rot=0,w=1.8)=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" stroke="${s}" stroke-width="${w}" transform="rotate(${rot} ${x} ${y})"/>`
+const rect=(x,y,w,h,s=line,f=dark,r=7)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" stroke="${s}" fill="${f}"/>`
+const label=(x,y,t,c=line,size=17)=>`<text x="${x}" y="${y}" text-anchor="middle" fill="${c}" style="font-size:${size}px">${t}</text>`
+const group=(x,y,s,body,rot=0,alpha=1)=>`<g transform="translate(${x} ${y}) rotate(${rot}) scale(${s})" opacity="${alpha}">${body}</g>`
+const hand=(name,x,y,s=1,rot=0,mirror=false)=>group(x,y,s,`<use href="#pose-${name}" transform="scale(${mirror?-1:1} 1) translate(-80 -80)"/>`,rot)
+const bird=(x,y,s)=>group(x,y,s,'<use href="#pose-bird"/>')
+const arrow=(x,y,u,v,c=warm,both=false)=>{
+ const a=Math.atan2(v-y,u-x)*180/Math.PI,head=path('M-10 -7L0 0L-10 7',c,3.5)
+ return path('M'+x+' '+y+'L'+u+' '+v,c,3.5)+group(u,v,1,head,a)+(both?group(x,y,1,head,a+180):'')
+}
+const chip=(x,y,t,s=glow,w=110)=>rect(x-w/2,y-19,w,38,s,'#113345',9)+label(x,y+6,t,s)
+const call=(x,y,u,v,t,c=warm)=>path('M'+x+' '+y+'L'+u+' '+v+'h'+(u>x?25:-25),c,1.8)+circle(x,y,4,c,c)+label(u+(u>x?23:-23),v-10,t,c)
+const stars=(x,y,r,n=38)=>arr(n,i=>{
+ const a=2.39996*i,d=r*Math.sqrt(i/n)
+ return circle(x+Math.cos(a)*d,y+Math.sin(a)*d,(i%5===0?2.9:1.4), 'none', i%3?line:glow)
+})
+const planet=(x,y,r,c=glow)=>circle(x,y,r,c,'#14394b')+ellipse(x,y,r*1.48,r*.24,c,-20)+path(`M${x-r*.56} ${y-r*.55}q${r*.3} ${-r*.34} ${r*.78} ${-r*.21}`,c,1.6)
+const eye=(x,y,s=1)=>group(x,y,s,path('M-43 0Q0 -41 43 0Q0 41 -43 0Z')+circle(0,0,14,glow)+circle(0,0,6,glow,glow))
+const gaze=(x,y,u,v)=>path('M'+x+' '+y+'L'+u+' '+v,glow,2,'none','stroke-dasharray="4 7"')
+const aim=(x,y)=>circle(x,y,14,warm)+circle(x,y,3,warm,warm)
+const dash=(x,y,w,h)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" stroke="${dim}" stroke-dasharray="6 8"/>`
+const picture=(name,body)=>`<svg viewBox="0 0 480 262" role="img" aria-label="${name}">${body}</svg>`
+const icon=name=>`<svg viewBox="0 0 160 160" aria-hidden="true"><use href="#pose-${name}"/></svg>`
+const poses={
+ grip:['抓握','通用','握住物体或操作杆'],
+ pinch:['掐捏','通用','点选、拖动、确认'],
+ sword:['剑指','玩家 HUD 专用','下滑打开 · 上滑收起'],
+ flat:['平放手背','蜂鸟专用','让啾啾停在手背'],
+ point:['握拳伸出食指','蜂鸟专用','让啾啾绕指飞行']
+}
+const art={}
+art.grip=hand('open',114,113,1.22)+arrow(211,109,263,109)+hand('grip',355,111,1.26)+label(113,240,'手掌靠近抓握区')+label(355,240,'四指向掌心收紧',warm)
+art.hold=rect(30,144,420,47,dim,'#17394c')+rect(113,151,171,33,warm,'#654a2c')+rect(285,151,158,33,green,'#1d4843')+hand('grip',101,86,.83)+arrow(182,83,310,83)+hand('grip',387,86,.83)+label(198,174,'3  ·  2  ·  1',warm,20)+label(363,174,'已解锁',green)+label(117,228,'原处握满 3 秒',warm)+label(360,228,'保持握拳再移动',green)
+art.pinch=eye(77,73,.94)+gaze(126,73,304,73)+chip(364,73,'展开')+aim(331,74)+hand('pinch',242,174,.97)+label(77,128,'先看按钮')+label(372,189,'两指轻捏',warm)+label(372,218,'再分开')
+art.drag=rect(37,57,406,53)+path('M62 83H418',dim,5)+circle(95,83,14,dim)+arrow(126,83,334,83)+circle(368,83,14,glow,glow)+hand('pinch',411,114,.71)+label(91,150,'捏住')+label(236,150,'移手',warm)+label(390,216,'松开确认')
+art.sword=hand('sword',218,126,1.37)+arrow(74,41,74,191)+arrow(396,191,396,41,glow)+label(75,234,'下滑 · 打开',warm)+label(394,234,'上滑 · 收起',glow)+label(220,254,'食指中指并拢')
+art.flat=hand('flat',247,161,2.12)+bird(254,75,1.11)+arrow(47,111,47,48)+label(67,29,'手背朝上',warm)+label(154,248,'掌心朝下')+path('M172 225l28 -18',dim)
+art.point=ellipse(213,79,136,43,glow,0,2.5)+hand('point',245,158,1.27)+bird(341,62,.81)+path('M112 93l-14 9 17 5',glow,3)+label(89,174,'仅伸食指',warm)+label(382,157,'绕指飞行',glow)+path('M130 156l71-56',warm,2)
+function hud(active=3){
+ return arr(4,i=>{let x=24+111*i,c=i===active?glow:dim
+ return rect(x,49,99,123,c,i===active?'#12404a':dark)+label(x+50,35,'HUD '+(i+1),c,16)+
+ [path('M39 74h62M39 93h39M39 112h53M40 144h64',line,2)+circle(57,144,4,glow,glow),planet(184,108,25),label(295,93,'125',line,23)+label(295,133,'km/s',dim),arr(3,j=>label(406,79+j*35,['平板电脑','星图','驾驶组件'][j],glow,15))][i]})
+}
+art.hud=hud()+eye(217,225,.7)+gaze(252,220,369,127)+aim(377,112)+hand('pinch',418,207,.56)
+art.hub=rect(65,82,145,104)+rect(270,82,145,104)+planet(137,133,25)+path('M296 113H390M296 134H366M296 155H382')+circle(240,133,18,glow,'#115463')+path('M240 99Q306 19 400 44l-16-15m16 15-18 8',warm,3.5)+hand('grip',240,182,.53)+label(240,246,'握住中央球，拖向新的朝向',warm)
+art.place=dash(37,59,166,124)+planet(120,120,43,dim)+arrow(219,119,274,119)+rect(291,48,156,144,glow)+planet(369,116,38)+hand('pinch',412,193,.72)+label(118,231,'移手 · 转腕')+label(310,231,'再捏一次',warm)
+const tablet=(x,y,s=1)=>group(x,y,s,rect(-132,-87,264,174,line,dark,14)+rect(-119,-74,238,148,dim,'#123346')+path('M-100 -52H-33M75 -52h24',line,3)+arr(7,i=>rect(-98+i%4*54,-30+Math.floor(i/4)*49,34,31,i===0?glow:dim,i===0?'#226365':dark)))
+art.tablet=tablet(211,125,1.09)+hand('grip',351,137,.83)+arrow(121,249,370,249,glow,true)+arrow(448,53,448,199,warm,true)
+art.tap=tablet(219,120,1.04)+aim(135,106)+eye(51,44,.6)+gaze(77,50,120,92)+hand('pinch',202,146,.94)+arrow(410,68,410,181,glow,true)+label(410,219,'上下拖动')
+const frame=path('M102 37H306L347 78V178L306 219H102L61 178V78Z',line,3,dark)+path('M108 54H300L330 84V172L300 202H108L78 172V84Z',dim,2,'#11364b')+stars(205,127,87,21)+planet(205,127,46)
+art.window=frame+arrow(356,128,450,128)+hand('grip',282,128,.63)+label(211,252,'握住玻璃，沿墙挪动',glow)
+art.double=frame+aim(129,121)+hand('pinch',175,141,.72)+chip(393,73,'捏 ①',warm,105)+arrow(393,100,393,147)+chip(393,174,'捏 ②',warm,105)+label(394,230,'1 秒内')
+art.rim=frame+path('M105 45H303L340 82V176L303 211H105L69 175V81Z',warm,8)+hand('grip',340,152,.85)+chip(401,49,'3 秒',warm,88)+arrow(363,210,425,242)
+art.edit=frame+arrow(103,73,303,73,glow,true)+arrow(409,53,409,202,warm,true)+label(405,236,'高度',warm)+label(206,252,'宽度',glow)
+const stick=(highlight=true)=>group(0,0,1,
+ path('M96 166L132 130H244L289 169V211L262 233H118L96 211Z',highlight?dim:warm,3,highlight?dark:'#52402d')+
+ path('M96 166L120 188H259L289 169M120 188V229M259 188V229',dim,2)+ellipse(189,155,45,17,line)+
+ path('M165 152L172 104H206L213 152Q186 165 165 152Z',dim,2,'#163348')+
+ path('M171 131Q180 107 158 65L157 45Q168 30 207 37L221 59L207 74L203 133Q191 143 171 131Z',highlight?glow:line,3,highlight?'#135259':'#133246')+
+ path('M163 55L195 51L209 63L197 83M177 107L196 103M178 117L195 113',line,2)+circle(173,47,5,warm,warm)+
+ arr(4,i=>path('M'+(142+i*14)+' 207v7',dim,3)))
+art.stick=stick()+call(210,79,318,49,'握把 · 即时',glow)+call(258,201,327,188,'底座 · 3 秒')+arrow(93,63,141,63,glow,true)+label(376,109,'拨动控制飞船')+label(377,232,'移动整根摇杆')
+art.base=stick(false)+hand('grip',268,191,.76)+chip(380,74,'握满 3 秒',warm,127)+arrow(317,189,425,189)+label(381,231,'松手固定',green)
+art.mode=arr(3,i=>{const x=85+i*155
+ return chip(x,39,['转向','滚转','横移'][i],i?line:glow)+group(x,137,1,
+ path('M0 -38L33 28L0 15L-33 28Z',line,2.6,'#19435a')+path('M0 -21V13',glow,2),
+ [29,0,0][i])+[path('M29 101Q62 56 130 99L113 99M130 99L126 82',warm,3.2),path('M199 148A49 34 0 1 0 276 108L293 111M276 108L280 94',warm,3.2),arrow(340,198,450,198,warm,true)][i]+label(x,240,['改变船头','船身侧倾','平移船身'][i])})
+const throttle=(base=false)=>path('M80 33H252L302 215L283 239H48L32 215Z',base?warm:line,3,base?'#4d3b2b':dark)+path('M33 215H301M98 59L73 190M228 59L254 190',dim,4)+arr(11,i=>path('M'+(259+i*3)+' '+(57+i*13)+'h'+(i%5===0?14:6),line,2))+path('M110 87V153H215V87',line,3,'#163b4e')+rect(81,79,167,45,base?line:glow,'#145061',14)+arr(8,i=>path('M'+(118+i*13)+' 92v19',dim,2))
+art.throttle=throttle()+arrow(370,119,370,50)+arrow(370,145,370,214)+label(367,29,'前推',warm)+label(369,245,'后拉',warm)+label(365,138,'只沿滑轨')
+art.throttleBase=throttle(true)+hand('grip',257,211,.65)+arrow(306,217,439,217)+label(381,189,'整台移动',warm)+chip(378,72,'握满 3 秒',warm,128)
+art.gear=arr(3,i=>chip(91+i*149,38,['速度Min','速度0','速度Max'][i],i===1?glow:line,125))+path('M58 144H423',dim,8)+path('M58 144H93M392 144H423',warm,8)+arrow(200,116,80,116)+arrow(280,116,399,116)+rect(222,118,36,53,glow,'#13616d')+label(71,197,'退档端',warm)+label(406,197,'越界端',warm)+label(240,231,'推到尽头后，保持约 1 秒')
+art.console=rect(49,48,382,166,line,dark,15)+rect(68,67,344,126,dim)+path('M88 98H382M89 124H286M89 148H243',dim)+chip(151,170,'开始自动驾驶',glow,135)+chip(267,170,'停止',line,74)+chip(355,170,'起飞',green,77)+hand('pinch',225,220,.52)+label(238,28,'中央仪表台')
+art.consoleMove=rect(62,51,288,146,warm,'#463625',13)+rect(83,68,246,106,line)+path('M108 94H276M108 122H221M108 148H269',dim)+hand('grip',331,143,.98)+arrow(379,71,449,71)+label(206,241,'握住仪表台整体 3 秒',warm)
+art.dials=arr(2,i=>circle(111+173*i,113,68)+circle(111+173*i,113,17,glow,'#135158')+label(111+173*i,26,['平移','转向'][i]))+arrow(111,89,111,59)+arrow(308,113,338,113)+rect(69,213,254,17,dim)+rect(181,206,28,31,glow)+rect(399,49,33,168,dim)+rect(386,124,60,24,glow)+label(415,26,'推力')+arrow(415,113,415,67)
+art.route=path('M80 178Q116 40 240 85T403 162',dim,2.5,'none','stroke-dasharray="7 8"')+planet(80,178,37)+planet(240,85,47)+planet(403,162,33)+label(79,253,'首站')+label(240,178,'追加',warm)+label(403,231,'下一站')+arrow(123,103,164,82)+arrow(302,107,337,134)
+art.nav=rect(50,47,378,174)+label(150,82,'本系天体')+path('M74 96H408',dim)+planet(112,135,19)+planet(112,190,11)+label(207,141,'地球')+label(207,194,'月球')+rect(71,110,333,50,glow,'none')+label(344,141,'已锁定',green)+hand('pinch',288,179,.75)
+art.ball=circle(215,130,101)+ellipse(215,130,101,36,dim)+ellipse(215,130,45,101,dim)+aim(215,130)+path('M177 130h20M233 130h20M215 92v19M215 149v19',warm)+call(227,124,355,83,'船头方向')+planet(153,90,13)+arrow(203,117,173,101,glow)
+
+const cloud=(x,y,r)=>circle(x,y,r,glow,'#10354c',2)+stars(x,y,r*.97,63)+ellipse(x,y,r*.91,r*.35,dim,-26)+ellipse(x,y,r*.91,r*.14,glow,-26)
+art.pick=arr(5,i=>path(`M${32+47*i} 26v188M32 ${26+i*47}h188`,dim,1.3))+stars(125,118,87,23)+rect(126,73,47,47,warm,'#6e5938',4)+hand('pinch',200,117,.84)+arrow(255,117,286,117)+circle(382,117,74,warm)+cloud(382,117,47)+label(125,249,'掐捏目标所在格',warm)+label(374,249,'出现选中圈',glow)
+art.body=ellipse(228,128,178,79,dim,-9)+ellipse(228,128,99,41,dim,-9)+circle(228,128,27,warm,'#a4723b')+circle(161,168,11,glow,'#1a5267')+planet(359,60,19)+hand('pinch',409,75,.84)+label(238,249,'行星系内，直接掐捏天体球',warm)
+const bothHands=(out)=>hand('grip',out?122:71,125,.66)+hand('grip',out?358:409,125,.66,0,true)+(out?arrow(121,55,39,55)+arrow(359,55,441,55):arrow(40,55,132,55)+arrow(440,55,348,55))
+art.pull=circle(240,119,96,warm)+cloud(240,119,73)+circle(240,119,32,dim,'none',1.4)+bothHands(true)+label(241,250,'双手握拳 · 向外拉开',warm)
+art.enter=circle(124,127,95,warm)+cloud(124,127,71)+chip(355,68,'展开',warm,154)+chip(355,124,'创建航点',dim,154)+chip(355,180,'取消选中',dim,154)+eye(244,28,.57)+gaze(269,30,317,60)+aim(317,68)+hand('pinch',430,88,.56)+label(240,252,'松开双拳，看向「展开」再掐捏')
+art.squeeze=cloud(240,113,83)+circle(240,113,44,glow)+bothHands(false)+label(239,222,'缩到最小后继续内压',warm)+label(239,250,'默认再合拢 10 cm',glow)
+art.pan=group(0,0,1,cloud(118,121,82),0,.45)+arrow(179,117,278,117)+cloud(364,121,82)+hand('grip',363,118,.69)+label(116,242,'先握住选中球')+label(361,242,'带动整张星图',glow)
+art.pad=rect(43,37,394,183)+label(127,70,'星图设置',glow)+label(258,70,'航线编辑',dim)+label(373,70,'搜索',dim)+circle(122,144,51)+circle(147,120,16,glow,'#175064')+arrow(121,145,143,124)+chip(259,118,'星图对齐')+chip(259,172,'重置星图',line)+rect(378,94,15,102,dim)+rect(364,133,43,21,glow)+label(121,252,'轮盘平移')+label(379,252,'滑动缩放')
+art.waypoint=planet(96,106,41)+circle(96,106,73,warm)+chip(287,65,'创建航点')+arrow(286,97,286,135)+chip(287,172,'确定航点',warm)+hand('pinch',408,188,.65)+label(240,247,'先核对目标，再确定航点')
+art.call=bird(315,140,1.62)+rect(39,28,173,60,glow,'#164451',18)+path('M164 88L182 108L185 88',glow,2.4,'#164451')+label(125,64,'啾啾，过来！',glow,19)+path('M80 127Q103 152 80 178M97 115Q137 153 97 190M117 103Q168 153 117 202',warm,3)+label(331,244,'等它在眼前悬停')
+art.perch=path('M172 139H407V151H172ZM279 151V218H299V151M240 218H337L357 235H218Z',warm,3,'#4f402f')+bird(297,108,1.2)+hand('grip',193,145,.68)+arrow(50,145,128,145,warm,true)+chip(88,65,'3 秒',warm,90)
+art.nectar=path('M47 230H440M154 229L141 168H235L222 229Z',line,3,dark)+path('M188 168V93M187 141Q147 144 143 117Q176 115 187 141M189 127Q220 95 240 113Q220 133 189 127',glow,3,'#14515b')+arr(6,i=>group(188,81,1,ellipse(0,-23,15,26,warm,0,2),i*60))+circle(188,81,12,warm,'#835330')+bird(332,106,1.14)+hand('grip',150,191,.63)+label(348,198,'落在水平面',glow)
+art.shop=rect(35,38,410,177)+bird(133,109,.83)+planet(341,103,29)+chip(136,178,'取出')+chip(343,178,'使用',warm)+label(135,248,'珍藏品')+label(344,248,'消耗品')
+art.card=rect(58,34,137,178,glow)+planet(126,104,34)+label(125,183,'收藏卡')+arrow(211,118,258,118)+ellipse(357,117,88,50,dim,-20)+circle(357,117,23,warm,'#875027')+circle(416,66,13,glow,'#13587b')+circle(416,66,24,warm)+label(359,222,'核对已选名称')
+art.record=planet(85,111,42)+arrow(147,111,188,111)+arr(3,i=>path(`M204 ${73+i*39}h59m18 -8v16m-8 -8h16`,glow,3))+arrow(305,111,336,111)+circle(400,111,57)+circle(400,111,43,dim)+circle(400,111,32,dim)+circle(400,111,12,warm,warm)+label(85,212,'选天体')+label(247,212,'加音乐')+label(398,212,'生成唱片',glow)
+art.detach=tablet(110,139,.67)+eye(93,130,.46)+planet(193,115,29)+arrow(230,110,315,110)+planet(385,107,50)+hand('grip',393,118,.58)+label(267,84,'≥ 5 cm',warm)+label(118,236,'打开全息预览')+label(376,236,'握住球心拉出',glow)
+const orbits=ellipse(239,137,196,83,dim)+ellipse(239,137,139,54,dim)+ellipse(239,137,94,34,dim)+path('M181 79H295V166H181ZM196 166V193M283 166V193',line,2.4,'#13354b')+rect(170,130,137,32,line)+arr(12,i=>path('M'+(181+i*10)+' 130v24',line,1.5))+arr(8,i=>path('M'+(188+i*14)+' 130v13',glow,4))
+art.orbit=orbits+planet(93,83,23)+planet(366,162,22)+arrow(374,35,374,119)+label(241,253,'在轨道范围内松开手',warm)
+art.instrument=orbits+hand('grip',243,125,.84)+arrow(138,30,339,30,glow,true)+label(240,252,'握住中心乐器，整台跟手移动')
+const bell=(x,y,s)=>group(x,y,s,path('M-22 12Q-16 9 -16 -3Q-14 -24 0 -23Q15 -24 16 -3Q16 9 22 12L22 16H-22ZM-5 17Q0 29 5 17',warm,3,'#564327')+circle(0,-27,4,warm))
+const bands=circle(178,143,97,glow,'#14374d')+arr(5,i=>ellipse(178,77+i*33,[71,91,97,91,71][i],13,i===2?warm:dim,0,i===2?3.4:1.7))
+art.bell=bands+bell(178,36,.8)+path('M208 26Q320 20 289 136l-8-16m8 16 14-10',warm,3)+bell(248,136,.97)+hand('pinch',372,123,.8)+label(374,222,'捏铃换曲',warm)
+art.play=bands+bell(191,141,.92)+arrow(119,171,231,171,glow,true)+label(363,69,'球顶 · 重置')+label(372,134,'提起 · 暂停',warm)+label(373,201,'沿带 · 调进度',glow)+path('M182 47H258L284 64',dim,2)
+art.back=tablet(159,130,.86)+circle(159,130,101,warm)+planet(354,122,49)+arrow(309,113,191,113)+label(159,140,'中心',warm)+label(239,257,'球心距平板中心 ≤ 30 cm',warm)
+art.browser=rect(95,20,352,180)+path('M95 57H447M145 39H350M383 40H416l-9-6m9 6-9 6')+path('M244 82V171L313 126Z',glow,3,'#135359')+tablet(96,197,.57)+arrow(132,171,176,126)+label(305,243,'在独立显示屏操作')
+art.video=rect(45,33,390,178)+path('M218 65V142L278 104Z',line,3,'#1b5063')+path('M75 178H402',dim,4)+path('M75 178H212',glow,4)+circle(212,178,9,glow,glow)+hand('pinch',268,194,.76)+arrow(274,161,370,161)
+art.setting=arr(3,i=>label(88,61+73*i,['默认手','平板字号','界面语言'][i])+[chip(227,55,'左手',dim,96)+chip(355,55,'右手',glow,96),path('M177 129H407',dim,5)+circle(287,129,14,glow,'#135363'),chip(227,201,'中文',glow,96)+chip(355,201,'English',dim,96)][i])
+art.calibrate=path('M62 72H243V225H62ZM124 24H305V177H124ZM62 72L124 24M243 72L305 24M243 225L305 177M62 225L124 177',dim,2)+arr(8,i=>circle(62+i%2*181+(i>3?62:0),72+Math.floor(i%4/2)*153-(i>3?48:0),i===1?12:5,warm,warm))+hand('point',268,140,.97)+path('M229 158L194 138Q177 134 183 150L225 185',line,3,'#14394d')+label(390,68,'大黄点',warm)+label(393,115,'停 0.3 秒')+label(383,202,'张开拇指',glow)
+
+// 每个组件按可操作部位或任务分页。手势标记和底部相关页共用页面索引。
+const chapters=[],topics={},pages=[]
+function chapter(title){chapters.push({title,items:[]})}
+function topic(id,title,heading,links){
+ const owner=chapters.at(-1),t={id,title,heading,links:links.split(' '),owner,actions:[]}
+ owner.items.push(t)
+ topics[id]=t
+}
+function lesson(action,gesture,diagram,caption,steps,tip){
+ const t=chapters.at(-1).items.at(-1),n=t.actions.length
+ const pg={action,gesture,diagram,caption,steps,tip,t,id:t.id+(n?'-'+(n+1):''),index:pages.length}
+ pages.push(pg)
+ t.actions.push(pg)
+}
+chapter('手势入门')
+topic('grip','抓握','抓握时，先找对部位','stick throttle tablet window')
+lesson('即时抓握','', 'grip','握住立即生效，张手结束操作',[
+ '把掌心贴近要抓的部位，比如飞行摇杆的**上半部握把**。',
+ '四指弯向掌心，拇指自然放松。**握成拳就能操作**。',
+ '保持握拳，轻轻拨杆，再张手。摇杆会回中。换成平板，松手后它会停在你放下的位置。'
+],'同一根摇杆有两个抓握区。点「自锁定抓握」查看怎样搬动底座。')
+lesson('自锁定抓握','', 'hold','开始时泛黄，变绿后再搬动',[
+ '把手移到摇杆**下半部底座**，原地握拳。开启抓握反馈时，抓握区泛黄，手边出现倒计时。',
+ '**原地握满 3 秒**。等抓握区变绿，保持握拳，移动手或转动手腕，整件设备就会跟随。',
+ '张手放下，设备重新锁定。下次要移动，仍需握满 3 秒。'
+],'提前张手、移出抓握区或换到另一个部位都会中断倒计时。倒计时没出现时，先检查手是否碰到了握把。')
+topic('pinch','掐捏','掐捏时，让两个指尖相碰','hud select window-2 listen')
+lesson('点选','', 'pinch','拇指尖与食指尖相碰一次，再分开',[
+ '看向要操作的按钮，等光标落在按钮上。其余三指自然放松。',
+ '让**拇指尖和食指尖**轻轻碰在一起，再分开。按钮会高亮，或出现新的内容。',
+ '在星图里选结构时，把两指伸到目标附近再捏。要操作选中圈菜单，先把视线移到菜单按钮上。'
+],'手握得太紧容易变成抓握。要连续按两次，先让两个指尖完全分开。')
+lesson('捏住拖动','', 'drag','合指拖动，分指结束',[
+ '看向滑块或轮盘，等光标落稳，再让拇指和食指相碰。',
+ '**指尖保持接触**，沿要调整的方向移动整只手。看数值或图像是否跟着变化。',
+ '调到想要的位置后分开两指。在星图轮盘上松手，轮盘回中，星图留在新位置。'
+],'拖动途中突然停住，多半是两指已经分开。重新对准控件再捏住。')
+topic('sword','剑指','剑指控制玩家 HUD 菜单','hud deploy pinch')
+lesson('','', 'sword','竖直滑动整只手，幅度约一拳多',[
+ '**食指、中指伸直并拢**，无名指和小指收向掌心。拇指自然弯曲。',
+ '保持剑指，整只手在约半秒内**向下滑约 12 厘米**，唤出玩家 HUD。向上滑同样的距离可收起。',
+ '看到菜单后放松手指，看向要用的面板，再换成掐捏点击。'
+],'剑指只控制玩家 HUD。只弯手腕、两指分成 V 形或横向划动都容易错过识别。')
+topic('flat','平放手背','伸出手背，让啾啾停下来','bird point perch')
+lesson('','', 'flat','手背朝上，掌心朝下，五指伸直',[
+ '先从「商城」取出蜂鸟。说「**啾啾，过来**」，等它飞到眼前悬停。',
+ '把手伸到身前，五指伸直，**手背朝上、掌心朝下**，像给它搭一个小平台。',
+ '手放平并保持片刻。等啾啾停在手背上，再缓缓移手。收起手势约半秒即可结束。'
+],'这是啾啾老师的互动手势。它会等约 20 秒，若已经飞开，重新叫它过来。')
+topic('point','握拳伸出食指','竖起一根食指，让啾啾绕圈','bird flat sword')
+lesson('','', 'point','食指伸直，中指、无名指和小指收拢',[
+ '叫「**啾啾，过来**」，等蜂鸟在面前停稳，再把一只手握成拳。',
+ '**只伸直食指**，保持指尖稳定。啾啾会围着指尖飞行。',
+ '收回食指约半秒，结束互动。想再玩一次，重新叫它过来。'
+],'啾啾绕指时只伸一根手指。中指也伸直并拢，就成了控制 HUD 的剑指。')
+
+chapter('舱内设备')
+topic('hud','玩家 HUD','唤出菜单，找到舱内设备','sword deploy tablet')
+lesson('展开面板','sword pinch','hud','看向第 4 屏，掐捏选择要取出的设备',[
+ '伸直并拢食指和中指，做剑指向下滑。菜单出现后放松手指。',
+ '注视想看的面板，让它展开。前三屏可查看目标、天体图和飞行读数。',
+ '看向**第 4 屏的物品清单**，掐捏「平板电脑」「星图」或「驾驶组件」。已放出的物品会显示为绿色，再点可收起。'
+],'要隐藏整组菜单，做剑指向上滑。收起菜单后，已摆好的设备仍留在舱内。')
+lesson('调整朝向','grip','hub','手动时抓中央球，自动时跟随视线',[
+ '打开平板「设置」，展开「其他设置」，找到 HUD 朝向选项。',
+ '选择**手动**，握住 HUD 中央球，向想看的方向拖动，然后松开。',
+ '选择**自动**，视线移出面板左右边界超过 1 秒，面板会重新转到你的正前方。'
+],'自动模式下中央球会隐藏。需要亲手调方向时，先切回手动。')
+topic('deploy','取出与放置','让预览跟着默认手移动','hud stick select settings')
+lesson('','pinch','place','选择设备 → 分开指尖 → 移手转腕 → 再捏',[
+ '在 HUD 第 4 屏看向「驾驶组件」或「星图」，掐捏一次，然后**分开手指**。',
+ '预览框跟着默认手移动。把它移到合适的位置，转动手腕调整朝向，确认整组设备都有空间。',
+ '用**默认手再捏一次**，设备就留在此处。需要整组重摆时，从第 4 屏收起后再取出。'
+],'平板直接出现在眼前。预览跟错手时，在「设置 → 其他设置 → 默认手」选择左手或右手。')
+topic('tablet','平板电脑','用手摆平板，用指尖选应用','grip pinch window shop')
+lesson('移动平板','grip','tablet','本体任意部位 · 即时抓握',[
+ '在 HUD 第 4 屏点「平板电脑」。让手掌靠近平板本体，握成拳就能拿起。',
+ '保持握拳，调整远近和高度。转动手腕，让屏幕正对自己。',
+ '**张手放下**，平板保留当前的位置和角度。'
+],'移动别的物品时，先把平板挪开一点。两个物品重叠时，容易先抓到平板。')
+lesson('操作屏幕','pinch','tap','看准图标捏一下，空白处捏住上下拖',[
+ '看向主屏上的应用图标，掐捏一下，再松开。先试试「舷窗」。',
+ '内容超过一屏时，在空白处捏住不放，上下移动手指滚动页面。',
+ '点左上角「返回」回到主屏，再选择驾驶、导航、商城或其他应用。'
+],'打开「多媒体浏览器」后，网页会显示在前方的独立屏幕。')
+topic('window','舷窗','沿墙滑动玻璃，抓外框换墙','grip-2 pinch-2 tablet')
+lesson('近处玻璃','grip','window','贴墙玻璃 · 即时抓握',[
+ '找一扇已经吸附在墙上的舷窗，把手掌靠近**玻璃中央**，避开外框。',
+ '握拳后沿墙面左右或上下移手，整扇窗会跟着平移。',
+ '调好位置后张手。想把窗从墙上拿下来，切换到「外框换墙」查看手势。'
+],'悬在半空的窗没有可沿用的墙面，直接抓外框。')
+lesson('远处双捏','pinch','double','捏下、松开，再捏住拖动',[
+ '看向贴墙舷窗的玻璃，光标落稳后掐捏一次，立即松开。',
+ '**同一只手在 1 秒内**对同一扇窗再捏一次。这一次捏住不放。',
+ '沿墙面移手，从第二次捏下的位置开始拖动。分开指尖，窗就停下。'
+],'只捏住一次，即使等很久也不会沿墙滑动。两次之间一定要松开。')
+lesson('外框换墙','grip pinch','rim','外边框 · 自锁定抓握 3 秒',[
+ '手靠近外框握拳，或看向贴墙窗的外框并掐捏。**持续 3 秒**，等窗框解锁。',
+ '保持手势，把窗搬到另一面墙前，转动手腕，让窗面和墙尽量平行。',
+ '窗心离墙不超过 20 厘米、夹角小于 20° 时松开，窗会尝试吸附。'
+],'松手后窗悬在半空时，再握住外框，靠近墙面并调整角度。检查它是否与其他窗重叠。')
+lesson('平板编辑','pinch','edit','形状、大小和边框可在平板上调整',[
+ '打开「舷窗」，选择形状与尺寸，调节大小，再选边框样式。抬头对照窗外的视野。',
+ '在「全部舷窗」选中目标，用方向键每次微调 5 厘米。「换墙」可以换到下一面墙。',
+ '满意后在「保存与融合」里确认。想沿用房间里的真窗，先试「复制真实窗」。'
+],'看不到房间里的窗时可以重新扫描。演示房间的布局不会写入正式存档。')
+topic('ball','导航球与锚点','看准船头方向，调整舱内标定','stick nav settings')
+lesson('导航球','', 'ball','空心黄准星表示船头朝向',[
+ '在导航球上找**空心黄准星**，它指示当前船头方向。先在平板「导航」中锁定目标。',
+ '看舷窗边缘的方向箭头，握住摇杆上半部轻轻转向，直到目标进入前方视野。',
+ '靠近天体时注意速度变化。导航球的虚线圈标出背离天体的逃逸方向。'
+],'隐藏窗外的世界视界线后，靠近天体时的限速仍然生效。')
+lesson('锚点模型','grip','anchor','小飞船机身 · 自锁定抓握 3 秒',[
+ '需要重新标定船体时，打开平板「设置」，显示「锚点模型」。',
+ '将手移到小飞船机身，握满 3 秒。移手调整标定位置，转动手腕调整船体朝向。',
+ '张手后重新检查船头方向。在设置里隐藏模型，避免日常抓取时碰到它。'
+],'调整小飞船会改变整艘船相对房间的位姿。日常转弯请用摇杆。')
+art.anchor=group(217,119,1,path('M0 -81L21 -47L31 -9L92 48L94 67L21 45L9 66H-9L-21 45L-94 67L-92 48L-31 -9L-21 -47Z',glow,3,'#154154')+path('M0 -46L15 -12L0 -4L-15 -12ZM-24 0L-15 33M24 0L15 33',line,2),25)+hand('grip',215,130,.67)+arrow(59,53,59,194,warm,true)+chip(374,63,'握满 3 秒',warm,124)+label(241,252,'移动位置 · 转腕标定朝向')
+
+chapter('飞行驾驶')
+topic('stick','飞行摇杆','上半部控制飞船，下半部搬动摇杆','grip grip-2 throttle deploy')
+lesson('握把操纵','grip','stick','上半部握把 · 即时抓握 · 松手回中',[
+ '让掌心靠近**上半部握把**，四指收拢握住。杆会立即响应，底座留在原地。',
+ '确认后方按钮显示「转向模式」。左右拨动转弯，前推低头，向自己回拉抬头。',
+ '快对准时减小拨动幅度，**张手让摇杆回中**。要移动摇杆本身，改抓下半部。'
+],'左手可以同时握速度推杆，右手操纵摇杆。每只手分别松开，另一只手仍能操纵。')
+lesson('底座搬动','grip','base','下半部底座 · 自锁定抓握 · 松手固定',[
+ '先松开握把。把手放低到**底座侧面**，避开立杆，重新握拳。',
+ '在原处握满 **3 秒**。看到抓握区由黄变绿后，保持握拳，移动手掌搬动整件摇杆。',
+ '转动手腕，让模式键朝向自己，再松手固定。想调整第二次，需要重新握满 3 秒。'
+],'如果船头在动，说明抓到了握把。先张手，再往底座外侧移一点重新握。')
+lesson('切换模式','pinch grip','mode','掐捏底座后方按钮，三种模式循环切换',[
+ '**转向模式**　左右拨改变船头方向，前推低头，回拉抬头。',
+ '**滚转模式**　左右拨让船身向左或向右侧倾。前推和回拉仍调整俯仰。',
+ '**横移模式**　左右拨让船平移，前推下降，回拉上升。船头朝向保持不变。'
+],'先看模式键上的文字，再握住上半部试拨。想回到转向模式，继续捏按模式键。')
+topic('throttle','速度推杆','握住滑架调速，松手保留杆位','stick dials grip-2')
+lesson('前推与后拉','grip','throttle','上部握把 · 即时抓握 · 沿滑轨前后移动',[
+ '把手放在上方横向握把上握拳。沿滑轨缓慢前推，观察右侧刻度的指针。',
+ '在亚光速档，中间为零速位。前推加速，后拉到中间减速，继续后拉可倒退。',
+ '**正常行程内松手，推杆停在当前刻度**。船速还会继续变化，直到跟上杆位。'
+],'摇杆松手回中，推杆会保留杆位。需要立刻停船时，在平板「驾驶」里点「全停」。')
+lesson('换档与按钮','grip pinch','gear','两端有机械卡位，持续推拉才能越过',[
+ '要升档，握紧推杆，推到前端后继续前推约 1 秒，越过卡位。观察当前档位和速度。',
+ '要降档，向后拉到底并保持约 1 秒。退到亚光速档后，推杆自动回到零速位。',
+ '也可注视底座后方的**速度 Min、速度 0、速度 Max**，掐捏可用按钮，把推杆移向对应位置。'
+],'亚光速已经是最低档。后端震动却不再退档时，松开握把即可。')
+lesson('底座搬动','grip','throttleBase','下部底座 · 自锁定抓握 3 秒',[
+ '先松开横向握把，再把手移到推杆底座的外侧。',
+ '保持握拳 3 秒，等底座解锁。移动整件推杆，转腕让滑轨对准手臂自然伸出的方向。',
+ '张手固定。重新握住上面的握把，小幅前后推拉，检查整段行程是否顺手。'
+],'如果指针在移动，先松手，再把手移到远离滑架的底座边缘。')
+topic('console','中央仪表台','操作屏幕或搬动整台仪表','nav-2 stick dials')
+lesson('自动驾驶','pinch','console','看向可用按钮，掐捏一次确认',[
+ '先在「导航」锁定目标，或准备好航线。看向中央仪表台的自动驾驶页面。',
+ '核对目标和站点，掐捏「**开始自动驾驶**」。在飞行读数上观察对准、充能和飞行进度。',
+ '想结束自动驾驶，点「停止」。起飞或降落按钮变绿时，可以掐捏执行相应操作。'
+],'按钮灰色表示条件还没满足。先看屏幕上的提示，再检查目标、位置和飞行状态。')
+lesson('移动仪表台','grip','consoleMove','整个仪表台 · 自锁定抓握 3 秒',[
+ '掌心贴近中央仪表台本体，收拢四指，保持 3 秒。',
+ '等解锁后再移动手，将仪表台放在两根操纵杆之间。转动手腕，调整屏幕角度。',
+ '张手固定，确认两侧的握把和按钮仍在伸手可及的位置。'
+],'要重摆整套设备，可以从玩家 HUD 第 4 屏收起「驾驶组件」再重新放置。')
+topic('dials','平板驾驶','用两只轮盘和推力杆驾驶','stick throttle nav')
+lesson('','pinch','dials','左盘平移，右盘转向，底部横条控制翻滚',[
+ '打开平板「驾驶」。捏住左侧轮盘向左右或上下拖动，飞船向相应方向平移。',
+ '拖右侧轮盘调整船头，拖下方横条让船身翻滚。离中心越远，动作越快，松开后控件回中。',
+ '调节推力杆控制当前档位的速度。需要马上停下来时，点「**全停**」收杆并将速度归零。'
+],'跃迁中只向前飞行。要调整前进方向，先等飞船退出跃迁。')
+topic('nav','导航与航线','从锁定一颗星到飞完一条航线','console waypoint ball')
+lesson('锁定目标','pinch','nav','看向天体名称，掐捏选中',[
+ '打开平板「导航」，在「本系天体」中找到要去的行星或卫星。',
+ '掐捏目标所在行，查看「当前锁定」中的名称和距离。换目标时直接点另一行。',
+ '手动飞行时，跟随窗边箭头转向。想交给飞船操控，先在航线栏核对首站。'
+],'还没进入行星系时，本系列表可能为空。可以利用沉浸星图的搜索页找目标。')
+lesson('多站航线','pinch','route','第一站选定后，用「追加」保留原有顺序',[
+ '先瞄准或锁定第一站，在导航里核对名称，点「保存首站」。',
+ '找下一颗天体，捏按它旁边的「追加」。按访问顺序排好各站，按需要选择飞越或降落。',
+ '确认站点后点「开始航线」，查看当前站和飞行阶段。需要结束时点「停止航线」。'
+],'想保留第一站时要点「追加」。直接点另一行天体，可能会把首站换成刚选的天体。')
+
+chapter('沉浸星图')
+topic('select','掐捏选中','先选中当前层里的子结构','deploy zoom pan')
+lesson('选星系等结构','pinch','pick','在格子里捏一下，看到黄圈再松开',[
+ '从 HUD 第 4 屏取出「星图」，放好立方体。若看到最外层的微波背景球，先捏选它，再点「展开」。',
+ '在当前层找到想看的子结构。把视线移开菜单，将拇指和食指伸进**目标所在的格子**，轻捏一次。',
+ '看到黄色选中圈和菜单后松开。核对目标名称，再将两手握拳拉开，查看预览。'
+],'从可观测宇宙逐层进入星系团、星系、行星系。每到新的一层，都要重新掐捏选择里面的目标。')
+lesson('选行星或恒星','pinch','body','进入行星系后，手指直接对准球体',[
+ '先展开行星系，找到中心恒星和围绕它的行星，沿轨道寻找要看的天体。',
+ '两指伸到**天体球本身**再掐捏。捏在轨道线或球旁的空处不会选中。',
+ '核对选中圈里的名称。需要前往这里时，查看旁边菜单的「创建航点」。'
+],'单颗天体已经是最后一层，「展开」不可用时可以直接观察或创建航点。')
+topic('zoom','双手展开与收起','先掐捏选中，再换成双手抓握','select pan pad')
+lesson('① 拉开预览','grip','pull','两手握拳向外拉，放大选中的结构',[
+ '先**掐捏选中子结构**，确认出现黄圈。分开拇指和食指，结束掐捏。',
+ '双手伸进星图，靠近选中球两侧，**两手都握成拳**。尽量保持两拳的中点不动。',
+ '两拳逐渐向外拉，观察球内细节。松开双手，看向黄圈旁的「展开」按钮。'
+],'拉开可以放大预览。要进入下一层，继续看「② 展开进入」。')
+lesson('② 展开进入','pinch','enter','视线落在「展开」，再捏一次进入下一层',[
+ '放松双拳，保持目标处于选中状态。看向选中圈旁边的「**展开**」。',
+ '光标落在按钮上时掐捏一次，等过渡完成。刚才选中的结构会铺开，显示内部的子结构。',
+ '想继续深入，移开菜单上的视线，再掐捏下一级目标。已经展开的层也能双手拉开放大。'
+],'菜单会优先接收掐捏。想选另一颗星，先把视线从菜单上移开。')
+lesson('③ 压缩返回','grip','squeeze','双拳向内合拢，缩到最小后继续压',[
+ '在已经展开的一层里操作。如果还有黄圈，先在圈旁点「**取消选中**」，回到整层视图。',
+ '两手分开一些，在星图内同时握拳，慢慢合拢。整层会逐步缩小。',
+ '缩到最小后保持握拳，**继续向内压**，让两拳间距再缩短约 10 厘米。回到上一层后，刚才的结构仍会被选中。'
+],'过早松开会回弹。10 厘米是默认值，实际距离以平板「沉浸式星图尺寸」中的「挤压坍缩进程」为准。')
+topic('pan','单手平移','抓住选中球，或抓住旁边的空处','select zoom pad')
+lesson('','grip','pan','握在哪里，决定平移时是否保留选中',[
+ '要保留目标，先捏选一个结构，再把手伸进**黄圈里的模型**，握拳拖动。整张图跟着移动。',
+ '要清除选中，在球外的空处重新握拳并拖动。整张图平移，原来的选中圈消失。',
+ '把感兴趣的区域移到眼前，张手停止。接下来可掐捏另一个目标。'
+],'如果只想缩放，先让双手同时握好再拉开，避免单手先拖走整张图。')
+topic('pad','外侧面板','在立方体外侧平移、缩放和搜索','pan waypoint settings')
+lesson('轮盘与滑块','pinch','pad','左边平移，右边缩放',[
+ '靠近星图立方体外侧，打开「星图设置」，注视左侧轮盘并捏住。',
+ '向要平移的方向移手，偏得越远移动越快。松开后轮盘回中，星图保留新位置。',
+ '要放大或缩小，改捏右侧滑块上下移动。要居中当前层，点「星图对齐」。'
+],'「重置星图」会回到初始的微波背景球。只想把当前层移回中央时，用「星图对齐」。')
+lesson('搜索目标','pinch','search','看向搜索结果，掐捏目标行',[
+ '在星图外侧面板切换到「搜索」，输入要查找的天文结构名称或关键词。',
+ '在候选结果中看清名称和层级，掐捏所需的条目，等待星图完成定位。',
+ '查看目标选中圈，继续展开可用的结构，或在菜单里创建航点。'
+],'正在导航飞行或星图还在切换层级时，部分手势会暂停响应。')
+art.search=rect(34,28,411,207)+chip(237,65,'搜索',glow,356)+path('M79 123H295M79 164H217M79 205H311',dim,3)+rect(57,144,363,40,glow,'none')+aim(295,164)+hand('pinch',345,176,.7)
+topic('waypoint','创建航点','把看中的天体记成航点','select-2 pad nav-2')
+lesson('','pinch','waypoint','看选中圈菜单，按显示的按钮操作',[
+ '掐捏选中目标。看向选中圈菜单中的「**创建航点**」，再掐捏一次。',
+ '检查当前选中的天文结构和坐标，看到「确定航点」后点它确认。',
+ '在立方体外侧打开「航线编辑」，查看航点顺序。需要单独移除某站，选中那一站再点「删除航点」。'
+],'「清除航线」会清空全部航点，并停止正在进行的跃迁。当前正飞往的航点不能单独删除。')
+
+chapter('啾啾老师')
+topic('bird','呼唤与提问','先叫名字，再说想做的事','flat point perch shop')
+lesson('叫它过来','', 'call','「啾啾，过来」说完后等它飞到面前',[
+ '打开平板「商城」，找到「智能宠物-飞轮蜂鸟」。购买后点「取出」。',
+ '说「**啾啾，过来**」。如果改过名字，用「设置 → 蜂鸟名称」中显示的唤醒词。',
+ '等啾啾飞到面前悬停。接下来约 20 秒内，平放手背让它停下，或竖起食指让它绕圈。'
+],'「设置」里可保存 2 至 4 个汉字或英文字母作为名字。改名后，用新名字发指令。')
+lesson('问啾啾老师','', 'teach','先说唤醒词，再问一个具体问题',[
+ '想知道摇杆怎么用，可以问「**啾啾，怎么切换摇杆模式？**」听完后再自己操作。',
+ '看向一个地点，说「啾啾，去那边」。想让它回到身边，再说「啾啾，过来」。',
+ '说「啾啾，安静」可以暂停主动鸣叫。要把它收起，在商城的蜂鸟卡片上点「收起」。'
+],'蜂鸟收起时仍能问使用方法。要它飞到你面前互动，请先在商城里取出。')
+art.teach=bird(249,169,1.4)+rect(67,28,346,56,glow,'#113b49',15)+label(240,62,'啾啾，怎么切换摇杆模式？',glow,19)+path('M114 85L147 110L144 85',glow)
+topic('interact','手背与食指','叫啾啾过来，再选一种手势','bird flat point')
+lesson('停在手背','flat','flat','手背朝上，掌心朝下',[
+ '等啾啾在面前悬停。伸出一只手，**五指伸直，把手背平放朝上**。',
+ '先把手稳住，让啾啾飞近。它落在手背上以后，可以缓慢移动手。',
+ '想结束时，放松手指或收回手，保持约半秒。想换另一种玩法，再叫它过来。'
+],'手背尽量放平。啾啾只会等一会儿，飞开后再叫一次「啾啾，过来」。')
+lesson('绕指飞行','point','point','食指竖起，另外三指保持弯曲',[
+ '先说「啾啾，过来」。等它飞到眼前，把手握成拳。',
+ '只伸直食指，保持中指、无名指和小指弯曲。指尖停稳，给啾啾留出绕飞的空间。',
+ '看它绕着指尖飞行。收回食指约半秒，或等约 20 秒，互动就会结束。'
+],'剑指会同时伸出食指和中指。啾啾绕指只用一根食指。')
+topic('perch','停歇杆与花蜜','给啾啾安排休息和进食的地方','shop bird grip-2')
+lesson('移动停歇杆','grip','perch','抓横杆 · 自锁定抓握 3 秒',[
+ '找到蜂鸟的休息支架，让手掌贴近**横杆**，握拳保持 3 秒。',
+ '等横杆解锁后移动手臂，转腕调整方向，张手固定。给横杆上方留出停歇的位置。',
+ '说「**啾啾，回去**」，它就会飞回休息支架。'
+],'「回去」让它回到支架。要把蜂鸟从房间里收起来，请用商城里的「收起」。')
+lesson('摆放花蜜','grip','nectar','抓花盆 · 即时抓握 · 松手平放',[
+ '在「商城」购买并使用「天星花蜜」。花会出现在平板旁边。',
+ '靠近**花盆**握拳，直接把花搬到桌面上方，再张手。花盆会保持水平。',
+ '说「**啾啾，来吃饭**」，观察它采蜜。花瓣用完、只剩花茎时，再换一盆。'
+],'使用新花蜜会替换上一盆。尽量先让啾啾采完再换。')
+
+chapter('天体唱片')
+topic('make','收藏与制片','把天体和喜欢的歌做成唱片','shop-2 take listen')
+lesson('','pinch','record','先收藏天体，再选音乐，最后生成唱片',[
+ '靠近天体后打开平板「天体唱片」，点附近天体旁的「收藏」。也可以在商城使用「天体收藏卡」。',
+ '在左侧选天体，点「**添加音乐**」。允许读取本机音乐，点歌曲旁的「＋」把它加入曲目。',
+ '选择单曲循环、随机或全部循环，点「**生成天体唱片**」。接下来点眼睛图标，拿出全息球。'
+],'每张唱片可放 1 至 10 首歌，封面和音频合计不超过 500 MB。特殊天体无法制作唱片。')
+topic('take','取出与上轨','握住全息球，把唱片放上轨道','make player listen')
+lesson('取出全息球','pinch grip','detach','点眼睛预览，再握拳拉出至少 5 厘米',[
+ '在「天体唱片」中找到**已生成唱片**的天体，点眼睛图标，打开全息预览。',
+ '手掌靠近全息球的球心，握拳抓住。往外拉，让球心离开原位至少 **5 厘米**。',
+ '继续握住，把唱片带离平板，再靠近唱片机。若只想看预览，不必把球拿出。'
+],'看到「已拿取」时，先检查唱片机的轨道和刚才放下的位置。')
+lesson('放上轨道','grip','orbit','把唱片移入唱片机范围，张手上轨',[
+ '先从「商城」取出一台天体唱片机，把平板挪到旁边。',
+ '握住唱片球，移到中心乐器周围。靠近中心的位置更容易分配到内圈空轨。',
+ '在唱片机范围内**张手**，观察球是否进入轨道。靠近轨道上的球，掐捏选中放大。'
+],'如果一松手唱片就被收回，先把平板移远。球心离平板中心 30 厘米内，会优先收回平板。')
+topic('player','唱片机','抓中间的乐器，整台唱片机跟着走','take-2 listen shop')
+lesson('','grip','instrument','中心乐器 · 即时抓握',[
+ '在商城找到钢琴或琵琶造型的「天体唱片机」，购买后点「取出」。',
+ '把手伸到**轨道中央的乐器本体**，握拳拿起整台设备，移到四周有空间的位置。',
+ '松开手，唱片机停在这里。要操作某张唱片，改为靠近轨道上的天体球。'
+],'在商城收起唱片机会停止播放。以后再取出，原有轨道上的唱片还会回来。')
+topic('listen','铃铛与播放','捏住球顶的铃铛选歌','take player back')
+lesson('选歌播放','pinch','bell','一条曲目带对应一首歌，铃底对准条带',[
+ '靠近轨道上的唱片球，**掐捏一下再松开**。球放大后，找到球顶的铃铛。',
+ '用拇指和食指捏起铃铛。保持掐捏，把铃铛底部对准带歌名的曲目带。',
+ '分开指尖放下铃铛，等约 **2 秒**。播放开始后，浅绿色弧线表示歌曲进度。'
+],'铃铛掉回球顶通常说明没有对准曲目带。球已缩小时，先重新捏选唱片。')
+lesson('暂停与换曲','pinch','play','沿同一条带调进度，移到另一条带换歌',[
+ '**暂停**　捏起铃铛，拿在手里。其他曲目带会重新显示出来。',
+ '**调进度或换歌**　沿原来的带换个位置放下，或选择另一条带松开。等约 2 秒继续播放。',
+ '**停止并重置**　把铃铛带回球顶松手，播放进度随之清零。'
+],'选另一张唱片时，上一张会停止播放并缩回轨道。')
+topic('back','收回唱片','把唱片送回平板','take-2 listen tablet')
+lesson('','grip','back','握住唱片球，接近平板中心再张手',[
+ '从轨道上或房间里握住要收起的唱片球，向平板移动。',
+ '保持握拳，直到**球心距平板中心不超过 30 厘米**，再松手。停在平板主屏也能收回。',
+ '球从房间里消失。下次要听时，再到「天体唱片」打开预览并拉出。'
+],'仅靠近不会自动收起。收回球会保留天体收藏和唱片文件。')
+
+chapter('平板应用')
+topic('shop','商城','取出珍藏品，使用消耗品','bird player make')
+lesson('购买与取出','pinch','shop','看清商品类型，再选「取出」或「使用」',[
+ '在平板主屏打开「商城」，掐捏商品卡片，查看是否已购买或还有多少件。',
+ '**珍藏品**　买好蜂鸟或唱片机后点「取出」。不想继续摆在房间里时，回到商品卡片点「收起」。',
+ '**消耗品**　选择天星花蜜或天体收藏卡，核对数量，再点「使用」。'
+],'买好珍藏品后还需要点一次「取出」。换唱片机外观时，取出另一款即可。')
+lesson('天体收藏卡','pinch','card','对照选中圆环，核对底部的天体名称',[
+ '在商城的消耗品中找到「天体收藏卡」，购买后点「使用」。',
+ '在结构图里选一颗天体，核对选中圈和底部名称，再确认收藏。',
+ '打开平板「天体唱片」，从左侧收藏列表找到这颗天体，继续添加音乐。'
+],'一张卡收藏一颗天体。关掉选择页不会扣卡，成功加入收藏后才消耗。')
+topic('media','多媒体浏览器','在独立屏幕看网页和视频','tablet settings')
+lesson('浏览网页','pinch','browser','平板打开应用，网页出现在前方显示屏',[
+ '在主屏掐捏「多媒体浏览器」，看向前方展开的独立窗口。',
+ '选中地址栏，输入网址或搜索词，点「前往」。用后退、前进和刷新按钮浏览网页。',
+ '点「全屏」隐藏导航条，需要输入新地址时退出全屏。用系统标题栏最小化或关闭窗口。'
+],'如果平板仍然显示主屏，抬头找独立窗口，网页会在那里打开。')
+lesson('播放视频','pinch','video','捏住进度条拖动，松开后从新位置播放',[
+ '在「流媒体播放」中选择「本机视频」，允许读取视频并刷新列表。也可到「网络磁盘」添加共享地址。',
+ '找到视频，按内容选择平面播放或匹配的全景投影。用文件名搜索可以缩小范围。',
+ '看向播放控件，掐捏播放或暂停。调整进度时，捏住进度条移动，再松开。'
+],'画面形状不对时先检查全景投影。需要换片时，回到视频列表。')
+topic('settings','设置与校准','按习惯调整文字、默认手和抓握位置','deploy hud-2 ball-2 zoom-3')
+lesson('常用设置','pinch','setting','先展开「其他设置」，再找默认手和字号',[
+ '打开平板「设置」。在上方切换语言、编辑蜂鸟名称，或调整沉浸式星图的立方体边长和挤压距离。',
+ '点「**其他设置**」展开，选择默认手。以后从 HUD 取出驾驶组件或星图，就用这只手移动并掐捏放置。',
+ '在「显示与文字」调节平板字号。想调整画质，可在「其他设置」中找到「画质预设」。'
+],'星图中某些结构不能继续展开时，可查看「宇宙数据」中的虚拟天体选项。部分下层结构依赖虚拟数据。')
+lesson('校准握持','', 'calibrate','拇指张开，食指竖起，其余三指收拢',[
+ '总要偏到物体旁边才能抓住时，展开「其他设置 → 校准握持」，勾选要校准的部位。',
+ '**张开拇指，竖起食指**，其余三指收拢。把指尖对准最大的黄色点，稳住约 0.3 秒，再找下一个大点。',
+ '依次完成 8 个角点，查看校准结果。偏移量太分散时不会应用，重新对准各点再试。'
+],'点变绿只说明手势被识别。还要自己看准指尖位置。校准只修正抓握位置偏差。')
+
+// 快速查阅按实体和部位组织，所有操作都可以直接打开对应图解。
+const quick=[
+ ['玩家 HUD',['sword','剑指上下滑 · 显隐菜单'],['hud','掐捏 · 选设备'],['hud-2','抓中央球 · 调朝向']],
+ ['设备预览框',['deploy','移手转腕 · 调位置'],['deploy','默认手再捏 · 放置']],
+ ['平板电脑',['tablet','即时抓握 · 移动本体'],['tablet-2','掐捏 · 点击或拖动']],
+ ['贴墙舷窗',['window','抓玻璃 · 沿墙移'],['window-2','1 秒内双捏 · 远处拖动'],['window-3','握或捏外框 3 秒 · 换墙']],
+ ['飞行摇杆',['stick','握上半部 · 控制飞船'],['stick-2','握底座 3 秒 · 搬动'],['stick-3','掐捏模式键 · 换模式']],
+ ['速度推杆',['throttle','握滑架 · 前后推拉'],['throttle-3','握底座 3 秒 · 搬动'],['throttle-2','捏按速度键 · 调速']],
+ ['中央仪表台',['console','掐捏 · 自动驾驶'],['console-2','握住整体 3 秒 · 搬动']],
+ ['导航球旁的锚点',['ball-2','握机身 3 秒 · 重新标定']],
+ ['星图内的结构',['select','掐捏 · 选目标'],['pan','单手抓握 · 平移'],['zoom','双手抓握拉开 · 放大'],['zoom-2','掐捏菜单 · 展开'],['zoom-3','双手抓握内压 · 收起']],
+ ['星图外侧面板',['pad','捏住轮盘 · 平移'],['pad','捏住滑块 · 缩放'],['pad-2','捏选搜索结果 · 定位']],
+ ['啾啾老师',['bird','说「啾啾，过来」'],['interact','手背朝上 · 停在手背'],['interact-2','握拳伸食指 · 绕指飞行']],
+ ['停歇杆与花蜜',['perch','握横杆 3 秒 · 搬动'],['perch-2','握花盆 · 即时搬动']],
+ ['天体唱片',['take','握球心 · 拉出'],['take-2','轨道内松手 · 上轨'],['back','平板旁松手 · 收回']],
+ ['唱片机与铃铛',['player','抓中心乐器 · 搬动'],['listen','掐捏铃铛 · 选歌'],['listen-2','提起铃铛 · 暂停']],
+ ['握持校准',['settings-2','竖食指、张拇指 · 对准大黄点']]
+]
+const $=q=>document.querySelector(q)
+const byId=new Map(pages.map(p=>[p.id,p]))
+const fmt=n=>String(n).padStart(2,'0')
+function link(id,body,active=false,attr=''){
+ if(!byId.has(id)) throw Error('未知页面 '+id)
+ return '<a href="#'+id+'" '+(active?'aria-current="page" ':'')+attr+'>'+body+'</a>'
+}
+const titleOf=pg=>pg.t.title+(pg.t.actions.length>1?' · '+pg.action:'')
+function openPage(){
+ const pg=byId.get(location.hash.slice(1))||pages[0],{t,index}=pg,{owner}=t,first=owner===chapters[0]
+ const part=owner.items.map(item=>{
+  const pose=poses[item.id]
+  const body=first?'<span>'+pose[1]+'</span>'+icon(item.id)+'<strong>'+(item.id==='point'?'握拳<i>伸出食指</i>':item.title)+'</strong><small>'+pose[2]+'</small>':item.title
+  return link(item.id,body,item===t)
+ })
+ $('.index').innerHTML='<b>'+fmt(index+1)+'</b> / '+fmt(pages.length)
+ $('nav').innerHTML=chapters.map(c=>link(c.items[0].id,c.title,c===owner)).join('')
+ $('#topics').className=first?'poses':'list'
+ $('#topics').innerHTML=part.join('')
+ $('h1').textContent=t.heading
+ const lock=['base','throttleBase','consoleMove','perch','rim','anchor'].includes(pg.diagram)
+ $('.tag').innerHTML=pg.gesture?pg.gesture.split(' ').map(name=>link(name==='grip'&&lock?'grip-2':name,icon(name)+poses[name][0],false,'class="tag" title="查看手型"')).join(''):''
+ $('#actions').innerHTML=t.actions.length>1?t.actions.map(p=>link(p.id,p.action,p===pg)).join(''):''
+ if(!art[pg.diagram])throw Error('图例缺失 '+pg.diagram)
+ $('figure').innerHTML=picture(pg.caption,art[pg.diagram])+'<figcaption>'+pg.caption+'</figcaption>'
+ $('ol').innerHTML=pg.steps.map(s=>'<li><div>'+s.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')+'</div></li>').join('')
+ $('aside').innerHTML='<span>提示</span>'+pg.tip
+ $('.info').innerHTML='<span>相关操作</span>'+t.links.map(id=>link(id,titleOf(byId.get(id))+' ↗')).join('')
+ const previous=pages[index-1],next=pages[index+1]
+ $('footer').innerHTML=(previous?link(previous.id,'← '+(previous.t===t?previous.action:previous.t.title)):'<div></div>')+'<span>←　键盘翻页　→</span>'+(next?link(next.id,(next.t===t?next.action:next.t.title)+' →'):link('grip','回到手势入门 ↑'))
+ document.title=titleOf(pg)+' · AstronomyResearchVessel操作手册'
+ const nav=$('nav'),active=nav.querySelector('[aria-current]')
+ nav.scrollLeft=active.offsetLeft-nav.offsetLeft-(nav.clientWidth-active.offsetWidth)/2
+ window.scrollTo(0,0)
+}
+document.addEventListener('keydown',e=>{
+ if($('#guide').open||e.ctrlKey||e.altKey||e.metaKey||!['ArrowLeft','ArrowRight'].includes(e.key))return
+ const i=byId.get(location.hash.slice(1))?.index||0
+ const other=pages[i+(e.key==='ArrowRight'?1:-1)]
+ if(other){e.preventDefault();location.hash=other.id}
+})
+if('scrollRestoration' in history)history.scrollRestoration='manual'
+const guide=$('#guide')
+$('tbody').innerHTML=quick.map(([name,...entries])=>'<tr><th scope="row">'+name+'</th><td>'+entries.map(([id,action])=>link(id,action)).join('')+'</td></tr>').join('')
+$('#lookup').onclick=()=>{guide.showModal();guide.scrollTop=0}
+$('#close').onclick=()=>guide.close()
+guide.addEventListener('click',event=>{if(event.target.closest('a'))guide.close()})
+addEventListener('hashchange',openPage)
+openPage()
+</script>
+</body>
+</html>
+

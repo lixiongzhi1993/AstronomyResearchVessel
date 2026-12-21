@@ -1,0 +1,10 @@
+* text=auto eol=lf
+
+# 二进制资产显式声明：禁止任何换行 / 编码转换
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.bin binary
+*.apk binary
+*.aab binary
+*.pyc binary

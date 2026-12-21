@@ -1,0 +1,130 @@
+#usda 1.0
+(
+    customLayerData = {
+        string Copyright = "SpaceTraveler 项目自建，无第三方来源"
+        string RuntimeVersion = "Runtime V6.2.1.0.master.20260820"
+        string Version = "Spatial Editor V6.2.0"
+    }
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+// 地表世界 **GPU 天空穹顶**（大气渐变 + 体积云一次画完，SURF-13 / C2）。
+//
+// ## 为什么有第二个天空材质
+//
+// `CloudDomeScene` 只画云、用 ADD 叠在顶点色天空穹顶之上，于是"云 = 天空 + 散射光"。
+// 晴天基色的蓝通道已经 0.88，再加一层不透明的云必然饱和 —— 实测整片天顶读
+// `(237, 239, 245)`、逐行标准差 < 2，云只剩一块没有结构的白板（见 `cloudDome.glsl`
+// 的 `surfaceSky` 段与 `docs/changes/2026-11-28-sky-cloud-composite.md`）。
+//
+// 本场景把两者放进**同一次片元**：`out = 天空 × 透射率 + 散射`。
+// 运行时 Kotlin 侧仍是"自建单位球 + 实体缩放"，与云穹顶共用同一份球面网格。
+//
+// 端口顺序 = `surfaceSky` 的形参顺序（KB 06 §4.0.4 第 2 条）。
+// **每个端口都必须有值或连线**：留空会让整份材质静默退化成空壳，pack 仍退出码 0。
+//
+// 混合方式在 Kotlin 侧写 `BlendingMode.ADD`：平台不给逐像素 alpha（KB 06 §4.0.4.2 第 8 条），
+// 而加法在"背景是黑 / 极暗的星空"时等价于"替换"。
+def Xform "Root"
+{
+    reorder nameChildren = ["SurfaceSky"]
+
+    def Plane "SurfaceSky" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/SurfaceSky/SurfaceSkyMaterial>
+        double width = 1
+        float3 xformOp:scale = (1, 1, 1)
+        float3 xformOp:translate = (0, 1.5, -2)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "SurfaceSkyMaterial" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            token outputs:mtlx:surface.connect = </Root/SurfaceSky/SurfaceSkyMaterial/UnlitSurface.outputs:out>
+
+            // object 空间位置 = 穹顶球面上的点（ENU 系，半径已烘在顶点里）。
+            def Shader "Position"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            def NodeGraph "CustomFunction" (
+                customData = {
+                    bool isCustomFunction = 1
+                }
+            )
+            {
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "outputs:Default_13"]
+
+                // 1 = objPos（连线，不进参数表）
+                vector3f inputs:Default (
+                    customData = {
+                        dictionary spatial = {
+                            float2 positionInSubgraph = (-40, -73.5)
+                            int stackingOrderInSubgraph = 0
+                        }
+                    }
+                )
+                vector3f inputs:Default.connect = </Root/SurfaceSky/SurfaceSkyMaterial/Position.outputs:out>
+
+                // 2 = 太阳方向（ENU：+X 东、+Y 北、+Z 天顶）
+                float3 inputs:Default_1 = (0.35, -0.37, 0.86)
+                // 3 = 太阳散射色（线性光）
+                float3 inputs:Default_2 = (1.0, 0.98, 0.94)
+                // 4 = 环境散射色（云底用，线性光）
+                float3 inputs:Default_3 = (0.16, 0.20, 0.26)
+                // 5 = 眼睛天体坐标（米）：程序化噪声的世界锚点
+                float3 inputs:Default_4 = (6371000, 0, 0)
+                // 6 = 眼高（米，相对平均球面）
+                float inputs:Default_5 = 5
+                // 7 = 曲率系数 1/(2(R+h))（1/米）；地球量级 7.848e-8
+                float inputs:Default_6 = 7.848e-8
+                // 8 = 云量（0–1）
+                float inputs:Default_7 = 0.35
+                // 9 = 演化时间（秒）
+                float inputs:Default_8 = 0
+                // 10 = 密度倍率（1 = 原值，调试用）
+                float inputs:Default_9 = 1
+                // 11 = debugMode：0 正常 / 1 纯品红 / 2 密度灰度 / 3 透射率灰度 / 4 相函数灰度
+                float inputs:Default_10 = 0
+                // 12 = 地平线天空色（线性光，已含昼夜与太阳路径色偏）
+                float3 inputs:Default_11 = (0.60, 0.71, 0.88)
+                // 13 = 天顶天空色（线性光）= 地平线色 × 逐通道天顶份额
+                float3 inputs:Default_12 = (0.16, 0.47, 0.73)
+
+                string inputs:functionName = "surfaceSky"
+                string inputs:functionName.connect = None
+                asset inputs:sourceFile = @../Assets/cloudDome.glsl@
+                asset inputs:sourceFile.connect = None
+                color3f outputs:Default_13
+                float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
+            }
+
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/SurfaceSky/SurfaceSkyMaterial/CustomFunction.outputs:Default_13>
+                bool inputs:hasPremultipliedAlpha = 1
+                float inputs:opacity = 1
+                token outputs:out
+            }
+        }
+    }
+}

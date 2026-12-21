@@ -1,0 +1,393 @@
+#usda 1.0
+(
+    customLayerData = {
+        string Copyright = "SpaceTraveler 项目自建，无第三方来源"
+        string RuntimeVersion = "Runtime V6.2.1.0.master.20260820"
+        string Version = "Spatial Editor V6.2.0"
+    }
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+// v3 单一树 CDLOD 双阶段着色器宿主场景（R1-C，seamless-landing-v3-continuous-cdlod.md §6 R1）。
+//
+// 场景里的 Plane 只是材质宿主；运行时 Kotlin 侧用 `MeshInstancesResource`（共享 9×9
+// 网格 + N 个 chunk 实例）配这份材质，每实例的 `customFloatData` 喂 13 个标量、transform
+// 由引擎自动应用。Plane 的 xformOp 只在编辑器预览时起作用，运行时不参与。
+//
+// ## 材质连线（ADR-0034 双阶段 Custom Function）
+//
+//   Position(ND_position_vector3, object) ────────────────────┐
+//   WorldNormal(ND_normal_vector3, world) ────────────────────┤
+//   GeomColor4(ND_geomcolor_color4) ──────────────────────────┤
+//   InstanceData0..12(ND_instancecustomdata, Index 0..12) ────┤
+//   cameraBody/radiusM/sunDir/bodySeed/hasWater/...（参数）────┤
+//   stageToSky（float×4 参数）─────────────────────────────────┤
+//                                                             ▼
+//   CustomFunction(cdlodVertex, 37 输入 + 4 输出)
+//     ├→ color3f offset     → ToVector3 → GeometryModifier.modelPositionOffset
+//     ├→ color3f normalOut  → ToVector3 → GeometryModifier.normal
+//     ├→ color4f color      → GeometryModifier.color →（插值）→ GeomColor4 读回（顶点→片元回传）
+//     └→ color3f litColor   → UnlitSurface.inputs:color（片元直接读）
+//
+//   双阶段（ADR-0034）：顶点分支算几何位移 + 坡面法线 + `vec4(localBody, h)` 写进 color 通道；
+//   片元分支从 GeomColor4 读回 localBody/h、从 WorldNormal 读回坡面法线（Stage 空间，用
+//   stageToSky 转回天体固定系），算有限差分微法线 + 光照，输出 litColor 到 UnlitSurface。
+//
+// ## 为什么 Custom Function 输出 offset/normalOut 是 color3f 而不是 vector3f
+//
+// KB 06 §4.0.4.0：「一份材质只支持一个 Custom Function NodeGraph，输出应为 color3f」。
+// GLSL 的 `out vec3` 在 USD 里声明成 `color3f`，再经 `ND_convert_color3_vector3` 转成
+// `vector3f`（纯类型标签转换，值不变），喂给 `modelPositionOffset` / `normal`（只收 vector3f）。
+//
+// ## 端口顺序（必须与 cdlodVertex.glsl 的形参顺序严格一致，KB 06 §4.0.4 第 2 条）
+//
+//   Default   = position     （vector3f 连线，object 空间）
+//   Default_1 = faceIndex    （float 连线，instancecustomdata Index 0）
+//   Default_2 = u0           （float 连线，instancecustomdata Index 1）
+//   Default_3 = v0           （float 连线，instancecustomdata Index 2）
+//   Default_4 = step         （float 连线，instancecustomdata Index 3）
+//   Default_5 = lodStart     （float 连线，instancecustomdata Index 4）
+//   Default_6 = lodEnd       （float 连线，instancecustomdata Index 5）
+//   Default_7 = maxBand      （float 连线，instancecustomdata Index 6，**已废弃**：GLSL 顶点分支改用逐顶点距离 cdMaxBand，保留槽位维持端口顺序）
+//   Default_8 = cameraBody   （float3 参数，天体坐标系相机位置，运行期 setParameter）
+//   Default_9 = radiusM      （float 参数，天体半径，运行期 setParameter）
+//   Default_10 = sunDir      （float3 参数，主星方向天体固定系单位向量，运行期 setParameter）
+//   Default_11 = bodySeed    （float 参数，24 位折叠天体种子，运行期 setParameter）
+//   Default_12 = hasWater    （float 参数，有无液态水海洋 0/1，运行期 setParameter）
+//   Default_13 = hasAtmosphere（float 参数，有无大气 0/1，运行期 setParameter）
+//   Default_14 = lampGain    （float 参数，载具照明灯增益 0..1，运行期 setParameter）
+//   Default_15 = worldNormal （vector3f 连线，world 空间法线；片元读顶点写出的坡面法线）
+//   Default_16 = vertexColor （color4f 连线，GeomColor4 读回的 vec4(localBody, h)）
+//   Default_17..20 = stageToSkyX/Y/Z/W（float 参数，Stage→天体固定系四元数，运行期 setParameter）
+//   Default_21..23 = fineBaseX/Y/Z（float 连线，instancecustomdata Index 7/8/9，绝对 2 m 格号整数）
+//   Default_24..26 = fineFractionX/Y/Z（float 连线，instancecustomdata Index 10/11/12，格内小数）
+//   outputs:Default_37 = offset    （color3f）
+//   outputs:Default_38 = normalOut （color3f）
+//   outputs:Default_39 = color     （color4f，顶点局部坐标回传）
+//   outputs:Default_40 = litColor  （color3f，片元光照）
+//
+//   注意：输出端口编号顺延到 37..40，不与输入 Default_36 重名（CdlodVertexScene 同款约定）。
+def Xform "Root"
+{
+    reorder nameChildren = ["CdlodVertex"]
+
+    def Plane "CdlodVertex" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/CdlodVertex/CdlodVertexMaterial>
+        double width = 1
+        float3 xformOp:scale = (1, 1, 1)
+        float3 xformOp:translate = (0, 1.5, -2)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "CdlodVertexMaterial" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            // 顶点输出前缀是 spatial:，不是 mtlx:（InstanceCustomDataScene 头注释的教训）。
+            reorder properties = ["outputs:mtlx:surface", "outputs:spatial:vertex"]
+            token outputs:mtlx:surface.connect = </Root/CdlodVertex/CdlodVertexMaterial/UnlitSurface.outputs:out>
+            token outputs:spatial:vertex.connect = </Root/CdlodVertex/CdlodVertexMaterial/GeometryModifier.outputs:out>
+
+            // object 空间位置 = 共享网格的块内坐标 `(i/8−0.5, 0, j/8−0.5)`。
+            // 顶点着色器据此反推整数格号 (i,j) 做奇偶判定与 morph（见 cdlodVertex.glsl）。
+            def Shader "Position"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            // world 空间法线（片元分支用：读顶点写出的坡面法线，ADR-0034 §7 H1）。
+            def Shader "WorldNormal"
+            {
+                uniform token info:id = "ND_normal_vector3"
+                string inputs:space = "world"
+                vector3f outputs:out
+            }
+
+            // 顶点写进 GeometryModifier.color 的 vec4(localBody, h) 的片元读回端。
+            def Shader "GeomColor4"
+            {
+                uniform token info:id = "ND_geomcolor_color4"
+                int inputs:index = 0
+                color4f outputs:out
+            }
+
+            // 逐实例标量 0..5（float）。GLSL = getInstanceCustomData(i/4)[i%4]。
+            def Shader "InstanceData0"
+            {
+                uniform token info:id = "ND_instancecustomdata"
+                int inputs:in1 = 0
+                float outputs:out
+            }
+
+            def Shader "InstanceData1"
+            {
+                uniform token info:id = "ND_instancecustomdata"
+                int inputs:in1 = 1
+                float outputs:out
+            }
+
+            def Shader "InstanceData2"
+            {
+                uniform token info:id = "ND_instancecustomdata"
+                int inputs:in1 = 2
+                float outputs:out
+            }
+
+            def Shader "InstanceData3"
+            {
+                uniform token info:id = "ND_instancecustomdata"
+                int inputs:in1 = 3
+                float outputs:out
+            }
+
+            def Shader "InstanceData4"
+            {
+                uniform token info:id = "ND_instancecustomdata"
+                int inputs:in1 = 4
+                float outputs:out
+            }
+
+            def Shader "InstanceData5"
+            {
+                uniform token info:id = "ND_instancecustomdata"
+                int inputs:in1 = 5
+                float outputs:out
+            }
+
+            // 逐实例标量 6：频带上限 maxBand（已废弃，保留槽位，恒 0；频带改由 GLSL 逐顶点距离决定）。
+            def Shader "InstanceData6"
+            {
+                uniform token info:id = "ND_instancecustomdata"
+                int inputs:in1 = 6
+                float outputs:out
+            }
+
+            // 逐实例标量 7..12：绝对 2 m 格号（整数部分 7/8/9 + 小数部分 10/11/12）。
+            def Shader "InstanceData7"
+            {
+                uniform token info:id = "ND_instancecustomdata"
+                int inputs:in1 = 7
+                float outputs:out
+            }
+
+            def Shader "InstanceData8"
+            {
+                uniform token info:id = "ND_instancecustomdata"
+                int inputs:in1 = 8
+                float outputs:out
+            }
+
+            def Shader "InstanceData9"
+            {
+                uniform token info:id = "ND_instancecustomdata"
+                int inputs:in1 = 9
+                float outputs:out
+            }
+
+            def Shader "InstanceData10"
+            {
+                uniform token info:id = "ND_instancecustomdata"
+                int inputs:in1 = 10
+                float outputs:out
+            }
+
+            def Shader "InstanceData11"
+            {
+                uniform token info:id = "ND_instancecustomdata"
+                int inputs:in1 = 11
+                float outputs:out
+            }
+
+            def Shader "InstanceData12"
+            {
+                uniform token info:id = "ND_instancecustomdata"
+                int inputs:in1 = 12
+                float outputs:out
+            }
+
+            // 让图编译器声明 DEM 采样器；细点、偶点及差分邻点分别按天体方向寻址。
+            def Shader "DemElevationImage"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/probeCheckerboard64.png@
+                string inputs:filtertype = "closest"
+                vector2f inputs:texcoord = (0, 0)
+                color3f outputs:out
+            }
+
+            def NodeGraph "CustomFunction" (
+                customData = {
+                    bool isCustomFunction = 1
+                }
+            )
+            {
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "inputs:Default_30", "inputs:Default_31", "inputs:Default_32", "inputs:Default_33", "inputs:Default_34", "inputs:Default_35", "inputs:Default_36", "outputs:Default_37", "outputs:Default_38", "outputs:Default_39", "outputs:Default_40"]
+
+                // 1 = position（连线，object 空间）
+                vector3f inputs:Default (
+                    customData = {
+                        dictionary spatial = {
+                            float2 positionInSubgraph = (-40, -73.5)
+                            int stackingOrderInSubgraph = 0
+                        }
+                    }
+                )
+                vector3f inputs:Default.connect = </Root/CdlodVertex/CdlodVertexMaterial/Position.outputs:out>
+
+                // 2 = faceIndex（连线）
+                float inputs:Default_1
+                float inputs:Default_1.connect = </Root/CdlodVertex/CdlodVertexMaterial/InstanceData0.outputs:out>
+
+                // 3 = u0（连线）
+                float inputs:Default_2
+                float inputs:Default_2.connect = </Root/CdlodVertex/CdlodVertexMaterial/InstanceData1.outputs:out>
+
+                // 4 = v0（连线）
+                float inputs:Default_3
+                float inputs:Default_3.connect = </Root/CdlodVertex/CdlodVertexMaterial/InstanceData2.outputs:out>
+
+                // 5 = step（连线）
+                float inputs:Default_4
+                float inputs:Default_4.connect = </Root/CdlodVertex/CdlodVertexMaterial/InstanceData3.outputs:out>
+
+                // 6 = lodStart（连线）
+                float inputs:Default_5
+                float inputs:Default_5.connect = </Root/CdlodVertex/CdlodVertexMaterial/InstanceData4.outputs:out>
+
+                // 7 = lodEnd（连线）
+                float inputs:Default_6
+                float inputs:Default_6.connect = </Root/CdlodVertex/CdlodVertexMaterial/InstanceData5.outputs:out>
+
+                // 8 = maxBand（连线，已废弃：频带改由 GLSL 逐顶点距离 cdMaxBand 决定）
+                float inputs:Default_7
+                float inputs:Default_7.connect = </Root/CdlodVertex/CdlodVertexMaterial/InstanceData6.outputs:out>
+
+                // 9 = cameraBody（天体坐标系相机位置，米；材质参数）
+                float3 inputs:Default_8 = (0, 0, 0)
+                // 10 = radiusM（天体半径，米；材质参数）
+                float inputs:Default_9 = 6371000
+                // 11 = sunDir（主星方向，天体固定系单位向量；材质参数）
+                float3 inputs:Default_10 = (0, 1, 0)
+                // 12 = bodySeed（24 位折叠天体种子；材质参数）
+                float inputs:Default_11 = 0
+                // 13 = hasWater（有无液态水海洋 0/1；材质参数）
+                float inputs:Default_12 = 1
+                // 14 = hasAtmosphere（有无大气 0/1；材质参数）
+                float inputs:Default_13 = 1
+                // 15 = lampGain（载具照明灯增益；材质参数）
+                float inputs:Default_14 = 0.45
+
+                // 16 = worldNormal（world 空间法线；片元读顶点写出的坡面法线）
+                vector3f inputs:Default_15
+                vector3f inputs:Default_15.connect = </Root/CdlodVertex/CdlodVertexMaterial/WorldNormal.outputs:out>
+
+                // 17 = vertexColor（GeomColor4 读回的 vec4(localBody, h)）
+                color4f inputs:Default_16
+                color4f inputs:Default_16.connect = </Root/CdlodVertex/CdlodVertexMaterial/GeomColor4.outputs:out>
+
+                // 18..21 = stageToSky（Stage→天体固定系四元数；材质参数，运行期 setParameter）
+                float inputs:Default_17 = 0
+                float inputs:Default_18 = 0
+                float inputs:Default_19 = 0
+                float inputs:Default_20 = 1
+
+                // 22..24 = fineBase（绝对 2 m 格号整数部分；instancecustomdata Index 7/8/9）
+                float inputs:Default_21
+                float inputs:Default_21.connect = </Root/CdlodVertex/CdlodVertexMaterial/InstanceData7.outputs:out>
+                float inputs:Default_22
+                float inputs:Default_22.connect = </Root/CdlodVertex/CdlodVertexMaterial/InstanceData8.outputs:out>
+                float inputs:Default_23
+                float inputs:Default_23.connect = </Root/CdlodVertex/CdlodVertexMaterial/InstanceData9.outputs:out>
+
+                // 25..27 = fineFraction（绝对 2 m 格号小数部分；instancecustomdata Index 10/11/12）
+                float inputs:Default_24
+                float inputs:Default_24.connect = </Root/CdlodVertex/CdlodVertexMaterial/InstanceData10.outputs:out>
+                float inputs:Default_25
+                float inputs:Default_25.connect = </Root/CdlodVertex/CdlodVertexMaterial/InstanceData11.outputs:out>
+                float inputs:Default_26
+                float inputs:Default_26.connect = </Root/CdlodVertex/CdlodVertexMaterial/InstanceData12.outputs:out>
+
+                // 基准振幅 / 夹紧上限（米）/ DEM 份额；3σ / 锚点高（米）/ 渲染缩放。
+                float3 inputs:Default_27 = (6000, 6000, 0)
+                float3 inputs:Default_28 = (11878, 0, 1)
+                color3f inputs:Default_29
+                color3f inputs:Default_29.connect = </Root/CdlodVertex/CdlodVertexMaterial/DemElevationImage.outputs:out>
+                // 64 位地貌种子，高字在前（每字 16 位）；五个地貌槽与 LandformPorts 同序。
+                float3 inputs:Default_30 = (0, 0, 0)
+                float inputs:Default_31 = 0
+                float3 inputs:Default_32 = (0, 0, 0)
+                float3 inputs:Default_33 = (0, 0, 0)
+                float3 inputs:Default_34 = (0, 0, 0)
+                float3 inputs:Default_35 = (0, 0, 0)
+                float3 inputs:Default_36 = (0, 0, 0)
+
+                string inputs:functionName = "cdlodVertex"
+                string inputs:functionName.connect = None
+                asset inputs:sourceFile = @../Assets/cdlodVertex.glsl@
+                asset inputs:sourceFile.connect = None
+                // 输出 1 = offset（相对节点中心的 object 空间位移）
+                color3f outputs:Default_37
+                // 输出 2 = normalOut（天体固定系坡面法线，写 GeometryModifier.normal）
+                color3f outputs:Default_38
+                // 输出 3 = color（顶点局部坐标回传 vec4(localBody, h)，写 GeometryModifier.color）
+                color4f outputs:Default_39
+                // 输出 4 = litColor（片元光照颜色，连 UnlitSurface.inputs:color）
+                color3f outputs:Default_40
+                float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
+            }
+
+            // color3f → vector3f（纯类型标签转换，值不变；modelPositionOffset 只收 vector3f）。
+            def Shader "ToVector3"
+            {
+                uniform token info:id = "ND_convert_color3_vector3"
+                color3f inputs:in.connect = </Root/CdlodVertex/CdlodVertexMaterial/CustomFunction.outputs:Default_37>
+                vector3f outputs:out
+            }
+
+            // color3f → vector3f（normal 输入收 vector3）。
+            def Shader "NormalToVector3"
+            {
+                uniform token info:id = "ND_convert_color3_vector3"
+                color3f inputs:in.connect = </Root/CdlodVertex/CdlodVertexMaterial/CustomFunction.outputs:Default_38>
+                vector3f outputs:out
+            }
+
+            // 顶点着色器阶段：把 offset 作为 object 空间位移加到顶点上，把 normalOut 覆写
+            // material.worldNormal（H1 写入端）、把 color 写进顶点色插值通道（顶点→片元回传）。
+            def Shader "GeometryModifier"
+            {
+                uniform token info:id = "ND_geometrymodifier_vertexshader"
+                vector3f inputs:modelPositionOffset.connect = </Root/CdlodVertex/CdlodVertexMaterial/ToVector3.outputs:out>
+                vector3f inputs:normal.connect = </Root/CdlodVertex/CdlodVertexMaterial/NormalToVector3.outputs:out>
+                color4f inputs:color.connect = </Root/CdlodVertex/CdlodVertexMaterial/CustomFunction.outputs:Default_39>
+                token outputs:out
+            }
+
+            // 片元侧直接读 Custom Function 的片元分支颜色（litColor）。
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/CdlodVertex/CdlodVertexMaterial/CustomFunction.outputs:Default_40>
+                bool inputs:hasPremultipliedAlpha = 0
+                float inputs:opacity = 1
+                token outputs:out
+            }
+        }
+    }
+}

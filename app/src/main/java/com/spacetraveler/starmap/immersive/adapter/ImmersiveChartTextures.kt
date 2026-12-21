@@ -1,0 +1,778 @@
+package com.spacetraveler.starmap.immersive.adapter
+
+import android.content.Context
+import com.spacetraveler.flight.PadShaping
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ImageDecoder
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.util.Log
+import com.pico.spatial.core.ecs.resource.TextureResource
+import java.io.File
+import java.io.FileOutputStream
+import com.spacetraveler.platform.TextureBinding
+import com.spacetraveler.pointer.PointerCursorBitmap
+import com.spacetraveler.starmap.immersive.ImmersiveMenuLayout
+import com.spacetraveler.starmap.immersive.ImmersiveGlow
+import com.spacetraveler.starmap.StarMapFogSprite
+import com.spacetraveler.starmap.StarMapStarGlareSprite
+import com.spacetraveler.starmap.immersive.ImmersiveActionButton
+import com.spacetraveler.starmap.immersive.ImmersiveChartScene
+import com.spacetraveler.starmap.immersive.ImmersiveHudAction
+import com.spacetraveler.starmap.immersive.ImmersiveHudLayout
+import com.spacetraveler.starmap.immersive.ImmersiveRouteStopState
+import com.spacetraveler.starmap.immersive.ImmersiveHudTab
+import com.spacetraveler.starmap.immersive.ImmersiveSceneSelection
+import com.spacetraveler.starmap.immersive.ImmersiveSurface
+import com.spacetraveler.surface.AppearanceCap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.isActive
+
+/**
+ * 沉浸星图的**贴图**：光点 / 雾团的程序化精灵、边界圈菜单、立方体外 HUD、微波背景球壳。
+ *
+ * ## 为什么全部自己画
+ *
+ * `TextureResource.create(Bitmap)` 在模拟器上单次 **0.8–0.9 s**（KB **C50**，与像素数无关），
+ * 所以贴图必须**按内容变化才重建**，而且要和建网格错开：
+ *
+ * | 贴图 | 什么时候建 | 尺寸 |
+ * | --- | --- | --- |
+ * | 光点精灵 / 雾精灵 | 开机一次 | 64² ×2 |
+ * | 微波背景球壳 | 开机一次（后台线程） | 3000×1500 解码 + 后台上传 |
+ * | 边界圈菜单 | 选中层级 / 按钮可用性变化时 | 512×288 |
+ * | 立方体外 HUD | 玩家靠近某面 + 内容变化时 | 768×512 |
+ *
+ * 菜单与 HUD 的**排版**也在这里（字号、行距、按钮框），但"有哪些按钮、按钮能不能点"
+ * 来自领域层（`ImmersiveMenu` / `ImmersiveHud`）。本类不判断业务可用性。
+ */
+internal class ImmersiveChartTextures(
+    private val appContext: Context,
+    private val scope: CoroutineScope,
+) {
+
+    /** 仅在选中球的贴图工作线程上解码。直接缩到预览尺寸，不保留原图或额外 GPU 纹理。 */
+    fun globalPixels(seed: Long?): IntArray? {
+        if (seed == null || seed !in AppearanceCap.globalSeeds) return null
+        val width = ImmersiveSurface.WIDTH
+        val height = ImmersiveSurface.HEIGHT
+        return runCatching {
+            val source = ImageDecoder.createSource(appContext.assets, "planet-v1/$seed-global.jpg")
+            val image = ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.setTargetSize(width, height)
+            }
+            try {
+                IntArray(width * height).also { image.getPixels(it, 0, width, 0, 0, width, height) }
+            } finally {
+                image.recycle()
+            }
+        }.onFailure { Log.w(TAG, "星图天体 $seed 全球图读取失败，按表面类型生成", it) }.getOrNull()
+    }
+
+    /** 光点精灵（白色带软边，色相在顶点色里）。 */
+    var dotTexture: TextureResource? = null
+        private set
+
+    /** 雾团精灵（软边 + 内部絮状结构；没有实心核）。 */
+    var fogTexture: TextureResource? = null
+        private set
+
+    /** 星光贴图（十字芒 + 光晕）：给"这一层最亮的那颗 / 选中目标"用。 */
+    var starGlareTexture: TextureResource? = null
+        private set
+
+    /** 手柄指向光标（环形 + 中心点，白色，色相由材质给）。 */
+    var cursorTexture: TextureResource? = null
+        private set
+
+    /** 星系贴片（螺旋星系，白色 + alpha；星系团预览与 HUD-2 共用）。 */
+    var galaxyTexture: TextureResource? = null
+        private set
+
+    /** 微波背景球壳贴图；`null` = 还没读完（壳先按顶点色画）。 */
+    var cmbTexture: TextureResource? = null
+        private set
+
+    /** 微波背景解码任务：`dispose` 时取消。 */
+    private var cmbJob: Job? = null
+
+    /** 复用的画笔：字号每次渲染时重设，省一次对象分配。 */
+    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = chooseTypeface()
+        isSubpixelText = true
+        color = Color.WHITE
+    }
+
+    /** 按钮框画笔（描边）。 */
+    private val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+    }
+
+    /** 按钮底画笔（半透明填充）。 */
+    private val buttonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+
+    /** 建两张精灵贴图 + 光标 + 星系贴片（各一次 `create`，必须排在开机后第一批建件里）。 */
+    fun createSprites() = ensureSprites()
+
+    /** 这五张小图由固定参数生成，与场景、画质、星图位置和输入状态无关。 */
+    fun ensureSprites() {
+        if (dotTexture?.valid != true) dotTexture = sprite(Sprite.Dot, ::createDotSprite)
+        if (fogTexture?.valid != true) fogTexture = sprite(Sprite.Fog, ::createFogSprite)
+        if (starGlareTexture?.valid != true) starGlareTexture = sprite(Sprite.StarGlare, ::createStarGlareSprite)
+        if (cursorTexture?.valid != true) cursorTexture = sprite(Sprite.Cursor, ::createCursorSprite)
+        if (galaxyTexture?.valid != true) galaxyTexture = sprite(Sprite.Galaxy, ::createGalaxySprite)
+    }
+
+    private enum class Sprite { Dot, Fog, StarGlare, Cursor, Galaxy }
+
+    // 所有操作均在渲染宿主线程上。仅登记成功的全局图可以跨场景共享。
+    private fun sprite(kind: Sprite, create: () -> TextureResource?): TextureResource? {
+        sharedSprites[kind]?.takeIf { it.valid }?.let { return it }
+        val image = create() ?: return null
+        runCatching { image.toGlobal() }
+            .onSuccess { sharedSprites[kind] = image }
+            .onFailure { Log.w(TAG, "IMMERSIVE: 精灵仅本场景使用 $kind", it) }
+        return image
+    }
+
+    private fun releaseSprite(kind: Sprite, image: TextureResource?) {
+        if (image !== sharedSprites[kind]) TextureBinding.retire(image, "沉浸星图-$kind")
+    }
+
+    private fun createDotSprite(): TextureResource? = runCatching {
+        val side = ImmersiveGlow.SIDE_PX
+        val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        bitmap.setPixels(ImmersiveGlow.argb(), 0, side, 0, 0, side, side)
+        val texture = TextureResource.create(bitmap)
+        bitmap.recycle()
+        texture
+    }.onFailure { Log.w(TAG, "IMMERSIVE: 光点精灵创建失败 -> ${it.message}") }
+        .getOrNull()
+
+    /**
+     * 建雾精灵（64² 软边 + 内部絮状结构）。
+     *
+     * 需求 3b：把窗外那片星云的噪声形态**带进星图的体积雾**，
+     * 所以用 [StarMapFogSprite.argbNebula]（同一套 [com.spacetraveler.universe.SkyNebula] 分形）
+     * 而不是各向同性圆盘。失败返回 `null`，雾退化成纯色半透明片。
+     */
+    private fun createFogSprite(): TextureResource? = runCatching {
+        val side = 64
+        val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        bitmap.setPixels(StarMapFogSprite.argbNebula(side), 0, side, 0, 0, side, side)
+        val texture = TextureResource.create(bitmap)
+        bitmap.recycle()
+        texture
+    }.onFailure { Log.w(TAG, "IMMERSIVE: 雾精灵创建失败 -> ${it.message}") }
+        .getOrNull()
+
+    /**
+     * 建星光贴图（64² 核心 + 光晕 + 四道衍射芒）。
+     *
+     * 用在"选中结构 / 雾内最亮的那颗"：那里只有一片四边形，
+     * 正好把"亮星该有的样子"表达完整（需求 3b 的"星光贴图用在立体空间"）。
+     */
+    private fun createStarGlareSprite(): TextureResource? = runCatching {
+        val side = StarMapStarGlareSprite.SIDE_PX
+        val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        bitmap.setPixels(StarMapStarGlareSprite.argb(side), 0, side, 0, 0, side, side)
+        val texture = TextureResource.create(bitmap)
+        bitmap.recycle()
+        texture
+    }.onFailure { Log.w(TAG, "IMMERSIVE: 星光贴图创建失败 -> ${it.message}") }
+        .getOrNull()
+
+    /** 建指向光标（统一样式：环 + 心点）；失败返回 `null`，光标退化成纯色小方片。 */
+    private fun createCursorSprite(): TextureResource? = runCatching {
+        // 琥珀色**烘进贴图**：材质挂上贴图后基色不参与输出（2026-12-04 实测：这里画白色
+        // 就出白环，与四屏 HUD / 仪表台中间屏的琥珀环成为两套样式）。形状 / 比例来自
+        // PointerCursorStyle，四处共用同一份。
+        val bitmap = PointerCursorBitmap.render()
+        val texture = TextureResource.create(bitmap)
+        bitmap.recycle()
+        texture
+    }.onFailure { Log.w(TAG, "IMMERSIVE: 光标精灵创建失败 -> ${it.message}") }
+        .getOrNull()
+
+    /**
+     * 建星系贴片（128² 的螺旋星系剪影，白色 + alpha）。
+     *
+     * 亮核与旋臂之间保留一层弥散星盘：星系团预览里每片只有 1–2 cm，
+     * 再细的结构在光圈里也分辨不出来。
+     */
+    private fun createGalaxySprite(): TextureResource? = runCatching {
+        val side = GALAXY_SIDE_PX
+        val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        bitmap.setPixels(ImmersiveGlow.galaxyArgb(side), 0, side, 0, 0, side, side)
+        val texture = TextureResource.create(bitmap)
+        bitmap.recycle()
+        texture
+    }.onFailure { Log.w(TAG, "IMMERSIVE: 星系贴片创建失败 -> ${it.message}") }
+        .getOrNull()
+
+    /**
+     * 后台解码微波背景图并注册纹理。
+     *
+     * 两段都在后台：解码 3000×1500 要 200–400 ms，`create` 要 0.8 s（C50 允许后台调用）。
+     * 主线程只负责在回调里换材质贴图。
+     */
+    fun startCmbLoad(onReady: (TextureResource) -> Unit) {
+        cmbJob?.cancel()
+        cmbJob = scope.launch {
+            val texture = withContext(Dispatchers.IO) {
+                runCatching {
+                    val bitmap = appContext.assets.open(CMB_ASSET).use { stream ->
+                        BitmapFactory.decodeStream(stream)
+                    } ?: return@runCatching null
+                    try {
+                        TextureResource.create(bitmap)
+                    } finally {
+                        bitmap.recycle()
+                    }
+                }.onFailure { Log.w(TAG, "IMMERSIVE: 微波背景贴图注册失败 -> ${it.message}") }
+                    .getOrNull()
+            }
+            if (texture == null) {
+                Log.w(TAG, "IMMERSIVE: 微波背景贴图读取失败（壳走顶点色）")
+                return@launch
+            }
+            // 取消发生在"创建完成"与"赋值"之间时不能把图丢掉不管（平台对象要显式关），
+            // 也不能立刻 close（可能已交给材质），走退役队列。
+            if (!isActive) {
+                TextureBinding.retire(texture, "沉浸星图-CMB 取消")
+                return@launch
+            }
+            cmbTexture = texture
+            onReady(texture)
+            Log.i(TAG, "IMMERSIVE: 微波背景贴图已就绪（$CMB_ASSET）")
+        }
+    }
+
+    /**
+     * 画边界圈旁边的菜单：标题 + 副行 + 一排按钮。
+     *
+     * @param selection 选中的结构（标题 / 副行 / 按钮清单都在里面）
+     * @return 新位图（调用方负责回收）；空选中返回 `null`
+     */
+    fun renderMenu(selection: ImmersiveSceneSelection?): Bitmap? {
+        if (selection == null) return null
+        val width = ImmersiveMenuLayout.WIDTH_PX
+        val height = ImmersiveMenuLayout.HEIGHT_PX
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val frame = RectF(2f, 2f, width - 2f, height - 2f)
+        framePaint.color = AMBER
+        canvas.drawRoundRect(frame, CORNER_RADIUS_PX, CORNER_RADIUS_PX, framePaint)
+
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.textSize = MENU_TITLE_PX
+        textPaint.color = AMBER
+        canvas.drawText(fit(selection.title, width - 2f * ImmersiveMenuLayout.PADDING_PX), ImmersiveMenuLayout.PADDING_PX, MENU_TITLE_BASELINE_PX, textPaint)
+
+        textPaint.textSize = MENU_SUBTITLE_PX
+        textPaint.color = AMBER_DIM
+        canvas.drawText(
+            fit(selection.subtitle, width - 2f * ImmersiveMenuLayout.PADDING_PX),
+            ImmersiveMenuLayout.PADDING_PX,
+            MENU_SUBTITLE_BASELINE_PX,
+            textPaint,
+        )
+
+        drawButtonRow(canvas, selection.buttons)
+        return bitmap
+    }
+
+    /**
+     * 画立方体外 HUD 的当前标签页。
+     *
+     * @param scene 当前场景（读航线图与选中站信息）
+     * @param tab 当前页
+     * @param selectedStopId 选中的航线站点 id（决定「删除航点」是否可点）
+     * @return 新位图（调用方负责回收）
+     */
+    fun renderHud(
+        search: ChartSearchPage,
+        scene: ImmersiveChartScene,
+        tab: ImmersiveHudTab,
+        selectedStopId: String?,
+    ): Bitmap {
+        val width = HUD_WIDTH_PX
+        val height = HUD_HEIGHT_PX
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        // 文字层采用加法混合，黑色阴影不能压暗背景。背板单独绘制，文字保留原色。
+        framePaint.color = AMBER_DIM
+        framePaint.strokeWidth = 3f
+        canvas.drawRoundRect(RectF(2f, 2f, width - 2f, height - 2f), HUD_CORNER_PX, HUD_CORNER_PX, framePaint)
+        // 标签页：位置取自 ImmersiveHudLayout，与命中判定共用同一份 UV
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.textSize = HUD_TAB_PX
+        val tabAnchors = ImmersiveHudLayout.tabAnchorsU()
+        for ((index, entry) in ImmersiveHudTab.entries.withIndex()) {
+            textPaint.color = if (entry == tab) AMBER else TAB_TEXT
+            val left = (tabAnchors.getOrElse(index) { 0.0 } * width).toFloat()
+            canvas.drawText(entry.displayName, left, HUD_TAB_BASELINE_PX, textPaint)
+        }
+        framePaint.color = AMBER_DIM
+        canvas.drawLine(HUD_PADDING_PX, HUD_TAB_BASELINE_PX + 8f, width - HUD_PADDING_PX, HUD_TAB_BASELINE_PX + 8f, framePaint)
+
+        when (tab) {
+            ImmersiveHudTab.SETTINGS -> drawSettingsPage(canvas)
+            ImmersiveHudTab.ROUTE -> drawRoutePage(canvas, scene, selectedStopId)
+            ImmersiveHudTab.SEARCH -> drawSearchPage(canvas, search)
+        }
+        return bitmap
+    }
+
+    /**
+     * 把一张 HUD / 菜单位图落盘成 PNG（`adb pull` 出来看贴图本身）。
+     *
+     * 为什么需要：空间层截图只能看到"贴图 × 材质 × 场景合成"之后的结果，
+     * 没法回答"空白处的 alpha 到底是不是 0"。调试指令 `chart hud dump` 调这里。
+     *
+     * @param bitmap 刚光栅化好的位图（本函数只读，不回收）
+     * @param name 文件名前缀（例：`hud`）
+     * @return 落盘路径；失败返回 `null`
+     */
+    fun dumpBitmap(bitmap: Bitmap, name: String): String? = runCatching {
+        val directory = File(appContext.getExternalFilesDir(null), "immersive-chart").apply { mkdirs() }
+        val file = File(directory, "$name.png")
+        FileOutputStream(file).use { stream -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream) }
+        Log.i("IMMERSIVE-CHART", "HUD 贴图已导出 ${file.absolutePath}")
+        file.absolutePath
+    }.onFailure {
+        Log.w("IMMERSIVE-CHART", "HUD 贴图导出失败 -> ${it.message}")
+    }.getOrNull()
+
+    private fun drawSettingsPage(canvas: Canvas) {
+        val rect = ImmersiveHudLayout.panPadRect()
+        val x = (rect.centerU * HUD_WIDTH_PX).toFloat()
+        val y = ((1.0 - rect.centerV) * HUD_HEIGHT_PX).toFloat()
+        val radius = (rect.width * HUD_WIDTH_PX / 2).toFloat()
+        buttonPaint.color = BUTTON_FILL
+        canvas.drawCircle(x, y, radius, buttonPaint)
+        framePaint.color = AMBER_DIM
+        framePaint.strokeWidth = 2f
+        canvas.drawLine(x - radius, y, x + radius, y, framePaint)
+        canvas.drawLine(x, y - radius, x, y + radius, framePaint)
+        canvas.drawCircle(x, y, radius * PadShaping.DEAD_ZONE_RADIUS, framePaint)
+        framePaint.color = AMBER
+        framePaint.strokeWidth = 3f
+        canvas.drawCircle(x, y, radius, framePaint)
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.textSize = PAN_LABEL_TEXT_PX
+        textPaint.color = AMBER
+        canvas.drawText("平移星图", x, y - radius - 12f, textPaint)
+        drawZoomTrack(canvas)
+        drawHudButtons(canvas, ImmersiveHudTab.SETTINGS, listOf(true, true))
+    }
+
+    /** 两个可动手柄均由实体层绘制，拖动不重建贴图。 */
+    private fun drawZoomTrack(canvas: Canvas) {
+        val rect = ImmersiveHudLayout.zoomTrackRect()
+        val width = HUD_WIDTH_PX.toFloat()
+        val height = HUD_HEIGHT_PX.toFloat()
+        val left = (rect.minU * width).toFloat()
+        val right = (rect.maxU * width).toFloat()
+        val top = ((1.0 - rect.maxV) * height).toFloat()
+        val bottom = ((1.0 - rect.minV) * height).toFloat()
+        val frame = RectF(left, top, right, bottom)
+        buttonPaint.color = BUTTON_FILL
+        canvas.drawRoundRect(frame, BUTTON_CORNER_PX, BUTTON_CORNER_PX, buttonPaint)
+        framePaint.color = AMBER_DIM
+        framePaint.strokeWidth = 2f
+        canvas.drawRoundRect(frame, BUTTON_CORNER_PX, BUTTON_CORNER_PX, framePaint)
+        // 中央基准线：滑块松手后回到这里，但缩放不回退
+        framePaint.color = AMBER
+        framePaint.strokeWidth = 3f
+        val centerY = frame.centerY()
+        canvas.drawLine(left + 4f, centerY, right - 4f, centerY, framePaint)
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.textSize = PAN_LABEL_TEXT_PX
+        textPaint.color = AMBER
+        canvas.drawText("放大", frame.centerX(), top - 10f, textPaint)
+        canvas.drawText("缩小", frame.centerX(), bottom + PAN_LABEL_TEXT_PX * 1.3f, textPaint)
+    }
+
+    /**
+     * 航线页：弓形站点图 + 两个按钮 + 左下角选中站信息。
+     *
+     * 弓形是**示意排版**（与实体层 `ImmersiveRouteLayout` 同一套形状）：
+     * 用「第 i 站的奇偶」决定左右列，纵向一律向下推进 —— 读起来像公交线路图。
+     */
+    private fun drawRoutePage(canvas: Canvas, scene: ImmersiveChartScene, selectedStopId: String?) {
+        val nodes = scene.route.nodes
+        val first = ImmersiveHudLayout.routeStart(nodes, selectedStopId)
+        val selected = nodes.indexOfFirst { it.stop.id == selectedStopId }
+        val context = ImmersiveHudLayout.Context(firstStop = first, stopCount = nodes.size)
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f }
+        val running = nodes.any { it.transitTarget }
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.textSize = 23f
+        textPaint.color = AMBER
+        if (nodes.isEmpty()) {
+            canvas.drawText("尚无航点", 40f, 151f, textPaint)
+            canvas.drawText("选中天体后创建并确认航点", 40f, 200f, textPaint)
+            canvas.drawText("拖至表面可指定降落点", 40f, 245f, textPaint)
+        }
+        for (region in ImmersiveHudLayout.routeRegions(context)) {
+            val r = region.rect
+            val rect = RectF((r.minU * 768).toFloat(), ((1 - r.maxV) * 512).toFloat(),
+                (r.maxU * 768).toFloat(), ((1 - r.minV) * 512).toFloat())
+            val y = rect.centerY()
+            when (val target = region.target) {
+                is ImmersiveHudLayout.Target.Stop -> {
+                    val i = target.index
+                    val node = nodes[i]
+                    val x = if (i % 2 == 0) 57f else 136f
+                    val color = when {
+                        node.transitTarget -> ROUTE_RED
+                        node.state == ImmersiveRouteStopState.VISITED -> ROUTE_GREY
+                        else -> ROUTE_GREEN
+                    }
+                    if (i == selected) {
+                        stroke.color = AMBER
+                        canvas.drawRoundRect(rect, 9f, 9f, stroke)
+                    }
+                    if (i > first) {
+                        stroke.color = if (node.transitTarget) ROUTE_RED else ROUTE_GREEN
+                        drawDashed(canvas, 193f - x, y - 55f, x, y, stroke)
+                    }
+                    buttonPaint.color = color
+                    stroke.color = color
+                    when (node.state) {
+                        ImmersiveRouteStopState.NEXT -> canvas.drawCircle(x, y, 12f, stroke)
+                        ImmersiveRouteStopState.CURRENT -> canvas.drawText("▶", x - 10f, y + 8f, textPaint.apply { this.color = color })
+                        else -> canvas.drawCircle(x, y, 8f, buttonPaint)
+                    }
+                    textPaint.color = color
+                    canvas.drawText(fit("${i + 1}  ${node.stop.name}", 260f), 171f, y + 8f, textPaint)
+                    canvas.drawText(node.stop.coordinatesLabel.substringBefore(" · "), 454f, y + 8f, textPaint)
+                }
+                is ImmersiveHudLayout.Target.RouteButton -> {
+                    val enabled = when (target.command) {
+                        ImmersiveHudLayout.RouteCommand.LOCAL -> !scene.loading && !running
+                        ImmersiveHudLayout.RouteCommand.PREV -> first > 0
+                        ImmersiveHudLayout.RouteCommand.NEXT -> first + ImmersiveHudLayout.ROUTE_ROWS < nodes.size
+                        ImmersiveHudLayout.RouteCommand.UP -> !running && selected > 0
+                        ImmersiveHudLayout.RouteCommand.DOWN -> !running && selected in 0 until nodes.lastIndex
+                        ImmersiveHudLayout.RouteCommand.ACTION -> !running && nodes.getOrNull(selected)?.stop?.canLand == true
+                        else -> true
+                    }
+                    stroke.color = if (enabled) AMBER else AMBER_DIM
+                    canvas.drawRoundRect(rect, 10f, 10f, stroke)
+                    textPaint.color = stroke.color
+                    val label = target.command.label
+                    canvas.drawText(label, rect.centerX() - textPaint.measureText(label) / 2, y + 8f, textPaint)
+                }
+                else -> Unit
+            }
+        }
+        val point = nodes.getOrNull(selected)
+        textPaint.color = AMBER
+        val detail = point?.stop?.let { "${it.tier.displayName} · ${it.name} · ${it.coordinatesLabel}" }
+            ?: "共 ${nodes.size} 站 · 点选航点查看详情"
+        canvas.drawText(fit(detail, 496f), 24f, 395f, textPaint)
+        drawHudButtons(canvas, ImmersiveHudTab.ROUTE, listOf(nodes.isNotEmpty(), point?.selectable == true))
+    }
+
+    private fun drawSearchPage(canvas: Canvas, page: ChartSearchPage) {
+        val stroke = Paint(framePaint).apply { strokeWidth = 2f }
+        for (region in ImmersiveHudLayout.searchRegions(page.hits.size)) {
+            val r = region.rect
+            val rect = RectF((r.minU * HUD_WIDTH_PX).toFloat(), ((1 - r.maxV) * HUD_HEIGHT_PX).toFloat(),
+                (r.maxU * HUD_WIDTH_PX).toFloat(), ((1 - r.minV) * HUD_HEIGHT_PX).toFloat())
+            val baseline = rect.centerY() + 9f
+            textPaint.textSize = 26f
+            when (val target = region.target) {
+                is ImmersiveHudLayout.Target.Search -> {
+                    // 只有输入框使用嵌入的系统输入条。HUD 不重复绘制文字或光标。
+                    if (target == ImmersiveHudLayout.Target.Search.INPUT) continue
+                    stroke.color = AMBER
+                    canvas.drawRoundRect(rect, 11f, 11f, stroke)
+                    textPaint.color = AMBER
+                    textPaint.textAlign = Paint.Align.CENTER
+                    canvas.drawText(target.label, rect.centerX(), baseline, textPaint)
+                }
+                is ImmersiveHudLayout.Target.Result -> {
+                    val hit = page.hits[target.index]
+                    val selected = page.lockedId == hit.id
+                    val label = if (page.hits.size <= 5) hit.label else hit.label
+                        .removePrefix("星系群 ").replace(" · 星系 ", " G").replace(" · 行星系 ", " S")
+                    textPaint.color = if (selected) ROUTE_GREEN else TAB_TEXT
+                    textPaint.textAlign = Paint.Align.LEFT
+                    val info = when {
+                        selected -> "已锁定"
+                        hit.position?.estimated == true -> "估距"
+                        hit.card?.uid == hit.id -> "仅资料"
+                        page.hits.size > 5 -> ""
+                        else -> hit.kind
+                    }
+                    val reserve = if (info.isBlank()) 0f else textPaint.measureText(info) + 15f
+                    canvas.drawText(fit(label, rect.width() - reserve - 26f), rect.left + 12f, baseline, textPaint)
+                    textPaint.textSize = 21f
+                    textPaint.textAlign = Paint.Align.RIGHT
+                    canvas.drawText(info, rect.right - 12f, baseline, textPaint)
+                    stroke.color = AMBER_DIM
+                    canvas.drawLine(rect.left, rect.bottom, rect.right, rect.bottom, stroke)
+                }
+                else -> Unit
+            }
+        }
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.textSize = 23f
+        textPaint.color = AMBER
+        canvas.drawText(fit(page.message, 720f), 24f, 462f, textPaint)
+        textPaint.textSize = 21f
+        textPaint.color = TAB_TEXT
+        canvas.drawText(fit(page.summary, 720f), 24f, 492f, textPaint)
+    }
+
+    private fun drawHudButtons(
+        canvas: Canvas,
+        page: ImmersiveHudTab,
+        enabledFlags: List<Boolean> = emptyList(),
+    ) {
+        val width = HUD_WIDTH_PX.toFloat()
+        val height = HUD_HEIGHT_PX.toFloat()
+        val actions = ImmersiveHudLayout.actionsOf(page)
+        val regions = ImmersiveHudLayout.buttonRegions(page)
+        if (actions.isEmpty()) return
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.textSize = HUD_BUTTON_TEXT_PX
+        for ((index, action) in actions.withIndex()) {
+            val rect = regions.getOrNull(index)?.rect ?: continue
+            val enabled = enabledFlags.getOrNull(index) ?: true
+            val left = (rect.minU * width).toFloat()
+            val right = (rect.maxU * width).toFloat()
+            val top = ((1.0 - rect.maxV) * height).toFloat()
+            val bottom = ((1.0 - rect.minV) * height).toFloat()
+            val frame = RectF(left, top, right, bottom)
+            buttonPaint.color = if (enabled) BUTTON_FILL else BUTTON_FILL_DISABLED
+            canvas.drawRoundRect(frame, BUTTON_CORNER_PX, BUTTON_CORNER_PX, buttonPaint)
+            framePaint.color = if (enabled) AMBER else AMBER_DIM
+            framePaint.strokeWidth = 2.5f
+            canvas.drawRoundRect(frame, BUTTON_CORNER_PX, BUTTON_CORNER_PX, framePaint)
+            textPaint.color = if (enabled) AMBER else AMBER_DIM
+            val baseline = frame.centerY() + textPaint.textSize * 0.36f
+            canvas.drawText(fit(action.displayName, frame.width() - 8f), frame.centerX(), baseline, textPaint)
+        }
+    }
+
+    /** 边界圈菜单的按钮行。 */
+    private fun drawButtonRow(canvas: Canvas, buttons: List<ImmersiveActionButton>) {
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.textSize = MENU_BUTTON_TEXT_PX
+        for ((index, button) in buttons.withIndex()) {
+            val bounds = ImmersiveMenuLayout.buttonRect(index, buttons.size)
+            val rect = RectF(bounds.left, bounds.top, bounds.right, bounds.bottom)
+            buttonPaint.color = if (button.enabled) BUTTON_FILL else BUTTON_FILL_DISABLED
+            canvas.drawRoundRect(rect, BUTTON_CORNER_PX, BUTTON_CORNER_PX, buttonPaint)
+            framePaint.color = if (button.enabled) AMBER else AMBER_DIM
+            canvas.drawRoundRect(rect, BUTTON_CORNER_PX, BUTTON_CORNER_PX, framePaint)
+            textPaint.color = if (button.enabled) AMBER else AMBER_DIM
+            canvas.drawText(
+                fit(button.label, rect.width() - 8f),
+                rect.centerX(),
+                rect.centerY() + textPaint.textSize * 0.36f,
+                textPaint,
+            )
+        }
+    }
+
+    /** 虚线：步进 = 段长 + 间隔。 */
+    private fun drawDashed(canvas: Canvas, fromX: Float, fromY: Float, toX: Float, toY: Float, paint: Paint) {
+        val dx = toX - fromX
+        val dy = toY - fromY
+        val length = kotlin.math.sqrt(dx * dx + dy * dy)
+        if (length < 1e-3f) return
+        val steps = (length / (ROUTE_DASH_PX + ROUTE_GAP_PX)).toInt().coerceAtLeast(1)
+        val stepX = dx / steps
+        val stepY = dy / steps
+        var x = fromX
+        var y = fromY
+        for (index in 0 until steps) {
+            val nextX = x + stepX
+            val nextY = y + stepY
+            val ratio = ROUTE_DASH_PX / (ROUTE_DASH_PX + ROUTE_GAP_PX)
+            canvas.drawLine(x, y, x + (nextX - x) * ratio, y + (nextY - y) * ratio, paint)
+            x = nextX
+            y = nextY
+        }
+    }
+
+    /** 字号缩到放得下；再放不下从尾部截断（名字的有效信息在开头）。 */
+    private fun fit(text: String, maxWidth: Float): String {
+        if (textPaint.measureText(text) <= maxWidth) return text
+        var end = text.length
+        while (end > 1 && textPaint.measureText(text.substring(0, end) + "…") > maxWidth) end--
+        return text.substring(0, end) + "…"
+    }
+
+    /** 释放贴图（`TextureResource` 是平台对象，必须显式关）。 */
+    fun dispose() {
+        cmbJob?.cancel()
+        cmbJob = null
+        // 走退役队列（延迟 200 ms）：平台可能还有 `setBaseColorTexture` 的写入在排队，
+        // 立刻 close 会抛 `closed TextureResource` 并杀掉进程（BUG-0237 同族）。
+        TextureBinding.retire(cmbTexture, "沉浸星图-CMB收尾")
+        releaseSprite(Sprite.Dot, dotTexture)
+        releaseSprite(Sprite.Fog, fogTexture)
+        releaseSprite(Sprite.StarGlare, starGlareTexture)
+        releaseSprite(Sprite.Cursor, cursorTexture)
+        releaseSprite(Sprite.Galaxy, galaxyTexture)
+        cmbTexture = null
+        dotTexture = null
+        fogTexture = null
+        starGlareTexture = null
+        cursorTexture = null
+        galaxyTexture = null
+    }
+
+    private companion object {
+        private val sharedSprites = java.util.EnumMap<Sprite, TextureResource>(Sprite::class.java)
+
+        /** 日志前缀。 */
+        const val TAG = "IMMERSIVE-CHART"
+
+        /** 微波背景贴图（与旧沙盘同一份资产）。 */
+        const val CMB_ASSET = "starmap/cmb-planck2013.jpg"
+
+        /** 标题字号。 */
+        const val MENU_TITLE_PX = 30f
+
+        /** 副行字号。 */
+        const val MENU_SUBTITLE_PX = 22f
+
+        /** 按钮文字字号。 */
+        const val MENU_BUTTON_TEXT_PX = 24f
+
+        /** 标题基线。 */
+        const val MENU_TITLE_BASELINE_PX = 52f
+
+        /** 副行基线。 */
+        const val MENU_SUBTITLE_BASELINE_PX = 88f
+
+        /** 圆角。 */
+        const val CORNER_RADIUS_PX = 14f
+
+        /** 按钮圆角。 */
+        const val BUTTON_CORNER_PX = 12f
+
+        /** HUD 贴图宽：0.42 m 的面片，768 px ≈ 1.8 mm / px。 */
+        const val HUD_WIDTH_PX = 768
+
+        /** HUD 贴图高。 */
+        const val HUD_HEIGHT_PX = 512
+
+        /** HUD 左右留白。 */
+        const val HUD_PADDING_PX = 22f
+
+        /** HUD 圆角。 */
+        const val HUD_CORNER_PX = 18f
+
+        /** 标签页字号。 */
+        const val HUD_TAB_PX = 28f
+
+        /** 标签页基线。 */
+        const val HUD_TAB_BASELINE_PX = 46f
+
+        /** 未选中标签仍需在亮背景上可读。 */
+        val TAB_TEXT: Int = Color.rgb(238, 222, 187)
+
+        /** 按钮文字字号。 */
+        const val HUD_BUTTON_TEXT_PX = 26f
+
+        /** 左下角信息字号。 */
+        const val HUD_INFO_PX = 22f
+
+        /** 星系贴片边长（像素）。 */
+        const val GALAXY_SIDE_PX = 128
+
+        /** 平移 / 缩放的小标题字号。 */
+        const val PAN_LABEL_TEXT_PX = 24f
+
+        /** 左下角信息距底边。 */
+        const val HUD_INFO_BOTTOM_PX = 96f
+
+        /** 航线图左边距。 */
+        const val ROUTE_AREA_LEFT_PX = 40f
+
+        /** 航线图顶部偏移（相对标签页基线）。 */
+        const val ROUTE_AREA_TOP_PX = 60f
+
+        /** 两列之间的横向距离。 */
+        const val ROUTE_COLUMN_PX = 260f
+
+        /** 相邻站点的纵向距离。 */
+        const val ROUTE_ROW_PX = 56f
+
+        /** 站点光点半径。 */
+        const val ROUTE_DOT_RADIUS_PX = 8f
+
+        /** 下一站圆圈半径。 */
+        const val ROUTE_NEXT_RADIUS_PX = 13f
+
+        /** 站点标签与光点的距离。 */
+        const val ROUTE_LABEL_GAP_PX = 18f
+
+        /** 站点标签字号。 */
+        const val ROUTE_LABEL_PX = 20f
+
+        /** 虚线段长。 */
+        const val ROUTE_DASH_PX = 10f
+
+        /** 虚线间隔。 */
+        const val ROUTE_GAP_PX = 7f
+
+        /** 琥珀色（按钮 / 边框 / 标题）。 */
+        val AMBER: Int = Color.rgb(255, 206, 84)
+
+        /** 暗琥珀（副行 / 置灰）。 */
+        val AMBER_DIM: Int = Color.rgb(148, 120, 56)
+
+        /**
+         * 按钮底色（**不透明**近黑暗琥珀）。
+         *
+         * 为什么不是半透明：面板走加法混合（`HUD_BLENDING_MODE = ADD`），alpha 根本不参与，
+         * 像素的 RGB 会被**直接加到背景上**。原来的 (46,36,12) 在实拍里把背后整块抬亮
+         * Δ≈+36/255，面板轮廓仍然看得出来（BUG-0262 §5.2 实测）。压到 (12,9,3) 后按钮
+         * 只比背景亮约 4%，既能看出可点区域，又不至于让"透明"变回"一块暗板"。
+         */
+        val BUTTON_FILL: Int = Color.rgb(12, 9, 3)
+
+        /** 置灰按钮底色（不透明，低饱和；同样压到近黑，理由同上）。 */
+        val BUTTON_FILL_DISABLED: Int = Color.rgb(10, 10, 9)
+
+        // HUD 背景不再有不透明底色（2026-12-04 修订）：面板要全透明，让星图透出来。
+
+        /** 航线绿色。 */
+        val ROUTE_GREEN: Int = Color.rgb(64, 255, 138)
+
+        /** 航线灰色（已飞）。 */
+        val ROUTE_GREY: Int = Color.rgb(140, 148, 158)
+
+        /** 跃迁红。 */
+        val ROUTE_RED: Int = Color.rgb(255, 62, 56)
+
+        /** 等宽字体：读数类文本对齐不抖。 */
+        fun chooseTypeface(): Typeface {
+            val mono = Typeface.create("monospace", Typeface.NORMAL)
+            val probe = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = mono }
+            probe.textSize = 40f
+            return if (probe.measureText("星图") > 0f) mono else Typeface.create("sans-serif", Typeface.NORMAL)
+        }
+    }
+}

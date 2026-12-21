@@ -1,0 +1,30 @@
+SpaceTraveler Astronomy Text Pack — Batch B
+
+This pack is a derivative database built from the following catalogs.
+Chinese descriptions are an original adaptation by the SpaceTraveler project.
+
+1. HYG Database v4.1 (astronexus)
+   Source: https://www.astronexus.com/projects/hyg
+   License: Creative Commons Attribution-ShareAlike 4.0 International
+   (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/.
+   Changes: selected rows with proper names, converted fields to Chinese text.
+
+2. OpenNGC (Mattia Verga)
+   Source: https://github.com/mattiaverga/OpenNGC
+   License: CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/.
+   Changes: filtered by type/magnitude/size, converted fields to Chinese text.
+
+3. Abell Catalog of Rich Clusters of Galaxies
+   Source: https://heasarc.gsfc.nasa.gov/W3Browse/galaxy-catalog/abell.html
+   Credit: NASA/GSFC HEASARC; Abell, Corwin & Olowin (1989).
+   License: NASA data, public domain.
+
+4. Cosmicflows-4 groups
+   Source: https://vizier.cds.unistra.fr/viz-bin/VizieR?-source=J/ApJ/944/94
+   Credit: R. B. Tully et al. 2023, ApJ 944, 94, via VizieR J/ApJ/944/94.
+   License: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.
+   Changes: column subset, top 200 groups by member count, Chinese text.
+
+Because HYG and OpenNGC require ShareAlike, the combined Batch B database is
+distributed under CC BY-SA 4.0. Individual cards retain their source license in
+the `license` field. No images, audio, or video are included.

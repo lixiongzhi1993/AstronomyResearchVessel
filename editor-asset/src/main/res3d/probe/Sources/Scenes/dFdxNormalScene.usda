@@ -1,0 +1,94 @@
+#usda 1.0
+(
+    customLayerData = {
+        string Copyright = "SpaceTraveler 项目自建，无第三方来源"
+        string RuntimeVersion = "Runtime V6.2.1.0.master.20260820"
+        string Version = "Spatial Editor V6.2.0"
+    }
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+// V4 探针场景：片元阶段 dFdx/dFdy 屏幕导数法线（R0 取证 V4）。
+//
+// ## 它回答的问题
+//
+// 片元着色器里 `normalize(cross(dFdx(worldPos), dFdy(worldPos)))` 的**冷编译时间**
+// （真机判据 ≤ 1 s）。结构照 `TerrainProbeScene.usda` 的片元 Custom Function 写法
+// （`isCustomFunction = 1` 的 `def NodeGraph` → color3f → `UnlitSurface`）。
+//
+// ## 判据
+//
+// 出图形态：平面网格上出现**按法线方向着色**的渐变（+Y 面偏绿、边缘偏红/蓝），
+// 说明 dFdx/dFdy 在片元阶段编译并执行。若纯色（没生效）或与 sin 起伏无关，
+// 与 `TerrainProbeScene.usda` 的三态归因同法。
+def Xform "Root"
+{
+    reorder nameChildren = ["dFdxNormalA"]
+
+    def Plane "dFdxNormalA" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/dFdxNormalA/dFdxNormalMaterial>
+        double width = 1
+        float3 xformOp:scale = (0.6, 0.6, 0.6)
+        float3 xformOp:translate = (0.0, 1.5, -2)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "dFdxNormalMaterial" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            token outputs:mtlx:surface.connect = </Root/dFdxNormalA/dFdxNormalMaterial/UnlitSurface.outputs:out>
+
+            // object 空间位置：片元 Custom Function 的唯一输入。
+            def Shader "Position"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            def NodeGraph "CustomFunction" (
+                customData = {
+                    bool isCustomFunction = 1
+                }
+            )
+            {
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "outputs:Default_1"]
+
+                // 1 = fragPos（连线，不进参数表）
+                vector3f inputs:Default
+                vector3f inputs:Default.connect = </Root/dFdxNormalA/dFdxNormalMaterial/Position.outputs:out>
+
+                string inputs:functionName = "dFdxNormal"
+                string inputs:functionName.connect = None
+                asset inputs:sourceFile = @../Assets/dFdxNormal.glsl@
+                asset inputs:sourceFile.connect = None
+                // 2 = color3（输出）：法线 n 映射到 n*0.5+0.5
+                color3f outputs:Default_1
+                float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
+            }
+
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/dFdxNormalA/dFdxNormalMaterial/CustomFunction.outputs:Default_1>
+                bool inputs:hasPremultipliedAlpha = 0
+                token outputs:out
+            }
+        }
+    }
+}

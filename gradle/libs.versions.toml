@@ -1,0 +1,61 @@
+[versions]
+agp = "8.13.2"
+kotlin = "2.0.0"
+coreKtx = "1.13.0"
+junit = "4.13.2"
+junitVersion = "1.1.5"
+espressoCore = "3.5.1"
+# PICO Spatial SDK BOM。
+# 2026-11-14 起用 6.2.8（BOM 最后一次发布 2026-11-11），与插件 6.2.3、模拟器 6.2.1 同线。
+# 兼容性已核实：BOM 模块清单不变、core 533→721 类且 0 移除、tracking 无变化、
+# Stage/WindowContainer 公开成员逐条一致、minSdk 仍为 24（见 KB 02-environment.md §1.1）。
+# 回退只需把这里改回 "6.1.9"。
+spatialBom = "6.2.8"
+annotation = "1.7.0"
+appcompat = "1.6.1"
+# GeckoView：网页引擎（MPL-2.0，可商用；义务见 assets/browser/SOURCE.md）。
+# 选 `geckoview-omni` 而不是单 ABI 包：它同时带 arm64-v8a（真机）与 x86_64（模拟器），
+# 而单 ABI 包各自带一份 classes.jar / omni.ja，两个不能同时上 classpath。
+# APK 体积由 `ndk.abiFilters` 按构建类型裁剪（debug 带 x86_64，release 只带 arm64-v8a）。
+#
+# **版本上限由本项目工具链决定，不是"越新越好"**：161 版传递进
+# `androidx.core 1.19.1` / `lifecycle 2.11.0` / `media3 1.11.1`，它们要求
+# `compileSdk 37` + `AGP 9.1.0`（本机 8.8.2 / compileSdk 35）⇒ `checkDebugAarMetadata` 直接失败
+# （实测 2026-12-06，15 条错误）。136 版的传递依赖是 `core 1.15.0` / `lifecycle 2.8.7` +
+# `geckoview-exoplayer2`，与本项目工具链相容。升级此版本前必须先跑一次
+# `./gradlew :app:checkDebugAarMetadata`，否则失败点在 3 分钟后的构建末端。
+geckoview = "136.0.20250310180126"
+# SMB2/3 客户端（Apache-2.0）：网络磁盘里"Windows 共享 / NAS 默认共享"那一路。
+# 选 `smbj` 而不是 `jcifs-ng`：后者是 LGPL-2.1（传染性需评估），前者 Apache-2.0 可直接用。
+# 传递依赖 slf4j-api / mbassador / asn-one / bcprov-jdk18on 全部可商用。
+smbj = "0.15.0"
+# PICO 平台服务语音识别（PPS Speech Pack，官方《语音转文字》）。
+# **坐标只有 1.0.0 是稳定版**（1.1.1 在 Volcengine 仓库 404，见 KB `pico-device/02-platform-services.md`）。
+# 它把 ASR 引擎放在系统 Matrix 应用里（`com.bytedance.pico.matrix.speech.AsrEngineSingleton`），
+# 所以**只对真机有效**：模拟器没有 Matrix 语音服务，初始化会失败（会自动降级到系统通道）。
+ppsSpeech = "1.0.0"
+
+[libraries]
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
+androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
+spatial-bom = { group = "com.pico.spatial", name = "bom", version.ref = "spatialBom" }
+spatial-core = { group = "com.pico.spatial.core", name = "core" }
+spatial-ui-platform = { group = "com.pico.spatial.ui", name = "platform" }
+spatial-ui-foundation = { group = "com.pico.spatial.ui", name = "foundation" }
+spatial-ui-design = { group = "com.pico.spatial.ui", name = "design" }
+spatial-sense = { group = "com.pico.spatial.sense", name = "sense" }
+spatial-tracking = { group = "com.pico.spatial.tracking", name = "tracking" }
+androidx-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
+androidx-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
+androidx-annotation = { group = "androidx.annotation", name = "annotation", version.ref = "annotation" }
+androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
+geckoview = { group = "org.mozilla.geckoview", name = "geckoview-omni", version.ref = "geckoview" }
+smbj = { group = "com.hierynomus", name = "smbj", version.ref = "smbj" }
+pps-speech = { group = "com.pico.pps", name = "platform-service-speech", version.ref = "ppsSpeech" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

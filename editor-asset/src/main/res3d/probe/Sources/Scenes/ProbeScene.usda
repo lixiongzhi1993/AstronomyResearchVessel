@@ -1,0 +1,106 @@
+#usda 1.0
+(
+    customLayerData = {
+        string Copyright = "SpaceTraveler 项目自建，无第三方来源"
+        string RuntimeVersion = "Runtime V0.10.0.0"
+        string Version = "Spatial Editor V0.10.0"
+    }
+    defaultPrim = "Root"
+    endTimeCode = 0
+    framesPerSecond = 24
+    metersPerUnit = 1
+    startTimeCode = 0
+    upAxis = "Y"
+)
+
+// 最小 SHADER_GRAPH 材质探针场景。
+//
+// 目的：给 `ShaderGraphMaterial.loadFromAssetBundle(bundle, "ProbeMaterial")` 提供
+// 一个**自建**的着色器图材质（不引入任何第三方示例资产）。
+//
+// 图结构：一个 unlit surface 节点，颜色取常量品红 → 只要渲染出来就是一块纯品红。
+// 若材质没加载成功，四边形不会出现（或全黑），与绿色形成判据。
+def Xform "Root"
+{
+    def Plane "ProbePlane" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/ProbePlane/ProbeMaterial>
+        double width = 1
+        float3 xformOp:scale = (1, 1, 1)
+        float3 xformOp:translate = (0, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+
+        def Material "ProbeMaterial" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            reorder properties = ["outputs:mtlx:surface"]
+            token outputs:mtlx:surface.connect = </Root/ProbePlane/ProbeMaterial/UnlitSurface.outputs:out>
+
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color = (1, 0, 1)
+                bool inputs:hasPremultipliedAlpha = 0
+                token outputs:out
+            }
+        }
+    }
+
+    // 遮挡材质（2026-12-03）：只写深度、不写颜色，用来把**真实房间的网格**画进深度缓冲，
+    // 于是虚拟物体被家具（床 / 桌子）**逐像素**挡住，而不是整件消失。
+    //
+    // 为什么挂在 ProbeScene 里：bundle 只产出一份，材质按路径取
+    // （`ProbeScene/Root/OcclusionProbe/OcclusionPlane/OcclusionMaterial`），
+    // 单独为它开一个场景要多打一份包。
+    //
+    // 平面本体放在 y = −50 m（场景外）：它只是材质的宿主，不参与任何画面。
+    def Xform "OcclusionProbe"
+    {
+        def Plane "OcclusionPlane" (
+            prepend apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            uniform token axis = "Y"
+            float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+            double length = 1
+            rel material:binding = </Root/OcclusionProbe/OcclusionPlane/OcclusionMaterial>
+            double width = 1
+            float3 xformOp:scale = (1, 1, 1)
+            float3 xformOp:translate = (0, -50, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+
+            def Material "OcclusionMaterial" (
+                customData = {
+                    bool applyToneMapping = 0
+                    float opacityThreshold = 0
+                    string materialType = "SHADER_GRAPH"
+                }
+                instanceable = false
+            )
+            {
+                reorder properties = ["outputs:mtlx:surface"]
+                token outputs:mtlx:surface.connect = </Root/OcclusionProbe/OcclusionPlane/OcclusionMaterial/OcclusionSurface.outputs:out>
+
+                // 节点表里这条是 "Occlusion Surface"（`nodeDef.json`：ND__occlusion_surfaceshader，
+                // 无输入、只输出 surfaceshader）。与 unlit 同一条前缀约定。
+                def Shader "OcclusionSurface"
+                {
+                    uniform token info:id = "ND_realitykit_occlusion_surfaceshader"
+                    token outputs:out
+                }
+            }
+        }
+    }
+}

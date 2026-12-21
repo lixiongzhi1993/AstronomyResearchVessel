@@ -1,0 +1,133 @@
+#usda 1.0
+(
+    customLayerData = {
+        string Copyright = "SpaceTraveler 项目自建，无第三方来源"
+        string RuntimeVersion = "Runtime V6.2.1.0.master.20260820"
+        string Version = "Spatial Editor V6.2.0"
+    }
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+// 星系底盘材质（盘面改由片元着色器现画）。
+//
+// 这个场景里的 Plane 只是**材质的宿主**：运行时 Kotlin 侧用自己建的四边形
+// （object 空间 ±0.5、法线 +Z）配合这份材质，`fragPos` 来自
+// `ND_position_vector3` + `inputs:space = "object"`。
+// 所以 Plane 的尺寸 / 朝向不影响出图，改它不会改变画面。
+//
+// 端口顺序 = `galaxyDisk.glsl` 的形参顺序（KB 06 §4.0.4 第 2 条）。
+// 每个端口都必须有值或连线，留空会让整份材质静默退化成空壳。
+def Xform "Root"
+{
+    reorder nameChildren = ["GalaxyDisk"]
+
+    def Plane "GalaxyDisk" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/GalaxyDisk/GalaxyDiskMaterial>
+        double width = 1
+        float3 xformOp:scale = (1, 1, 1)
+        float3 xformOp:translate = (0, 1.5, -2)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "GalaxyDiskMaterial" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            token outputs:mtlx:surface.connect = </Root/GalaxyDisk/GalaxyDiskMaterial/UnlitSurface.outputs:out>
+
+            // object 空间位置 = 每像素在盘面里的位置（单位四边形，±0.5）。
+            def Shader "Position"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            def NodeGraph "CustomFunction" (
+                customData = {
+                    bool isCustomFunction = 1
+                }
+            )
+            {
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "outputs:Default_17"]
+
+                // 1 = fragPos（连线，不进参数表）
+                vector3f inputs:Default (
+                    customData = {
+                        dictionary spatial = {
+                            float2 positionInSubgraph = (-40, -73.5)
+                            int stackingOrderInSubgraph = 0
+                        }
+                    }
+                )
+                vector3f inputs:Default.connect = </Root/GalaxyDisk/GalaxyDiskMaterial/Position.outputs:out>
+
+                // 2 = axisRatio：与星点网格的 sinTilt 必须是同一个值（0.55 ≈ 56° 斜视）
+                float inputs:Default_1 = 0.55
+                // 3 = diskScaleNorm = 2.6 / 16
+                float inputs:Default_2 = 0.1625
+                // 4 = bulgeNorm = 0.95 / 16
+                float inputs:Default_3 = 0.06
+                // 5 = barLengthNorm = 5.0 / 16
+                float inputs:Default_4 = 0.3125
+                // 6 = barWidthNorm = 1.15 / 16
+                float inputs:Default_5 = 0.072
+                // 7 = barAngleDeg
+                float inputs:Default_6 = 28
+                // 8 = armCount
+                float inputs:Default_7 = 2
+                // 9 = armPitchDeg
+                float inputs:Default_8 = 14
+                // 10 = armStartNorm = 4.2 / 16
+                float inputs:Default_9 = 0.2625
+                // 11 = armWidthNorm = 1.35 / 16
+                float inputs:Default_10 = 0.084
+                // 12 = armBoost
+                float inputs:Default_11 = 2.1
+                // 13 = dustStrength
+                float inputs:Default_12 = 1
+                // 14 = seedOffset（Kotlin 侧按星系 id 派生）
+                float inputs:Default_13 = 0
+                // 15 = exposure（逼近第 ③ 段的过曝回落）
+                float inputs:Default_14 = 1
+                // 16 = debugMode（0 正常 / 1 亮度 / 2 星点 / 3 半径分档）
+                float inputs:Default_15 = 0
+                float inputs:Default_16 = 0
+
+                string inputs:functionName = "galaxyDisk"
+                string inputs:functionName.connect = None
+                asset inputs:sourceFile = @../Assets/galaxyDisk.glsl@
+                asset inputs:sourceFile.connect = None
+                color3f outputs:Default_17
+                float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
+            }
+
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/GalaxyDisk/GalaxyDiskMaterial/CustomFunction.outputs:Default_17>
+                bool inputs:hasPremultipliedAlpha = 0
+                // 混合方式是 Kotlin 侧的 `BlendingMode.ADD`（见 `GalaxyDiskShader`），
+                // 加法混合下这个不透明度**不参与计算**：盘外 `色 0` 就等于"什么都没加"，
+                // 房间自然透出来。所以这里给常量 1 只是为了让端口有值
+                // （端口留空会让整份材质静默退化成空壳，见 KB 06 §4.0.4）。
+                float inputs:opacity = 1
+                token outputs:out
+            }
+        }
+    }
+}

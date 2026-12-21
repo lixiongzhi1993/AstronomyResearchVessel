@@ -1,0 +1,200 @@
+#usda 1.0
+(
+    customLayerData = {
+        string Copyright = "SpaceTraveler 项目自建，无第三方来源"
+        string RuntimeVersion = "Runtime V6.2.1.0.master.20260820"
+        string Version = "Spatial Editor V6.2.0"
+    }
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+// CDLOD 双阶段探针场景：验证「顶点坡面法线 → GeometryModifier.normal → 片元
+// ND_normal_vector3 world 读回 → 片元有限差分微法线」这条链路的两个通道假设。
+//
+// ## 它回答的问题（见 cdlodDualStage.glsl 头注释）
+//
+//   H1（normal 通道）：片元 `ND_normal_vector3 space="world"` 读到的是
+//     GeometryModifier.normal 写出的**坡面法线**，不是网格原始法线。
+//   H2（不干扰）：GeometryModifier.normal 与 modelPositionOffset 位移互不干扰。
+//
+// ## 与 DualStageProbeScene / CdlodVertexScene 的差异
+//
+//   DualStageProbeScene：一个 Custom Function 双输出（offset + color），验证双阶段通道
+//     与 #ifdef HAS_MODIFIER_POSITION 隔离 dFdx。
+//   CdlodVertexScene：顶点独占 Custom Function（offset + 顶点色 color），片元 GeomColor
+//     读回 —— 没有 normal 通道、没有片元微法线。
+//   本场景：一个 Custom Function **三输出**（offset + normalOut + 片元 color），
+//     GeometryModifier 同时吃 modelPositionOffset 与 normal 两个输入，片元直接用
+//     Custom Function 的片元分支（读 world normal + 微法线）算颜色。
+//
+// ## 材质连线
+//
+//   Position(ND_position_vector3, object) ─────────┐
+//   WorldPos(ND_position_vector3, world) ──────────┤
+//   WorldNormal(ND_normal_vector3, world) ─────────┤
+//   bump / seed / sunDir（float/float/float3 参数）─┤
+//                                                  ▼
+//   CustomFunction(cdlodDualStageProbe, 6 输入 + 3 输出)
+//     ├→ color3f offset    → ToVector3 → GeometryModifier.modelPositionOffset
+//     ├→ color3f normalOut → ToVector3 → GeometryModifier.normal
+//     └→ color3f color     → UnlitSurface.inputs:color（片元直接读，不经 GeomColor）
+//
+// ## 判据
+//
+//   打包期：材质进 bundle（`.CacheData/MaterialCache/.../CdlodDualStageProbeMaterial.material`
+//     存在）。若 GeometryModifier.normal 接线或 3 输出让 matc 编译失败，材质静默消失，
+//     verify_bundle.py 判据 C 拦下。
+//   运行时（可选截图）：球冠拱起（H2 位移）+ 片元颜色 = 坡面法线可视化 `n*0.5+0.5`。
+//     H1 成立 → 球冠边缘法线倾斜、颜色从绿渐变；H1 不成立 → 恒绿 (0.5,1.0,0.5)。
+//
+// ## 端口顺序（必须与 cdlodDualStage.glsl 形参顺序严格一致，KB 06 §4.0.4 第 2 条）
+//
+//   Default   = position   （vector3f 连线，object 空间）
+//   Default_1 = worldPos   （vector3f 连线，world 空间）
+//   Default_2 = worldNormal（vector3f 连线，world 空间）
+//   Default_3 = bump       （float 参数，位移幅度 米）
+//   Default_4 = seed       （float 参数，噪声种子）
+//   Default_5 = sunDir     （float3 参数，主星方向）
+//   outputs:Default_6 = offset    （color3f）
+//   outputs:Default_7 = normalOut （color3f）
+//   outputs:Default_8 = color     （color3f）
+//
+//   注意：输出端口编号顺延到 6/7/8，不与输入 Default_5 重名（CdlodVertexScene 同款约定）。
+def Xform "Root"
+{
+    reorder nameChildren = ["CdlodDualStageProbe"]
+
+    def Plane "CdlodDualStageProbe" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/CdlodDualStageProbe/CdlodDualStageProbeMaterial>
+        double width = 1
+        float3 xformOp:scale = (0.9, 0.9, 0.9)
+        float3 xformOp:translate = (0, 1.5, -2)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "CdlodDualStageProbeMaterial" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            // 顶点输出前缀是 spatial:，不是 mtlx:（CdlodVertexScene 头注释的教训）。
+            reorder properties = ["outputs:mtlx:surface", "outputs:spatial:vertex"]
+            token outputs:mtlx:surface.connect = </Root/CdlodDualStageProbe/CdlodDualStageProbeMaterial/UnlitSurface.outputs:out>
+            token outputs:spatial:vertex.connect = </Root/CdlodDualStageProbe/CdlodDualStageProbeMaterial/GeometryModifier.outputs:out>
+
+            // 1 = object 空间位置（顶点分支用：造球冠位移 + 坡面法线）。
+            def Shader "Position"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            // 2 = world 空间位置（片元分支用：微法线有限差分采样）。
+            def Shader "WorldPos"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "world"
+                vector3f outputs:out
+            }
+
+            // 3 = world 空间法线（片元分支用：读顶点写出的坡面法线，H1 判据）。
+            def Shader "WorldNormal"
+            {
+                uniform token info:id = "ND_normal_vector3"
+                string inputs:space = "world"
+                vector3f outputs:out
+            }
+
+            def NodeGraph "CustomFunction" (
+                customData = {
+                    bool isCustomFunction = 1
+                }
+            )
+            {
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "outputs:Default_6", "outputs:Default_7", "outputs:Default_8"]
+
+                // 1 = position（连线，object 空间）
+                vector3f inputs:Default
+                vector3f inputs:Default.connect = </Root/CdlodDualStageProbe/CdlodDualStageProbeMaterial/Position.outputs:out>
+
+                // 2 = worldPos（连线，world 空间）
+                vector3f inputs:Default_1
+                vector3f inputs:Default_1.connect = </Root/CdlodDualStageProbe/CdlodDualStageProbeMaterial/WorldPos.outputs:out>
+
+                // 3 = worldNormal（连线，world 空间）
+                vector3f inputs:Default_2
+                vector3f inputs:Default_2.connect = </Root/CdlodDualStageProbe/CdlodDualStageProbeMaterial/WorldNormal.outputs:out>
+
+                // 4 = bump（位移幅度，米；材质参数）
+                float inputs:Default_3 = 0.25
+                // 5 = seed（噪声种子；材质参数）
+                float inputs:Default_4 = 1
+                // 6 = sunDir（主星方向；材质参数，单位向量）
+                float3 inputs:Default_5 = (0, 1, 0)
+
+                string inputs:functionName = "cdlodDualStageProbe"
+                string inputs:functionName.connect = None
+                asset inputs:sourceFile = @../Assets/cdlodDualStage.glsl@
+                asset inputs:sourceFile.connect = None
+                // 输出 1 = offset（相对位移，连 modelPositionOffset）
+                color3f outputs:Default_6
+                // 输出 2 = normalOut（坡面法线，连 GeometryModifier.normal）
+                color3f outputs:Default_7
+                // 输出 3 = color（片元法线可视化，连 UnlitSurface.inputs:color）
+                color3f outputs:Default_8
+            }
+
+            // color3f → vector3f（纯类型标签转换，值不变；modelPositionOffset 只收 vector3f）。
+            def Shader "OffsetToVector3"
+            {
+                uniform token info:id = "ND_convert_color3_vector3"
+                color3f inputs:in.connect = </Root/CdlodDualStageProbe/CdlodDualStageProbeMaterial/CustomFunction.outputs:Default_6>
+                vector3f outputs:out
+            }
+
+            // color3f → vector3f（normal 输入收 vector3，见 spatial_lib_defs.mtlx ND_geometrymodifier_vertexshader）。
+            def Shader "NormalToVector3"
+            {
+                uniform token info:id = "ND_convert_color3_vector3"
+                color3f inputs:in.connect = </Root/CdlodDualStageProbe/CdlodDualStageProbeMaterial/CustomFunction.outputs:Default_7>
+                vector3f outputs:out
+            }
+
+            // 顶点着色器阶段：把 offset 作为 object 空间位移叠加（H2 位移），并把 normalOut
+            // 覆写 material.worldNormal（H1 的写入端）。两者是 mx_geometrymodifier 里的
+            // 独立 if 块（HAS_MODIFIER_POSITION / HAS_MODIFIER_NORMAL），互不干扰。
+            def Shader "GeometryModifier"
+            {
+                uniform token info:id = "ND_geometrymodifier_vertexshader"
+                vector3f inputs:modelPositionOffset.connect = </Root/CdlodDualStageProbe/CdlodDualStageProbeMaterial/OffsetToVector3.outputs:out>
+                vector3f inputs:normal.connect = </Root/CdlodDualStageProbe/CdlodDualStageProbeMaterial/NormalToVector3.outputs:out>
+                token outputs:out
+            }
+
+            // 片元侧直接读 Custom Function 的片元分支颜色（不是 GeomColor 读顶点色 ——
+            // color 是在片元阶段算的，这正是双阶段与 CdlodVertexScene 顶点独占的区别）。
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/CdlodDualStageProbe/CdlodDualStageProbeMaterial/CustomFunction.outputs:Default_8>
+                bool inputs:hasPremultipliedAlpha = 0
+                float inputs:opacity = 1
+                token outputs:out
+            }
+        }
+    }
+}

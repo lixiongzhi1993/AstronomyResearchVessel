@@ -1,0 +1,3050 @@
+{
+  "activeScenePath": "Sources/Scenes/VertexTextureScene.usda",
+  "detail": "full",
+  "scenes": [
+    {
+      "bundlePath": "Sources/Scenes/CdlodDualStageProbeScene.usda",
+      "container": {
+        "appContainer": "Stage",
+        "bounded": false,
+        "contentHost": null,
+        "coordinateSystem": "right-handed, meters",
+        "editorType": "Stage",
+        "isDefault": false,
+        "showUISample": false,
+        "sizeDp": null,
+        "sizeMeters": null,
+        "source": "editor-viewport-container-settings",
+        "spaceRequirement": "FullSpace",
+        "unit": "DevicePoint",
+        "usageHint": "Use Stage for immersive unbounded 3D content."
+      },
+      "entities": [
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:cdloddualstageprobescene:Root/CdlodDualStageProbe",
+          "name": "CdlodDualStageProbe",
+          "parentPath": "Root",
+          "path": "Root/CdlodDualStageProbe",
+          "protocolEntityId": "entity_140950583157719071",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.8999999761581421,
+              0.8999999761581421,
+              0.8999999761581421
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:cdloddualstageprobescene:Root/CdlodDualStageProbe/CdlodDualStageProbeMaterial",
+          "name": "CdlodDualStageProbeMaterial",
+          "parentPath": "Root/CdlodDualStageProbe",
+          "path": "Root/CdlodDualStageProbe/CdlodDualStageProbeMaterial",
+          "protocolEntityId": "entity_140950583157719072",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "entityCount": 2,
+      "guid": "2beb5e8d-094f-4284-b8f7-5f7afcf54de0",
+      "hierarchy": [
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:cdloddualstageprobescene:Root/CdlodDualStageProbe/CdlodDualStageProbeMaterial",
+              "name": "CdlodDualStageProbeMaterial",
+              "path": "Root/CdlodDualStageProbe/CdlodDualStageProbeMaterial",
+              "protocolEntityId": "entity_140950583157719072",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:cdloddualstageprobescene:Root/CdlodDualStageProbe",
+          "name": "CdlodDualStageProbe",
+          "path": "Root/CdlodDualStageProbe",
+          "protocolEntityId": "entity_140950583157719071",
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.8999999761581421,
+              0.8999999761581421,
+              0.8999999761581421
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "id": "scene:cdloddualstageprobescene",
+      "name": "CdlodDualStageProbeScene",
+      "rootCount": 1,
+      "sourcePath": "Sources/Scenes/CdlodDualStageProbeScene.usda",
+      "warnings": [],
+      "runtimeSceneKey": "Scenes/CdlodDualStageProbeScene"
+    },
+    {
+      "bundlePath": "Sources/Scenes/CdlodVertexScene.usda",
+      "container": {
+        "appContainer": "Stage",
+        "bounded": false,
+        "contentHost": null,
+        "coordinateSystem": "right-handed, meters",
+        "editorType": "Stage",
+        "isDefault": false,
+        "showUISample": false,
+        "sizeDp": null,
+        "sizeMeters": null,
+        "source": "editor-viewport-container-settings",
+        "spaceRequirement": "FullSpace",
+        "unit": "DevicePoint",
+        "usageHint": "Use Stage for immersive unbounded 3D content."
+      },
+      "entities": [
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:cdlodvertexscene:Root/CdlodVertex",
+          "name": "CdlodVertex",
+          "parentPath": "Root",
+          "path": "Root/CdlodVertex",
+          "protocolEntityId": "entity_140950583157719089",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:cdlodvertexscene:Root/CdlodVertex/CdlodVertexMaterial",
+          "name": "CdlodVertexMaterial",
+          "parentPath": "Root/CdlodVertex",
+          "path": "Root/CdlodVertex/CdlodVertexMaterial",
+          "protocolEntityId": "entity_140950583157719090",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "entityCount": 2,
+      "guid": "4d998822-08de-4b62-9780-0fe6f2d77d1d",
+      "hierarchy": [
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:cdlodvertexscene:Root/CdlodVertex/CdlodVertexMaterial",
+              "name": "CdlodVertexMaterial",
+              "path": "Root/CdlodVertex/CdlodVertexMaterial",
+              "protocolEntityId": "entity_140950583157719090",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:cdlodvertexscene:Root/CdlodVertex",
+          "name": "CdlodVertex",
+          "path": "Root/CdlodVertex",
+          "protocolEntityId": "entity_140950583157719089",
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "id": "scene:cdlodvertexscene",
+      "name": "CdlodVertexScene",
+      "rootCount": 1,
+      "sourcePath": "Sources/Scenes/CdlodVertexScene.usda",
+      "warnings": [],
+      "runtimeSceneKey": "Scenes/CdlodVertexScene"
+    },
+    {
+      "bundlePath": "Sources/Scenes/CloudDomeScene.usda",
+      "container": {
+        "appContainer": "Stage",
+        "bounded": false,
+        "contentHost": null,
+        "coordinateSystem": "right-handed, meters",
+        "editorType": "Stage",
+        "isDefault": false,
+        "showUISample": false,
+        "sizeDp": null,
+        "sizeMeters": null,
+        "source": "editor-viewport-container-settings",
+        "spaceRequirement": "FullSpace",
+        "unit": "DevicePoint",
+        "usageHint": "Use Stage for immersive unbounded 3D content."
+      },
+      "entities": [
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:clouddomescene:Root/CloudDome",
+          "name": "CloudDome",
+          "parentPath": "Root",
+          "path": "Root/CloudDome",
+          "protocolEntityId": "entity_140950583157719104",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:clouddomescene:Root/CloudDome/CloudDomeMaterial",
+          "name": "CloudDomeMaterial",
+          "parentPath": "Root/CloudDome",
+          "path": "Root/CloudDome/CloudDomeMaterial",
+          "protocolEntityId": "entity_140950583157719105",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "entityCount": 2,
+      "guid": "a73ee275-084f-46e3-be89-2eeff6344af3",
+      "hierarchy": [
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:clouddomescene:Root/CloudDome/CloudDomeMaterial",
+              "name": "CloudDomeMaterial",
+              "path": "Root/CloudDome/CloudDomeMaterial",
+              "protocolEntityId": "entity_140950583157719105",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:clouddomescene:Root/CloudDome",
+          "name": "CloudDome",
+          "path": "Root/CloudDome",
+          "protocolEntityId": "entity_140950583157719104",
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "id": "scene:clouddomescene",
+      "name": "CloudDomeScene",
+      "rootCount": 1,
+      "sourcePath": "Sources/Scenes/CloudDomeScene.usda",
+      "warnings": [],
+      "runtimeSceneKey": "Scenes/CloudDomeScene"
+    },
+    {
+      "bundlePath": "Sources/Scenes/dFdxNormalScene.usda",
+      "container": {
+        "appContainer": "Stage",
+        "bounded": false,
+        "contentHost": null,
+        "coordinateSystem": "right-handed, meters",
+        "editorType": "Stage",
+        "isDefault": false,
+        "showUISample": false,
+        "sizeDp": null,
+        "sizeMeters": null,
+        "source": "editor-viewport-container-settings",
+        "spaceRequirement": "FullSpace",
+        "unit": "DevicePoint",
+        "usageHint": "Use Stage for immersive unbounded 3D content."
+      },
+      "entities": [
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:dfdxnormalscene:Root/dFdxNormalA",
+          "name": "dFdxNormalA",
+          "parentPath": "Root",
+          "path": "Root/dFdxNormalA",
+          "protocolEntityId": "entity_140950583157719119",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.6000000238418579,
+              0.6000000238418579,
+              0.6000000238418579
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:dfdxnormalscene:Root/dFdxNormalA/dFdxNormalMaterial",
+          "name": "dFdxNormalMaterial",
+          "parentPath": "Root/dFdxNormalA",
+          "path": "Root/dFdxNormalA/dFdxNormalMaterial",
+          "protocolEntityId": "entity_140950583157719120",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "entityCount": 2,
+      "guid": "c9f93f07-96b0-4b0d-b756-c34f785881e1",
+      "hierarchy": [
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:dfdxnormalscene:Root/dFdxNormalA/dFdxNormalMaterial",
+              "name": "dFdxNormalMaterial",
+              "path": "Root/dFdxNormalA/dFdxNormalMaterial",
+              "protocolEntityId": "entity_140950583157719120",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:dfdxnormalscene:Root/dFdxNormalA",
+          "name": "dFdxNormalA",
+          "path": "Root/dFdxNormalA",
+          "protocolEntityId": "entity_140950583157719119",
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.6000000238418579,
+              0.6000000238418579,
+              0.6000000238418579
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "id": "scene:dfdxnormalscene",
+      "name": "dFdxNormalScene",
+      "rootCount": 1,
+      "sourcePath": "Sources/Scenes/dFdxNormalScene.usda",
+      "warnings": [],
+      "runtimeSceneKey": "Scenes/dFdxNormalScene"
+    },
+    {
+      "bundlePath": "Sources/Scenes/DualStageProbeScene.usda",
+      "container": {
+        "appContainer": "Stage",
+        "bounded": false,
+        "contentHost": null,
+        "coordinateSystem": "right-handed, meters",
+        "editorType": "Stage",
+        "isDefault": false,
+        "showUISample": false,
+        "sizeDp": null,
+        "sizeMeters": null,
+        "source": "editor-viewport-container-settings",
+        "spaceRequirement": "FullSpace",
+        "unit": "DevicePoint",
+        "usageHint": "Use Stage for immersive unbounded 3D content."
+      },
+      "entities": [
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:dualstageprobescene:Root/DualStageNoDfdx",
+          "name": "DualStageNoDfdx",
+          "parentPath": "Root",
+          "path": "Root/DualStageNoDfdx",
+          "protocolEntityId": "entity_140950583157719143",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.8999999761581421,
+              0.8999999761581421,
+              0.8999999761581421
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:dualstageprobescene:Root/DualStageNoDfdx/DualStageNoDfdxMaterial",
+          "name": "DualStageNoDfdxMaterial",
+          "parentPath": "Root/DualStageNoDfdx",
+          "path": "Root/DualStageNoDfdx/DualStageNoDfdxMaterial",
+          "protocolEntityId": "entity_140950583157719144",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:dualstageprobescene:Root/DualStageGuarded",
+          "name": "DualStageGuarded",
+          "parentPath": "Root",
+          "path": "Root/DualStageGuarded",
+          "protocolEntityId": "entity_140950583157719145",
+          "resources": {},
+          "transform": {
+            "position": [
+              3.200000047683716,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.8999999761581421,
+              0.8999999761581421,
+              0.8999999761581421
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:dualstageprobescene:Root/DualStageGuarded/DualStageGuardedMaterial",
+          "name": "DualStageGuardedMaterial",
+          "parentPath": "Root/DualStageGuarded",
+          "path": "Root/DualStageGuarded/DualStageGuardedMaterial",
+          "protocolEntityId": "entity_140950583157719146",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "entityCount": 4,
+      "guid": "34920f27-f10d-4215-b234-ba9834594e68",
+      "hierarchy": [
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:dualstageprobescene:Root/DualStageNoDfdx/DualStageNoDfdxMaterial",
+              "name": "DualStageNoDfdxMaterial",
+              "path": "Root/DualStageNoDfdx/DualStageNoDfdxMaterial",
+              "protocolEntityId": "entity_140950583157719144",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:dualstageprobescene:Root/DualStageNoDfdx",
+          "name": "DualStageNoDfdx",
+          "path": "Root/DualStageNoDfdx",
+          "protocolEntityId": "entity_140950583157719143",
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.8999999761581421,
+              0.8999999761581421,
+              0.8999999761581421
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:dualstageprobescene:Root/DualStageGuarded/DualStageGuardedMaterial",
+              "name": "DualStageGuardedMaterial",
+              "path": "Root/DualStageGuarded/DualStageGuardedMaterial",
+              "protocolEntityId": "entity_140950583157719146",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:dualstageprobescene:Root/DualStageGuarded",
+          "name": "DualStageGuarded",
+          "path": "Root/DualStageGuarded",
+          "protocolEntityId": "entity_140950583157719145",
+          "transform": {
+            "position": [
+              3.200000047683716,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.8999999761581421,
+              0.8999999761581421,
+              0.8999999761581421
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "id": "scene:dualstageprobescene",
+      "name": "DualStageProbeScene",
+      "rootCount": 2,
+      "sourcePath": "Sources/Scenes/DualStageProbeScene.usda",
+      "warnings": [],
+      "runtimeSceneKey": "Scenes/DualStageProbeScene"
+    },
+    {
+      "bundlePath": "Sources/Scenes/GalaxyDiskScene.usda",
+      "container": {
+        "appContainer": "Stage",
+        "bounded": false,
+        "contentHost": null,
+        "coordinateSystem": "right-handed, meters",
+        "editorType": "Stage",
+        "isDefault": false,
+        "showUISample": false,
+        "sizeDp": null,
+        "sizeMeters": null,
+        "source": "editor-viewport-container-settings",
+        "spaceRequirement": "FullSpace",
+        "unit": "DevicePoint",
+        "usageHint": "Use Stage for immersive unbounded 3D content."
+      },
+      "entities": [
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:galaxydiskscene:Root/GalaxyDisk",
+          "name": "GalaxyDisk",
+          "parentPath": "Root",
+          "path": "Root/GalaxyDisk",
+          "protocolEntityId": "entity_140950583157719160",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:galaxydiskscene:Root/GalaxyDisk/GalaxyDiskMaterial",
+          "name": "GalaxyDiskMaterial",
+          "parentPath": "Root/GalaxyDisk",
+          "path": "Root/GalaxyDisk/GalaxyDiskMaterial",
+          "protocolEntityId": "entity_140950583157719161",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "entityCount": 2,
+      "guid": "c27d4736-96d3-4cdb-bcaf-6fead3a2b013",
+      "hierarchy": [
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:galaxydiskscene:Root/GalaxyDisk/GalaxyDiskMaterial",
+              "name": "GalaxyDiskMaterial",
+              "path": "Root/GalaxyDisk/GalaxyDiskMaterial",
+              "protocolEntityId": "entity_140950583157719161",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:galaxydiskscene:Root/GalaxyDisk",
+          "name": "GalaxyDisk",
+          "path": "Root/GalaxyDisk",
+          "protocolEntityId": "entity_140950583157719160",
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "id": "scene:galaxydiskscene",
+      "name": "GalaxyDiskScene",
+      "rootCount": 1,
+      "sourcePath": "Sources/Scenes/GalaxyDiskScene.usda",
+      "warnings": [],
+      "runtimeSceneKey": "Scenes/GalaxyDiskScene"
+    },
+    {
+      "bundlePath": "Sources/Scenes/InstanceCustomDataScene.usda",
+      "container": {
+        "appContainer": "Stage",
+        "bounded": false,
+        "contentHost": null,
+        "coordinateSystem": "right-handed, meters",
+        "editorType": "Stage",
+        "isDefault": false,
+        "showUISample": false,
+        "sizeDp": null,
+        "sizeMeters": null,
+        "source": "editor-viewport-container-settings",
+        "spaceRequirement": "FullSpace",
+        "unit": "DevicePoint",
+        "usageHint": "Use Stage for immersive unbounded 3D content."
+      },
+      "entities": [
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:instancecustomdatascene:Root/InstanceCustomDataA",
+          "name": "InstanceCustomDataA",
+          "parentPath": "Root",
+          "path": "Root/InstanceCustomDataA",
+          "protocolEntityId": "entity_140950583157719175",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:instancecustomdatascene:Root/InstanceCustomDataA/InstanceCustomDataMaterial",
+          "name": "InstanceCustomDataMaterial",
+          "parentPath": "Root/InstanceCustomDataA",
+          "path": "Root/InstanceCustomDataA/InstanceCustomDataMaterial",
+          "protocolEntityId": "entity_140950583157719176",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "entityCount": 2,
+      "guid": "3fa80ec8-828a-45b5-97e6-2b7bd81ffe1d",
+      "hierarchy": [
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:instancecustomdatascene:Root/InstanceCustomDataA/InstanceCustomDataMaterial",
+              "name": "InstanceCustomDataMaterial",
+              "path": "Root/InstanceCustomDataA/InstanceCustomDataMaterial",
+              "protocolEntityId": "entity_140950583157719176",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:instancecustomdatascene:Root/InstanceCustomDataA",
+          "name": "InstanceCustomDataA",
+          "path": "Root/InstanceCustomDataA",
+          "protocolEntityId": "entity_140950583157719175",
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "id": "scene:instancecustomdatascene",
+      "name": "InstanceCustomDataScene",
+      "rootCount": 1,
+      "sourcePath": "Sources/Scenes/InstanceCustomDataScene.usda",
+      "warnings": [],
+      "runtimeSceneKey": "Scenes/InstanceCustomDataScene"
+    },
+    {
+      "bundlePath": "Sources/Scenes/PlanetSurfaceScene.usda",
+      "container": {
+        "appContainer": "Stage",
+        "bounded": false,
+        "contentHost": null,
+        "coordinateSystem": "right-handed, meters",
+        "editorType": "Stage",
+        "isDefault": false,
+        "showUISample": false,
+        "sizeDp": null,
+        "sizeMeters": null,
+        "source": "editor-viewport-container-settings",
+        "spaceRequirement": "FullSpace",
+        "unit": "DevicePoint",
+        "usageHint": "Use Stage for immersive unbounded 3D content."
+      },
+      "entities": [
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:planetsurfacescene:Root/PlanetSurface",
+          "name": "PlanetSurface",
+          "parentPath": "Root",
+          "path": "Root/PlanetSurface",
+          "protocolEntityId": "entity_140950583157719217",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:planetsurfacescene:Root/PlanetSurface/PlanetSurfaceMaterial",
+          "name": "PlanetSurfaceMaterial",
+          "parentPath": "Root/PlanetSurface",
+          "path": "Root/PlanetSurface/PlanetSurfaceMaterial",
+          "protocolEntityId": "entity_140950583157719218",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:planetsurfacescene:Root/PlanetSurfaceLite",
+          "name": "PlanetSurfaceLite",
+          "parentPath": "Root",
+          "path": "Root/PlanetSurfaceLite",
+          "protocolEntityId": "entity_140950583157719219",
+          "resources": {},
+          "transform": {
+            "position": [
+              2,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:planetsurfacescene:Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial",
+          "name": "PlanetSurfaceLiteMaterial",
+          "parentPath": "Root/PlanetSurfaceLite",
+          "path": "Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial",
+          "protocolEntityId": "entity_140950583157719220",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "entityCount": 4,
+      "guid": "4ae5e2af-a15c-4aee-9212-41c45b6f680f",
+      "hierarchy": [
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:planetsurfacescene:Root/PlanetSurface/PlanetSurfaceMaterial",
+              "name": "PlanetSurfaceMaterial",
+              "path": "Root/PlanetSurface/PlanetSurfaceMaterial",
+              "protocolEntityId": "entity_140950583157719218",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:planetsurfacescene:Root/PlanetSurface",
+          "name": "PlanetSurface",
+          "path": "Root/PlanetSurface",
+          "protocolEntityId": "entity_140950583157719217",
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:planetsurfacescene:Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial",
+              "name": "PlanetSurfaceLiteMaterial",
+              "path": "Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial",
+              "protocolEntityId": "entity_140950583157719220",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:planetsurfacescene:Root/PlanetSurfaceLite",
+          "name": "PlanetSurfaceLite",
+          "path": "Root/PlanetSurfaceLite",
+          "protocolEntityId": "entity_140950583157719219",
+          "transform": {
+            "position": [
+              2,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "id": "scene:planetsurfacescene",
+      "name": "PlanetSurfaceScene",
+      "rootCount": 2,
+      "sourcePath": "Sources/Scenes/PlanetSurfaceScene.usda",
+      "warnings": [],
+      "runtimeSceneKey": "Scenes/PlanetSurfaceScene"
+    },
+    {
+      "bundlePath": "Sources/Scenes/ProbeScene.usda",
+      "container": {
+        "appContainer": "Stage",
+        "bounded": false,
+        "contentHost": null,
+        "coordinateSystem": "right-handed, meters",
+        "editorType": "Stage",
+        "isDefault": false,
+        "showUISample": false,
+        "sizeDp": null,
+        "sizeMeters": null,
+        "source": "editor-viewport-container-settings",
+        "spaceRequirement": "FullSpace",
+        "unit": "DevicePoint",
+        "usageHint": "Use Stage for immersive unbounded 3D content."
+      },
+      "entities": [
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:probescene:Root/ProbePlane",
+          "name": "ProbePlane",
+          "parentPath": "Root",
+          "path": "Root/ProbePlane",
+          "protocolEntityId": "entity_140950583157719243",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:probescene:Root/ProbePlane/ProbeMaterial",
+          "name": "ProbeMaterial",
+          "parentPath": "Root/ProbePlane",
+          "path": "Root/ProbePlane/ProbeMaterial",
+          "protocolEntityId": "entity_140950583157719244",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:probescene:Root/OcclusionProbe",
+          "name": "OcclusionProbe",
+          "parentPath": "Root",
+          "path": "Root/OcclusionProbe",
+          "protocolEntityId": "entity_140950583157719245",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:probescene:Root/OcclusionProbe/OcclusionPlane",
+          "name": "OcclusionPlane",
+          "parentPath": "Root/OcclusionProbe",
+          "path": "Root/OcclusionProbe/OcclusionPlane",
+          "protocolEntityId": "entity_140950583157719246",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              -50,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:probescene:Root/OcclusionProbe/OcclusionPlane/OcclusionMaterial",
+          "name": "OcclusionMaterial",
+          "parentPath": "Root/OcclusionProbe/OcclusionPlane",
+          "path": "Root/OcclusionProbe/OcclusionPlane/OcclusionMaterial",
+          "protocolEntityId": "entity_140950583157719247",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "entityCount": 5,
+      "guid": "b7be5f0b-ce6f-4513-89dd-b63b293cbb38",
+      "hierarchy": [
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:probescene:Root/ProbePlane/ProbeMaterial",
+              "name": "ProbeMaterial",
+              "path": "Root/ProbePlane/ProbeMaterial",
+              "protocolEntityId": "entity_140950583157719244",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:probescene:Root/ProbePlane",
+          "name": "ProbePlane",
+          "path": "Root/ProbePlane",
+          "protocolEntityId": "entity_140950583157719243",
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [
+                {
+                  "active": true,
+                  "children": [],
+                  "entityId": "scene:probescene:Root/OcclusionProbe/OcclusionPlane/OcclusionMaterial",
+                  "name": "OcclusionMaterial",
+                  "path": "Root/OcclusionProbe/OcclusionPlane/OcclusionMaterial",
+                  "protocolEntityId": "entity_140950583157719247",
+                  "transform": {
+                    "position": [
+                      0,
+                      0,
+                      0
+                    ],
+                    "rotation": [
+                      0,
+                      0,
+                      0,
+                      1
+                    ],
+                    "scale": [
+                      1,
+                      1,
+                      1
+                    ]
+                  },
+                  "type": "Entity"
+                }
+              ],
+              "entityId": "scene:probescene:Root/OcclusionProbe/OcclusionPlane",
+              "name": "OcclusionPlane",
+              "path": "Root/OcclusionProbe/OcclusionPlane",
+              "protocolEntityId": "entity_140950583157719246",
+              "transform": {
+                "position": [
+                  0,
+                  -50,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:probescene:Root/OcclusionProbe",
+          "name": "OcclusionProbe",
+          "path": "Root/OcclusionProbe",
+          "protocolEntityId": "entity_140950583157719245",
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "id": "scene:probescene",
+      "name": "ProbeScene",
+      "rootCount": 2,
+      "sourcePath": "Sources/Scenes/ProbeScene.usda",
+      "warnings": [],
+      "runtimeSceneKey": "Scenes/ProbeScene"
+    },
+    {
+      "bundlePath": "Sources/Scenes/SurfaceSkyScene.usda",
+      "container": {
+        "appContainer": "Stage",
+        "bounded": false,
+        "contentHost": null,
+        "coordinateSystem": "right-handed, meters",
+        "editorType": "Stage",
+        "isDefault": false,
+        "showUISample": false,
+        "sizeDp": null,
+        "sizeMeters": null,
+        "source": "editor-viewport-container-settings",
+        "spaceRequirement": "FullSpace",
+        "unit": "DevicePoint",
+        "usageHint": "Use Stage for immersive unbounded 3D content."
+      },
+      "entities": [
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:surfaceskyscene:Root/SurfaceSky",
+          "name": "SurfaceSky",
+          "parentPath": "Root",
+          "path": "Root/SurfaceSky",
+          "protocolEntityId": "entity_140950583157719261",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:surfaceskyscene:Root/SurfaceSky/SurfaceSkyMaterial",
+          "name": "SurfaceSkyMaterial",
+          "parentPath": "Root/SurfaceSky",
+          "path": "Root/SurfaceSky/SurfaceSkyMaterial",
+          "protocolEntityId": "entity_140950583157719262",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "entityCount": 2,
+      "guid": "132c440f-452f-4bde-b31e-ae1176ed115e",
+      "hierarchy": [
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:surfaceskyscene:Root/SurfaceSky/SurfaceSkyMaterial",
+              "name": "SurfaceSkyMaterial",
+              "path": "Root/SurfaceSky/SurfaceSkyMaterial",
+              "protocolEntityId": "entity_140950583157719262",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:surfaceskyscene:Root/SurfaceSky",
+          "name": "SurfaceSky",
+          "path": "Root/SurfaceSky",
+          "protocolEntityId": "entity_140950583157719261",
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "id": "scene:surfaceskyscene",
+      "name": "SurfaceSkyScene",
+      "rootCount": 1,
+      "sourcePath": "Sources/Scenes/SurfaceSkyScene.usda",
+      "warnings": [],
+      "runtimeSceneKey": "Scenes/SurfaceSkyScene"
+    },
+    {
+      "bundlePath": "Sources/Scenes/TerrainChunkScene.usda",
+      "container": {
+        "appContainer": "Stage",
+        "bounded": false,
+        "contentHost": null,
+        "coordinateSystem": "right-handed, meters",
+        "editorType": "Stage",
+        "isDefault": false,
+        "showUISample": false,
+        "sizeDp": null,
+        "sizeMeters": null,
+        "source": "editor-viewport-container-settings",
+        "spaceRequirement": "FullSpace",
+        "unit": "DevicePoint",
+        "usageHint": "Use Stage for immersive unbounded 3D content."
+      },
+      "entities": [
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:terrainchunkscene:Root/TerrainNormalProbe",
+          "name": "TerrainNormalProbe",
+          "parentPath": "Root",
+          "path": "Root/TerrainNormalProbe",
+          "protocolEntityId": "entity_140950583157719295",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:terrainchunkscene:Root/TerrainNormalProbe/TerrainNormalProbeMaterial",
+          "name": "TerrainNormalProbeMaterial",
+          "parentPath": "Root/TerrainNormalProbe",
+          "path": "Root/TerrainNormalProbe/TerrainNormalProbeMaterial",
+          "protocolEntityId": "entity_140950583157719296",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:terrainchunkscene:Root/TerrainChunk",
+          "name": "TerrainChunk",
+          "parentPath": "Root",
+          "path": "Root/TerrainChunk",
+          "protocolEntityId": "entity_140950583157719297",
+          "resources": {},
+          "transform": {
+            "position": [
+              2,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:terrainchunkscene:Root/TerrainChunk/TerrainChunkMaterial",
+          "name": "TerrainChunkMaterial",
+          "parentPath": "Root/TerrainChunk",
+          "path": "Root/TerrainChunk/TerrainChunkMaterial",
+          "protocolEntityId": "entity_140950583157719298",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "entityCount": 4,
+      "guid": "680a994b-428c-4d62-b29c-e12155be5683",
+      "hierarchy": [
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:terrainchunkscene:Root/TerrainNormalProbe/TerrainNormalProbeMaterial",
+              "name": "TerrainNormalProbeMaterial",
+              "path": "Root/TerrainNormalProbe/TerrainNormalProbeMaterial",
+              "protocolEntityId": "entity_140950583157719296",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:terrainchunkscene:Root/TerrainNormalProbe",
+          "name": "TerrainNormalProbe",
+          "path": "Root/TerrainNormalProbe",
+          "protocolEntityId": "entity_140950583157719295",
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:terrainchunkscene:Root/TerrainChunk/TerrainChunkMaterial",
+              "name": "TerrainChunkMaterial",
+              "path": "Root/TerrainChunk/TerrainChunkMaterial",
+              "protocolEntityId": "entity_140950583157719298",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:terrainchunkscene:Root/TerrainChunk",
+          "name": "TerrainChunk",
+          "path": "Root/TerrainChunk",
+          "protocolEntityId": "entity_140950583157719297",
+          "transform": {
+            "position": [
+              2,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "id": "scene:terrainchunkscene",
+      "name": "TerrainChunkScene",
+      "rootCount": 2,
+      "sourcePath": "Sources/Scenes/TerrainChunkScene.usda",
+      "warnings": [],
+      "runtimeSceneKey": "Scenes/TerrainChunkScene"
+    },
+    {
+      "bundlePath": "Sources/Scenes/TerrainProbeScene.usda",
+      "container": {
+        "appContainer": "Stage",
+        "bounded": false,
+        "contentHost": null,
+        "coordinateSystem": "right-handed, meters",
+        "editorType": "Stage",
+        "isDefault": false,
+        "showUISample": false,
+        "sizeDp": null,
+        "sizeMeters": null,
+        "source": "editor-viewport-container-settings",
+        "spaceRequirement": "FullSpace",
+        "unit": "DevicePoint",
+        "usageHint": "Use Stage for immersive unbounded 3D content."
+      },
+      "entities": [
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:terrainprobescene:Root/ProbeA",
+          "name": "ProbeA",
+          "parentPath": "Root",
+          "path": "Root/ProbeA",
+          "protocolEntityId": "entity_140950583157719321",
+          "resources": {},
+          "transform": {
+            "position": [
+              -0.550000011920929,
+              1.350000023841858,
+              -1.75
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.5,
+              1,
+              0.375
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:terrainprobescene:Root/ProbeA/ProbeMaterialA",
+          "name": "ProbeMaterialA",
+          "parentPath": "Root/ProbeA",
+          "path": "Root/ProbeA/ProbeMaterialA",
+          "protocolEntityId": "entity_140950583157719322",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:terrainprobescene:Root/ProbeB",
+          "name": "ProbeB",
+          "parentPath": "Root",
+          "path": "Root/ProbeB",
+          "protocolEntityId": "entity_140950583157719323",
+          "resources": {},
+          "transform": {
+            "position": [
+              0.550000011920929,
+              1.350000023841858,
+              -1.75
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.5,
+              1,
+              0.375
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:terrainprobescene:Root/ProbeB/ProbeMaterialB",
+          "name": "ProbeMaterialB",
+          "parentPath": "Root/ProbeB",
+          "path": "Root/ProbeB/ProbeMaterialB",
+          "protocolEntityId": "entity_140950583157719324",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "entityCount": 4,
+      "guid": "819646a2-f37c-4cb7-8883-d7eb23c098ee",
+      "hierarchy": [
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:terrainprobescene:Root/ProbeA/ProbeMaterialA",
+              "name": "ProbeMaterialA",
+              "path": "Root/ProbeA/ProbeMaterialA",
+              "protocolEntityId": "entity_140950583157719322",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:terrainprobescene:Root/ProbeA",
+          "name": "ProbeA",
+          "path": "Root/ProbeA",
+          "protocolEntityId": "entity_140950583157719321",
+          "transform": {
+            "position": [
+              -0.550000011920929,
+              1.350000023841858,
+              -1.75
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.5,
+              1,
+              0.375
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:terrainprobescene:Root/ProbeB/ProbeMaterialB",
+              "name": "ProbeMaterialB",
+              "path": "Root/ProbeB/ProbeMaterialB",
+              "protocolEntityId": "entity_140950583157719324",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:terrainprobescene:Root/ProbeB",
+          "name": "ProbeB",
+          "path": "Root/ProbeB",
+          "protocolEntityId": "entity_140950583157719323",
+          "transform": {
+            "position": [
+              0.550000011920929,
+              1.350000023841858,
+              -1.75
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.5,
+              1,
+              0.375
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "id": "scene:terrainprobescene",
+      "name": "TerrainProbeScene",
+      "rootCount": 2,
+      "sourcePath": "Sources/Scenes/TerrainProbeScene.usda",
+      "warnings": [],
+      "runtimeSceneKey": "Scenes/TerrainProbeScene"
+    },
+    {
+      "bundlePath": "Sources/Scenes/VertexNoise18Scene.usda",
+      "container": {
+        "appContainer": "Stage",
+        "bounded": false,
+        "contentHost": null,
+        "coordinateSystem": "right-handed, meters",
+        "editorType": "Stage",
+        "isDefault": false,
+        "showUISample": false,
+        "sizeDp": null,
+        "sizeMeters": null,
+        "source": "editor-viewport-container-settings",
+        "spaceRequirement": "FullSpace",
+        "unit": "DevicePoint",
+        "usageHint": "Use Stage for immersive unbounded 3D content."
+      },
+      "entities": [
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:vertexnoise18scene:Root/VertexNoise18A",
+          "name": "VertexNoise18A",
+          "parentPath": "Root",
+          "path": "Root/VertexNoise18A",
+          "protocolEntityId": "entity_140950583157719338",
+          "resources": {},
+          "transform": {
+            "position": [
+              -0.800000011920929,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.6000000238418579,
+              0.6000000238418579,
+              0.6000000238418579
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:vertexnoise18scene:Root/VertexNoise18A/VertexNoise18Material",
+          "name": "VertexNoise18Material",
+          "parentPath": "Root/VertexNoise18A",
+          "path": "Root/VertexNoise18A/VertexNoise18Material",
+          "protocolEntityId": "entity_140950583157719339",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "entityCount": 2,
+      "guid": "7c6c9ea9-657f-40ab-9ae1-55340c071436",
+      "hierarchy": [
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:vertexnoise18scene:Root/VertexNoise18A/VertexNoise18Material",
+              "name": "VertexNoise18Material",
+              "path": "Root/VertexNoise18A/VertexNoise18Material",
+              "protocolEntityId": "entity_140950583157719339",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:vertexnoise18scene:Root/VertexNoise18A",
+          "name": "VertexNoise18A",
+          "path": "Root/VertexNoise18A",
+          "protocolEntityId": "entity_140950583157719338",
+          "transform": {
+            "position": [
+              -0.800000011920929,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.6000000238418579,
+              0.6000000238418579,
+              0.6000000238418579
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "id": "scene:vertexnoise18scene",
+      "name": "VertexNoise18Scene",
+      "rootCount": 1,
+      "sourcePath": "Sources/Scenes/VertexNoise18Scene.usda",
+      "warnings": [],
+      "runtimeSceneKey": "Scenes/VertexNoise18Scene"
+    },
+    {
+      "bundlePath": "Sources/Scenes/VertexStageScene.usda",
+      "container": {
+        "appContainer": "Stage",
+        "bounded": false,
+        "contentHost": null,
+        "coordinateSystem": "right-handed, meters",
+        "editorType": "Stage",
+        "isDefault": false,
+        "showUISample": false,
+        "sizeDp": null,
+        "sizeMeters": null,
+        "source": "editor-viewport-container-settings",
+        "spaceRequirement": "FullSpace",
+        "unit": "DevicePoint",
+        "usageHint": "Use Stage for immersive unbounded 3D content."
+      },
+      "entities": [
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:vertexstagescene:Root/VertexStageA",
+          "name": "VertexStageA",
+          "parentPath": "Root",
+          "path": "Root/VertexStageA",
+          "protocolEntityId": "entity_140950583157719353",
+          "resources": {},
+          "transform": {
+            "position": [
+              -0.800000011920929,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.6000000238418579,
+              0.6000000238418579,
+              0.6000000238418579
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:vertexstagescene:Root/VertexStageA/VertexStageMaterialA",
+          "name": "VertexStageMaterialA",
+          "parentPath": "Root/VertexStageA",
+          "path": "Root/VertexStageA/VertexStageMaterialA",
+          "protocolEntityId": "entity_140950583157719354",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "entityCount": 2,
+      "guid": "4a5fd7b2-9894-432b-a0b7-1f8518c1baba",
+      "hierarchy": [
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:vertexstagescene:Root/VertexStageA/VertexStageMaterialA",
+              "name": "VertexStageMaterialA",
+              "path": "Root/VertexStageA/VertexStageMaterialA",
+              "protocolEntityId": "entity_140950583157719354",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:vertexstagescene:Root/VertexStageA",
+          "name": "VertexStageA",
+          "path": "Root/VertexStageA",
+          "protocolEntityId": "entity_140950583157719353",
+          "transform": {
+            "position": [
+              -0.800000011920929,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.6000000238418579,
+              0.6000000238418579,
+              0.6000000238418579
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "id": "scene:vertexstagescene",
+      "name": "VertexStageScene",
+      "rootCount": 1,
+      "sourcePath": "Sources/Scenes/VertexStageScene.usda",
+      "warnings": [],
+      "runtimeSceneKey": "Scenes/VertexStageScene"
+    },
+    {
+      "bundlePath": "Sources/Scenes/VertexTextureScene.usda",
+      "container": {
+        "appContainer": "Stage",
+        "bounded": false,
+        "contentHost": null,
+        "coordinateSystem": "right-handed, meters",
+        "editorType": "Stage",
+        "isDefault": false,
+        "showUISample": false,
+        "sizeDp": null,
+        "sizeMeters": null,
+        "source": "editor-viewport-container-settings",
+        "spaceRequirement": "FullSpace",
+        "unit": "DevicePoint",
+        "usageHint": "Use Stage for immersive unbounded 3D content."
+      },
+      "entities": [
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:vertextexturescene:Root/VertexTextureA",
+          "name": "VertexTextureA",
+          "parentPath": "Root",
+          "path": "Root/VertexTextureA",
+          "protocolEntityId": "entity_140950583157719391",
+          "resources": {},
+          "transform": {
+            "position": [
+              -0.6499999761581421,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.5,
+              0.5,
+              0.5
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:vertextexturescene:Root/VertexTextureA/VertexTextureMaterialA",
+          "name": "VertexTextureMaterialA",
+          "parentPath": "Root/VertexTextureA",
+          "path": "Root/VertexTextureA/VertexTextureMaterialA",
+          "protocolEntityId": "entity_140950583157719392",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:vertextexturescene:Root/VertexTextureB",
+          "name": "VertexTextureB",
+          "parentPath": "Root",
+          "path": "Root/VertexTextureB",
+          "protocolEntityId": "entity_140950583157719393",
+          "resources": {},
+          "transform": {
+            "position": [
+              0.6499999761581421,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.5,
+              0.5,
+              0.5
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:vertextexturescene:Root/VertexTextureB/VertexTextureMaterialB",
+          "name": "VertexTextureMaterialB",
+          "parentPath": "Root/VertexTextureB",
+          "path": "Root/VertexTextureB/VertexTextureMaterialB",
+          "protocolEntityId": "entity_140950583157719394",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:vertextexturescene:Root/HorizonWiring",
+          "name": "HorizonWiring",
+          "parentPath": "Root",
+          "path": "Root/HorizonWiring",
+          "protocolEntityId": "entity_140950583157719395",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2.5999999046325684
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.5,
+              0.5,
+              0.5
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "bounds": null,
+          "components": [],
+          "entityId": "scene:vertextexturescene:Root/HorizonWiring/HorizonWiringMaterial",
+          "name": "HorizonWiringMaterial",
+          "parentPath": "Root/HorizonWiring",
+          "path": "Root/HorizonWiring/HorizonWiringMaterial",
+          "protocolEntityId": "entity_140950583157719396",
+          "resources": {},
+          "transform": {
+            "position": [
+              0,
+              0,
+              0
+            ],
+            "rotation": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "scale": [
+              1,
+              1,
+              1
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "entityCount": 6,
+      "guid": "3c6f393e-a751-42a3-abfa-bcea6316310f",
+      "hierarchy": [
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:vertextexturescene:Root/VertexTextureA/VertexTextureMaterialA",
+              "name": "VertexTextureMaterialA",
+              "path": "Root/VertexTextureA/VertexTextureMaterialA",
+              "protocolEntityId": "entity_140950583157719392",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:vertextexturescene:Root/VertexTextureA",
+          "name": "VertexTextureA",
+          "path": "Root/VertexTextureA",
+          "protocolEntityId": "entity_140950583157719391",
+          "transform": {
+            "position": [
+              -0.6499999761581421,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.5,
+              0.5,
+              0.5
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:vertextexturescene:Root/VertexTextureB/VertexTextureMaterialB",
+              "name": "VertexTextureMaterialB",
+              "path": "Root/VertexTextureB/VertexTextureMaterialB",
+              "protocolEntityId": "entity_140950583157719394",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:vertextexturescene:Root/VertexTextureB",
+          "name": "VertexTextureB",
+          "path": "Root/VertexTextureB",
+          "protocolEntityId": "entity_140950583157719393",
+          "transform": {
+            "position": [
+              0.6499999761581421,
+              1.5,
+              -2
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.5,
+              0.5,
+              0.5
+            ]
+          },
+          "type": "Entity"
+        },
+        {
+          "active": true,
+          "children": [
+            {
+              "active": true,
+              "children": [],
+              "entityId": "scene:vertextexturescene:Root/HorizonWiring/HorizonWiringMaterial",
+              "name": "HorizonWiringMaterial",
+              "path": "Root/HorizonWiring/HorizonWiringMaterial",
+              "protocolEntityId": "entity_140950583157719396",
+              "transform": {
+                "position": [
+                  0,
+                  0,
+                  0
+                ],
+                "rotation": [
+                  0,
+                  0,
+                  0,
+                  1
+                ],
+                "scale": [
+                  1,
+                  1,
+                  1
+                ]
+              },
+              "type": "Entity"
+            }
+          ],
+          "entityId": "scene:vertextexturescene:Root/HorizonWiring",
+          "name": "HorizonWiring",
+          "path": "Root/HorizonWiring",
+          "protocolEntityId": "entity_140950583157719395",
+          "transform": {
+            "position": [
+              0,
+              1.5,
+              -2.5999999046325684
+            ],
+            "rotation": [
+              -0.7071067690849304,
+              0,
+              0,
+              0.7071067690849304
+            ],
+            "scale": [
+              0.5,
+              0.5,
+              0.5
+            ]
+          },
+          "type": "Entity"
+        }
+      ],
+      "id": "scene:vertextexturescene",
+      "name": "VertexTextureScene",
+      "rootCount": 3,
+      "sourcePath": "Sources/Scenes/VertexTextureScene.usda",
+      "warnings": [],
+      "runtimeSceneKey": "Scenes/VertexTextureScene"
+    }
+  ],
+  "schemaVersion": "0.1",
+  "scope": "bundle_scenes",
+  "source": "pack_editor_bundle",
+  "sourceTool": "export_bundle_scene_manifest",
+  "warnings": [],
+  "runtimeSceneRoot": "Sources"
+}

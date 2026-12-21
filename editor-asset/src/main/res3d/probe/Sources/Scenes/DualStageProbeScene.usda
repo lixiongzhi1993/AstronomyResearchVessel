@@ -1,0 +1,208 @@
+#usda 1.0
+(
+    customLayerData = {
+        string Copyright = "SpaceTraveler 项目自建，无第三方来源"
+        string RuntimeVersion = "Runtime V6.2.1.0.master.20260820"
+        string Version = "Spatial Editor V6.2.0"
+    }
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+// 方案 B 探针场景：验证「一个 Custom Function 的双输出能否分别驱动顶点与片元」。
+//
+// ## 它回答的问题
+//
+// v3 §3.4 的 dFdx 片元法线卡在「一份材质只能一个 Custom Function」（KB 06 §4.0.4.0）：
+// CDLOD 的顶点阶段已独占 Custom Function 做几何（球面投影 + morph + 位移），
+// 片元就做不了第二个 Custom Function 去算 dFdx 法线与细节。
+//
+// 本场景验证的正是 KB 06 §4.0.8 第 3 条里那条「未验证」的路：
+//   **同一个 Custom Function 的两个输出，一个接 outputs:spatial:vertex（顶点），
+//   另一个接 outputs:mtlx:surface（片元）**，MaterialX 是否会在两个阶段各生成一次调用。
+//
+// ## 与 CdlodVertexScene 的关键差异
+//
+// CdlodVertexScene 里 Custom Function 的两个输出（offset / color）都接 GeometryModifier
+// （顶点阶段），片元靠 GeomColor 读回插值顶点色 —— 所以它是「顶点独占」。
+// 本场景把 color 输出**直接接 UnlitSurface.inputs:color**（片元），offset 仍接
+// GeometryModifier.modelPositionOffset（顶点），让同一个 Custom Function 同时被
+// vertex 链和 surface 链引用。
+//
+// ## 两个材质（三态实验的最终保留）
+//
+//   DualStageNoDfdx ：offset 位移 + color = position 渐变（不含 dFdx）—— 验证「双阶段通道」；
+//   DualStageGuarded：offset 位移 + color = dFdx 法线（`#ifdef HAS_MODIFIER_POSITION` 隔离）——
+//                     验证「阶段宏能隔离 dFdx，只让它进片元」。
+//
+// 裸 dFdx 的失败对照（DualStageDfdx）已移除：它必然被 pack 静默跳过、让 verify_bundle 红，
+// 机制已记录在 dualStage.glsl 头注释与 KB 06 §4.0.8，不再留一个故意失败的材质。
+//
+// 判据见 dualStage.glsl 头注释；若某材质编译失败，`spatialbundle pack` 会静默跳过，
+// verify_bundle.py 判据 C 会让构建失败（这正是我们要的警报）。
+def Xform "Root"
+{
+    reorder nameChildren = ["DualStageNoDfdx", "DualStageGuarded"]
+
+    def Plane "DualStageNoDfdx" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/DualStageNoDfdx/DualStageNoDfdxMaterial>
+        double width = 1
+        float3 xformOp:scale = (0.9, 0.9, 0.9)
+        float3 xformOp:translate = (0, 1.5, -2)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "DualStageNoDfdxMaterial" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            reorder properties = ["outputs:mtlx:surface", "outputs:spatial:vertex"]
+            token outputs:mtlx:surface.connect = </Root/DualStageNoDfdx/DualStageNoDfdxMaterial/UnlitSurface.outputs:out>
+            token outputs:spatial:vertex.connect = </Root/DualStageNoDfdx/DualStageNoDfdxMaterial/GeometryModifier.outputs:out>
+
+            def Shader "Position"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            def NodeGraph "CustomFunction" (
+                customData = {
+                    bool isCustomFunction = 1
+                }
+            )
+            {
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "outputs:Default_1", "outputs:Default_2"]
+
+                vector3f inputs:Default
+                vector3f inputs:Default.connect = </Root/DualStageNoDfdx/DualStageNoDfdxMaterial/Position.outputs:out>
+
+                string inputs:functionName = "dualStageNoDfdx"
+                string inputs:functionName.connect = None
+                asset inputs:sourceFile = @../Assets/dualStage.glsl@
+                asset inputs:sourceFile.connect = None
+                // 输出 1 = offset（color3f，经 ToVector3 转 vector3f 后接 modelPositionOffset）
+                color3f outputs:Default_1
+                // 输出 2 = color（color3f，直接接片元 UnlitSurface.inputs:color）
+                color3f outputs:Default_2
+            }
+
+            def Shader "ToVector3"
+            {
+                uniform token info:id = "ND_convert_color3_vector3"
+                color3f inputs:in.connect = </Root/DualStageNoDfdx/DualStageNoDfdxMaterial/CustomFunction.outputs:Default_1>
+                vector3f outputs:out
+            }
+
+            def Shader "GeometryModifier"
+            {
+                uniform token info:id = "ND_geometrymodifier_vertexshader"
+                vector3f inputs:modelPositionOffset.connect = </Root/DualStageNoDfdx/DualStageNoDfdxMaterial/ToVector3.outputs:out>
+                token outputs:out
+            }
+
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/DualStageNoDfdx/DualStageNoDfdxMaterial/CustomFunction.outputs:Default_2>
+                bool inputs:hasPremultipliedAlpha = 0
+                float inputs:opacity = 1
+                token outputs:out
+            }
+        }
+    }
+
+    // 思路 A：阶段宏 #ifdef 区分，dFdx 只进片元分支（见 dualStage.glsl 里 dualStageGuarded）。
+    def Plane "DualStageGuarded" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/DualStageGuarded/DualStageGuardedMaterial>
+        double width = 1
+        float3 xformOp:scale = (0.9, 0.9, 0.9)
+        float3 xformOp:translate = (3.2, 1.5, -2)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "DualStageGuardedMaterial" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            reorder properties = ["outputs:mtlx:surface", "outputs:spatial:vertex"]
+            token outputs:mtlx:surface.connect = </Root/DualStageGuarded/DualStageGuardedMaterial/UnlitSurface.outputs:out>
+            token outputs:spatial:vertex.connect = </Root/DualStageGuarded/DualStageGuardedMaterial/GeometryModifier.outputs:out>
+
+            def Shader "Position"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            def NodeGraph "CustomFunction" (
+                customData = {
+                    bool isCustomFunction = 1
+                }
+            )
+            {
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "outputs:Default_1", "outputs:Default_2"]
+
+                vector3f inputs:Default
+                vector3f inputs:Default.connect = </Root/DualStageGuarded/DualStageGuardedMaterial/Position.outputs:out>
+
+                string inputs:functionName = "dualStageGuarded"
+                string inputs:functionName.connect = None
+                asset inputs:sourceFile = @../Assets/dualStage.glsl@
+                asset inputs:sourceFile.connect = None
+                color3f outputs:Default_1
+                color3f outputs:Default_2
+            }
+
+            def Shader "ToVector3"
+            {
+                uniform token info:id = "ND_convert_color3_vector3"
+                color3f inputs:in.connect = </Root/DualStageGuarded/DualStageGuardedMaterial/CustomFunction.outputs:Default_1>
+                vector3f outputs:out
+            }
+
+            def Shader "GeometryModifier"
+            {
+                uniform token info:id = "ND_geometrymodifier_vertexshader"
+                vector3f inputs:modelPositionOffset.connect = </Root/DualStageGuarded/DualStageGuardedMaterial/ToVector3.outputs:out>
+                token outputs:out
+            }
+
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/DualStageGuarded/DualStageGuardedMaterial/CustomFunction.outputs:Default_2>
+                bool inputs:hasPremultipliedAlpha = 0
+                float inputs:opacity = 1
+                token outputs:out
+            }
+        }
+    }
+}
