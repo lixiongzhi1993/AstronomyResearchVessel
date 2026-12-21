@@ -25,7 +25,10 @@ import com.spacetraveler.tutorial.TutorialScene
 import kotlinx.coroutines.CancellationException
 
 /** 启动和进舱复用同一 SpatialView，不跨 Stage 搬追踪坐标。 */
-internal class LaunchScene {
+internal class LaunchScene(
+    initialTutorial: Boolean = true,
+    private val saveTutorialChoice: (Boolean) -> Unit = {},
+) {
     val timeline = LaunchTimeline()
     val music = LaunchMusic()
     var panelAmount by mutableFloatStateOf(0f)
@@ -38,7 +41,7 @@ internal class LaunchScene {
         private set
     var finished by mutableStateOf(false)
         private set
-    var startTutorial by mutableStateOf(true)
+    var startTutorial by mutableStateOf(initialTutorial)
         private set
     var teaching by mutableStateOf(false)
         private set
@@ -92,7 +95,9 @@ internal class LaunchScene {
     }
 
     fun toggleTutorial() {
-        if (timeline.canEnter) startTutorial = !startTutorial
+        if (!timeline.canEnter) return
+        startTutorial = !startTutorial
+        saveTutorialChoice(startTutorial)
     }
 
     fun supplySky(texture: TextureResource) {
@@ -149,6 +154,7 @@ internal class LaunchScene {
         }
         val placed = blackMs != 0L && (editor.cabinPlaced || now - blackMs > 10000L)
         if (!teaching) timeline.step(dt, completed, placed)
+        editor.stagingCabin = timeline.black && !placed && !teaching
         panelAmount = timeline.panel
         ringVisible = timeline.ring
         progress = timeline.progress
@@ -175,6 +181,7 @@ internal class LaunchScene {
         }
         layer.render(viewer, timeline, dt)
         if (timeline.black && blackMs == 0L) {
+            editor.stagingCabin = true
             blackMs = now
             Log.i("SpaceTraveler", "LAUNCH: 全黑，开始布置")
             mount?.invoke()

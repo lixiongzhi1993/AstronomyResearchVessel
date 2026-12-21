@@ -1,0 +1,2 @@
+I01|正常进舱与恢复窗|restart;8;porthole list;room status;status
+I02|再次冷启验证存档|restart;8;porthole list;room status;status

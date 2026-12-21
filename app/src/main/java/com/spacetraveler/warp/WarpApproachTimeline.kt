@@ -184,11 +184,36 @@ object WarpApproachTimeline {
         durationSeconds: Double = WINDOW_SECONDS,
         endsWithSkySwap: Boolean = true,
         skyRadiusM: Float = StructureApproachGeometry.DEFAULT_SKY_RADIUS_M,
+        cluster: Boolean = false,
     ): WarpApproachVisual {
         val scale = scaleOf(durationSeconds)
         val t = clampSeconds(secondsLeft, durationSeconds)
         val stage = stageOf(t, durationSeconds, endsWithSkySwap)
         val modelDistance = skyRadiusM.takeIf { it.isFinite() && it > 0f } ?: StructureApproachGeometry.DEFAULT_SKY_RADIUS_M
+        if (cluster) {
+            // 团是目的星系的上一级。只展开成员，收尾淡出，仍在原交接帧提交团内天空。
+            val remaining = (t / scale).toFloat()
+            val point = stage == WarpApproachStage.STAR_POINT
+            val swap = stage == WarpApproachStage.SKY_SWAP
+            val grow = smooth((6f - remaining) / 4.1f)
+            val halfAngle = if (point) {
+                haloHalfAngleDeg ?: WarpSkyHandoff.windowPointAngle(
+                    WarpSkyHandoff.IMPOSTOR_MIN_HALF_ANGLE_DEG.toFloat(), t, WINDOW_SECONDS * scale,
+                )
+            } else lerpAngle(GLARE_START_HALF_ANGLE_DEG, CLUSTER_HALF_ANGLE_DEG, grow)
+            return WarpApproachVisual(
+                stage = if (point || swap) stage else WarpApproachStage.PASS_THROUGH,
+                secondsLeft = t,
+                modelVisible = modelReady && !swap,
+                modelDistanceM = modelDistance,
+                modelScale = scaleForHalfAngle(halfAngle),
+                pointFillFraction = grow,
+                modelExposure = smooth((remaining - FLASH_END_SECONDS.toFloat()) / 0.75f),
+                modelStretch = 1f,
+                flashCover = 0f,
+                skySwapDue = swap,
+            )
+        }
         val modelScale =
             when (stage) {
                 WarpApproachStage.STAR_POINT -> scaleForHalfAngle(
@@ -413,7 +438,6 @@ object WarpApproachTimeline {
         return 1f - (1f - p) * (1f - p)
     }
 
-    /** 缓入：开头慢、结尾快（最后糊脸用）。 */
     /** 按投影视角匀速展开，中间 64% 匀速，两端各用 18% 加减速，终点无速度跳变。 */
     private fun growthScale(progress: Float): Float {
         if (progress <= 0f) return 1f
@@ -427,6 +451,16 @@ object WarpApproachTimeline {
         } / (1f - ramp)
         val start = halfAngleForDistance(MODEL_REVEAL_DISTANCE_M)
         return scaleForHalfAngle(lerpAngle(start, IN_FACE_HALF_ANGLE_DEG, angleProgress)).coerceIn(1f, IN_FACE_SCALE)
+    }
+
+    const val CLUSTER_HALF_ANGLE_DEG = 22f
+
+    /** 团整体角径收窄，成员贴片仍保持原先的视角尺寸。 */
+    val clusterMemberScale = IN_FACE_SCALE / scaleForHalfAngle(CLUSTER_HALF_ANGLE_DEG)
+
+    private fun smooth(value: Float): Float {
+        val t = value.coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
     }
 
     private fun easeIn(progress: Float): Float {

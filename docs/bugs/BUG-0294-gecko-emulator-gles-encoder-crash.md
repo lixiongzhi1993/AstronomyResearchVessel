@@ -3,9 +3,9 @@
 | 项 | 值 |
 | --- | --- |
 | 首次记录 | 2026-12-07 |
-| 最后更新 | 2026-12-07 |
-| 状态 | 观察中（已规避：主进程不再崩；`:gpu` 辅助进程每次加载仍崩一次，由 Gecko 重拉） |
-| 复现次数 | 1（2026-12-07 自查；同一会话内多次复现） |
+| 最后更新 | 2026-12-21 |
+| 状态 | 观察中。主进程保留，部分含视频的页面会使 `:gpu` 进程崩溃，由 Gecko 重拉。 |
+| 复现次数 | 3 轮（同一轮可多次复现） |
 | 影响模块 | `browser`（只发生在本项目的 Gecko 内嵌浏览器；本项目的其它 Stage 不受影响） |
 | 回归锁 | 无 JVM 锁（崩溃在模拟器 GL 编码器，JVM 表达不了）；复测判据见 §6 |
 | 相关文档 | `docs/changes/2026-12-07-multimedia-browser.md`、`docs/design/multimedia-browser.md`、[`docs/knowledge-base/pico-emulator/05-observed-limits.md`](../../knowledge-base/pico-emulator/05-observed-limits.md) |
@@ -112,9 +112,18 @@ adb -s emulator-5554 logcat -d | Select-String "Fatal signal", "has died"
 | # | 日期 | 环境 | 触发条件 | 上次为何没拦住 | 本次差异 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-12-07 | 模拟器 | 加载带 `<video>` 的页面 | —（首次） | — |
+| 2 | 2026-12-21 | QA101Perf，上轮 v1.0.1 | 含视频页面 | 模拟器编码器同栈 | 首次与文字页对照后均复现，PID 28682、32311。见[签名包与辅助包报告](../testing/v1.0.1/report.md)。 |
+| 3 | 2026-12-21 | QA101Perf，修复分支 | 两种关键帧间隔的本地视频网页 | 模拟器编码器同栈 | 两个 Perf 构建共 3 次，PID 6619、8202、12955。最终包原片网页没有重现，短间隔片网页重现。本地直放两片未重现，主进程可回舱。见[专项复测](../testing/v1.0.1-followup/README.md)。 |
 
 ## 9. 未决 / 边界
 
-- `:gpu` 进程仍会在每次带视频页面加载时崩一次（模拟器缺陷不可修）；如需彻底消除，
-  只能等模拟器图形栈更新，或改用"页面渲成位图流"的降级方案（代价是滚动与视频性能）。
+- `:gpu` 进程在部分视频页面加载时仍会崩溃。先隔离驱动与设备差异，保留现有渲染路径。改用页面位图流会影响滚动与视频性能，待审核。
 - 本记录只覆盖模拟器；真机请在 `real-device-debug` 授权后复测并回填「真机已验证」。
+
+## 10. 2026-12-21 · 分离预载和网页恢复
+
+[对照矩阵](../testing/v1.0.1-render/browser.csv)及[专项报告](../testing/v1.0.1-render/README.md)。webB 的显式预载页在同进程和独立冷启各触发一次 GPU 子进程 SIGSEGV，主进程仍可接管播放。延迟 x86 模拟器未播放 MP4 直链的显式 metadata 预载后，webC、webLast、webDiag 三轮未见相同信号。webC 有一次内容进程回收，返回网页失败。webLast、webDiag 均可完成三次接管和返回。保留原渲染后端，未覆盖任意网站及头显。
+
+webFinal 有两次独立的 GeckoRuntime 冷启失败，窗口未创建，相关页面不能计作通过。已在初始化失败处补记完整异常栈。继续跟踪，不能用主进程存活、页面进度或未实际打开网页的运行判定修复。
+
+补充复验见[冷启记录](../testing/v1.0.1-render/gecko-cold.csv)。独立冷启第三次复现，GeckoView 136 在已恢复前台时注册监听，立即调用 onResume，Gecko 线程的 Handler 仍为空。试过 Application 内提前创建，遇到原生 SIGABRT 后撤回。最终在 LaunchActivity 的 super.onCreate 返回后创建共享运行时。8 次冷启均就绪，另有两次正常进舱和 webCheck 的三次接管及返回成功。一例网页需重新挂接。此项不作为解决 GPU 崩溃的证据。

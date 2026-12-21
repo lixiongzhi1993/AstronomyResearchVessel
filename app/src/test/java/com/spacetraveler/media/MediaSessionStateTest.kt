@@ -83,7 +83,26 @@ class MediaSessionStateTest {
         assertEquals(MediaPlaybackPhase.ENDED, state.snapshot.phase)
     }
 
-    /** 片长未知时拖动进度被忽略（返回 null，不改位置）。 */
+    @Test
+    fun `暂停定位以播放器完成回读为准且拒绝定位不改变位置`() {
+        val state = readyState()
+        state.requestPlay()
+        state.onPositionTick(2100L)
+        state.requestPause()
+        assertNull(state.seekToFraction(0.5f) { false })
+        assertEquals(2100L, state.snapshot.positionMs)
+        assertEquals(4200L, state.seekToFraction(0.35f) { it == 4200L })
+        assertEquals(6000L, state.seekToFraction(0.5f) { it == 6000L })
+        state.onPositionTick(5600L)
+        assertEquals(MediaPlaybackPhase.PAUSED, state.snapshot.phase)
+        assertTrue(state.requestPlay())
+        assertEquals(5600L, state.snapshot.positionMs)
+        state.onCompleted()
+        assertNull(state.seekToFraction(0.2f) { false })
+        assertEquals(MediaPlaybackPhase.ENDED, state.snapshot.phase)
+        assertEquals(12000L, state.snapshot.positionMs)
+    }
+
     @Test
     fun `片长未知时拖动无效`() {
         val state = MediaSessionState()

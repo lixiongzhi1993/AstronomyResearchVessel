@@ -1,6 +1,9 @@
 package com.spacetraveler.universe.adapter
 
 import com.spacetraveler.math.StructureApproachGeometry
+import com.pico.spatial.core.ecs.resource.MeshModel
+import com.spacetraveler.galaxy.GalaxyApproachCloud
+import com.spacetraveler.galaxy.GalaxyModelAtlas
 import android.util.Log
 import com.spacetraveler.galaxy.GalaxyBake
 import com.spacetraveler.galaxy.GalaxyCloud
@@ -19,12 +22,8 @@ import kotlin.math.sqrt
 /**
  * 星系点云模型的**烘焙**：底盘贴片 + 星点云，一次出一份。
  *
- * ## 为什么单独一个文件
- *
- * 两处需要同一件东西 —— 逼近（[WarpApproachRig]）与离别（[GalaxyDepartureRig]）。
- * 两边都要"32² 底盘 + 6 k 星点"，而 32² 是**设备实测**选出来的唯一能塞进光斑窗口的档
- * （KB C67：模拟器 128² 要 15 s、256² 要 79 s，只有 32² 的 1.3 s 能用）。
- * 把烘焙抄成两份的那一天，两份的盘面倾角就会漂开 —— 星点云会浮在底盘外面。
+ * [approach] 为逼近准备四层细星、远近两张云图、拖迹与初始光点。
+ * [bake] 供离别和诊断使用，底盘可走着色器或 32² 贴片。两路使用同一星系配方。
  *
  * ## 为什么盘面倾角必须只在这里定义
  *
@@ -33,8 +32,7 @@ import kotlin.math.sqrt
  *
  * ## 线程
  *
- * [bake] 是纯 CPU + 纯 Kotlin（不碰 ECS、不碰 GPU），两边的调用方都在**单线程烘焙线程**里跑它；
- * 结果回主线程后才发现成贴图与网格。
+ * 两条路径都在后台准备数据。逼近还会在后台上传网格和图集。
  */
 object GalaxyModelBake {
 
@@ -42,7 +40,7 @@ object GalaxyModelBake {
      * 底盘贴片边长（像素）。
      *
      * 32² ≈ 1.3 s（模拟器实测，KB C67）：这是唯一能塞进 3 s 光斑窗口的档。
-     * 贴脸时的细节由 6 k 星点云承担，底盘只负责"盘面弥散光"这一个低频成分。
+     * 仅离别和诊断使用该尺寸，逼近纹理由 GalaxyApproachCloud 生成。
      */
     const val PLATE_SIZE_PX = 32
 
@@ -70,14 +68,6 @@ object GalaxyModelBake {
         /** 星点云（kpc 尺度；建件时按盘半径缩放） */
         val cloud: GalaxyCloud,
         /**
-         * 星点云按投影半径划分的深度层，见 [approachLayers]。
-         *
-         * 原地放大时按放大进度逐层淡入，这就是"不断填充新的光点"；
-         * 盘缘外的点已在烘焙线程里合并成软团块（[GalaxyPointLod.mergeRim]），
-         * 每层一份网格。只有一个元素时等价于"不分层"。
-         */
-        val cloudShells: List<GalaxyCloud> = listOf(cloud),
-        /**
          * 着色器底盘要的参数（归一化后的纯数据）。
          *
          * 在**烘焙线程**就算好：这些都是除法与夹取，主线程建件时不该再算一遍。
@@ -96,15 +86,12 @@ object GalaxyModelBake {
      * @param withPlate 是否烘底盘贴片。`false` = 只出点云（底盘走着色器，见 ADR-0022 §2.1）；
      *   这时日志打的是 `点云完成`，**`烘焙完成` 那一行不再出现** —— 那是"底盘搬走了"的判据
      * @param parameters 该星系的配方；`null` = 按 id 现算
-     * @param layeredStars 是否把点云切成多层并合并盘缘点（原地放大的填充与降开销）。
      *   逼近走 `true`；离别 / 停靠那种"一眼看整盘"的场合保持 `false`，观感不变
      */
     fun bake(
         galaxyId: String,
         withPlate: Boolean = true,
         parameters: GalaxyParameters = GalaxyModelRecipe.of(galaxyId),
-        layeredStars: Boolean = false,
-        lensStrength: Float = 0f,
     ): BakedGalaxy {
         val startedAtNanos = System.nanoTime()
         val plate: GalaxyPlate? = if (withPlate) {
@@ -117,26 +104,18 @@ object GalaxyModelBake {
         } else {
             null
         }
-        val cloud = if (layeredStars) GalaxyPointLod.approachCloud(parameters) else GalaxyCloudBuilder.build(parameters)
-        val merged = if (layeredStars) GalaxyPointLod.mergeRim(cloud) else cloud
-        val shells = if (layeredStars) approachLayers(merged, lensStrength) else listOf(cloud)
+        val cloud = GalaxyCloudBuilder.build(parameters)
         val millis = (System.nanoTime() - startedAtNanos) / 1_000_000
-        val shellNote =
-            if (layeredStars) {
-                " / ${shells.size} 层（盘缘合并 ${GalaxyPointLod.mergedAwayCount(cloud, merged)} 点）"
-            } else {
-                ""
-            }
         if (plate == null) {
             Log.i(
                 TAG_GALAXY_BAKE,
-                "GALAXY-MODEL: 点云完成 星系=$galaxyId ${millis} ms / ${cloud.stars.size} 星$shellNote" +
+                "GALAXY-MODEL: 点云完成 星系=$galaxyId ${millis} ms / ${cloud.stars.size} 星" +
                     "（底盘走着色器，不烘贴片）",
             )
         } else {
             Log.i(
                 TAG_GALAXY_BAKE,
-                "GALAXY-MODEL: 烘焙完成 星系=$galaxyId ${PLATE_SIZE_PX}²=${millis} ms / ${cloud.stars.size} 星$shellNote",
+                "GALAXY-MODEL: 烘焙完成 星系=$galaxyId ${PLATE_SIZE_PX}²=${millis} ms / ${cloud.stars.size} 星",
             )
         }
         return BakedGalaxy(
@@ -144,7 +123,6 @@ object GalaxyModelBake {
             parameters = parameters,
             plate = plate,
             cloud = cloud,
-            cloudShells = shells,
             diskProperties = if (plate == null) {
                 galaxyDiskPropertiesOf(parameters, AXIS_RATIO.toDouble())
             } else {
@@ -152,7 +130,52 @@ object GalaxyModelBake {
             },
         )
     }
+
     /** 与网格相同的倾角和径向透镜，先分出远处轮廓，再按投影半径补中心细节。 */
+    internal class Approach(
+        val galaxyId: String,
+        val atlas: GalaxyModelAtlas.AtlasPixels,
+        val models: List<MeshModel>,
+        val starCount: Int,
+    )
+
+    /** 所有逐星运算和顶点分配留在烘焙线程。材质和实体由场景线程分帧创建。 */
+    internal fun approach(galaxyId: String, radiusM: Float, lens: Float): Approach {
+        val parameters = GalaxyModelRecipe.of(galaxyId)
+        val cloud = GalaxyPointLod.approachCloud(parameters)
+        val layers = approachLayers(cloud, lens)
+        val atlas = GalaxyApproachCloud.bake(parameters, AXIS_RATIO.toDouble(), population = cloud)
+        val peak = cloud.stars.firstOrNull()?.flux
+        val models = ArrayList<MeshModel>()
+        var count = 0
+        for ((index, layer) in layers.withIndex()) {
+            // 最亮的少数恒星常驻，其余按光度分位抽样，避免把整个暗端和旋臂采空。
+            val budget = 480 + 64 * index
+            val selected = if (layer.stars.size <= budget) layer.stars else List(budget) { i ->
+                val source = if (i < 32) i else 32 + (i - 32) * (layer.stars.size - 32) / (budget - 32)
+                layer.stars[source]
+            }
+            count += selected.size
+            models += createGalaxyModelMeshModel(
+                layer.copy(stars = selected), atlas, radiusM, AXIS_RATIO.toDouble(),
+                includeDiskPlate = false, approach = true, referencePeak = peak, lensStrength = lens,
+            )
+        }
+        val empty = cloud.copy(stars = emptyList(), dust = emptyList())
+        models += createGalaxyModelMeshModel(empty, atlas, radiusM, lensStrength = lens)
+        models += createGalaxyModelMeshModel(
+            empty, atlas, radiusM, detailPlate = true,
+            plateMarginRatio = GalaxyApproachCloud.DETAIL_RADIUS, lensStrength = lens,
+        )
+        models += createGalaxyModelMeshModel(
+            cloud.copy(stars = cloud.stars.take(160)), atlas, radiusM, AXIS_RATIO.toDouble(),
+            includeDiskPlate = false, approach = true, trails = true, lensStrength = lens,
+        )
+        models += atlas.starUv.run { glowQuad(radiusM, u0, v0, u1, v1) }
+        return Approach(galaxyId, atlas, models, count)
+    }
+
+    /** 只在航向中心补细星。逆投影使强透镜下的星点仍从前方出现，不随帧号重抽。 */
     internal fun approachLayers(cloud: GalaxyCloud, lensStrength: Float): List<GalaxyCloud> {
         val layers = List(StructureApproachGeometry.LAYER_COUNT) { ArrayList<GalaxyCloudStar>() }
         val cosTilt = sqrt(1.0 - AXIS_RATIO.toDouble() * AXIS_RATIO)
@@ -160,7 +183,10 @@ object GalaxyModelBake {
             val x = (-star.zKpc / cloud.diskRadiusKpc).toFloat()
             val y = ((-AXIS_RATIO * star.xKpc + cosTilt * star.yKpc) / cloud.diskRadiusKpc).toFloat()
             val radius = hypot(x, y) * RadialProjection.projectedScale(x, y, 1f, lensStrength)
-            layers[StructureApproachGeometry.detailLayer(radius, index)] += star
+            // 在真实投影的轴心保留更多原星点，不复制亮星到随机圆盘。
+            val layer = if (index > 0 && radius < 0.115f && index % 3 == 1) 3
+                else StructureApproachGeometry.detailLayer(radius, index)
+            layers[layer] += star
         }
         return layers.mapIndexed { i, stars -> cloud.copy(stars = stars, dust = if (i == 0) cloud.dust else emptyList()) }
     }

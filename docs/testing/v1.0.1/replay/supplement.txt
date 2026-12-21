@@ -1,0 +1,11 @@
+X01|重新获取房间并等待完成|tablet hide;room status;room retry;7;room status;room retry;7;room status;porthole list
+X02|平板切到星图后挂载实体|hud item star_map;4;starmap status;starmap layer table off;starmap layer table on;starmap view 0.2;starmap orbit 40 20;starmap status;hud item star_map
+X20|重建太阳系接管前置|planet 24 2;3;tablet stop;route clear;target find 火星;hud item cockpit_gear;3;cockpit status;status
+X21|摇杆抓移接管|route clear;route add 火星;route start;1;route status;route remove 1;cockpit grab joystick.lever;cockpit move 0.04 0 0;1;route status;cockpit status;cockpit release;tablet stop
+X22|推杆接管回读|route start;1;route status;cockpit lever 0.61;1;route status;status;cockpit status;tablet stop;2;status;route clear;hud item cockpit_gear
+X03|超巡与亚光速全停|tablet stop;2;status;tier super;lever 0.68;2;status;tablet stop;2;status
+X04|房间侧地球|panel hide;tablet hide;porthole attach 1 front;porthole force room;planet 24 2;nav face window;face window body 3;6;porthole side;render tier;status;shot
+X05|木星正面|planet 24 5;face window body 6;6;status;shot
+X06|土星与环|planet 24 6;face window body 7;6;status;shot
+X07|出界后星系可检索和中止|porthole force auto;galaxy boundary cross;2;target find galaxy:Milky Way;target lock galaxy:Milky Way;target angle;lever 1;3;status;lever 0;shipops abort;tablet stop
+X08|冷启读取唱片存档|restart;12;status;tablet hide;music bodies;music info

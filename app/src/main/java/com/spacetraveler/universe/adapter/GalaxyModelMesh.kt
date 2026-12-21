@@ -75,6 +75,7 @@ fun createGalaxyModelMeshModel(
     trails: Boolean = false,
     referencePeak: Double? = null,
     lensStrength: Float = 0f,
+    detailPlate: Boolean = false,
 ): MeshModel {
     require(diskRadiusM > 0f) { "盘半径必须为正，收到 $diskRadiusM" }
 
@@ -101,13 +102,15 @@ fun createGalaxyModelMeshModel(
         val diskBaseIndex = positions.size
         // 顶点顺序：左下 → 右下 → 右上 → 左上（与 UV 的 (u0,v0) (u1,v0) (u1,v1) (u0,v1) 对应）
         // CPU 兜底盘也沿相同的径向曲线投影，普通盘仍只用一格。
-        val grid = if (lensStrength > 0f) 32 else 1
-        val uv = atlas.diskUv
+        val grid = if (detailPlate || lensStrength > 0f) 32 else 1
+        val uv = if (detailPlate) requireNotNull(atlas.detailUv) else atlas.diskUv
+        // 两层都保持等距采样；轴心分辨率来自更小的物理覆盖范围。
+        fun offset(t: Float): Float = diskHalfSize * (2f * t - 1f)
         for (j in 0..grid) for (i in 0..grid) {
             val u = i.toFloat() / grid
             val v = j.toFloat() / grid
-            val x = (2f * u - 1f) * diskHalfSize
-            val y = (2f * v - 1f) * diskHalfSize
+            val x = offset(u)
+            val y = offset(v)
             val k = RadialProjection.projectedScale(x, y, diskRadiusM, lensStrength)
             positions += Vector3(x * k, y * k, 0f)
             uvs += Vector2(uv.u0 + u * (uv.u1 - uv.u0), uv.v0 + v * (uv.v1 - uv.v0))
@@ -144,10 +147,11 @@ fun createGalaxyModelMeshModel(
         val blobHalfSize = (star.radiusKpc * metersPerKpc).toFloat() * BLOB_RADIUS_SCALE
         val halo = if (approach) StructureApproachGeometry.haloWeight(hypot(centerX, centerY) / diskRadiusM) else 0f
         val halfSize = if (approach) {
-            val core = maxOf(baseHalfSize * 0.48f, blobHalfSize.coerceAtMost(baseHalfSize * 2f))
-            core + (diskRadiusM * 0.035f - core) * halo
+            // 星团的物理尺寸已由云层表达。将独立星点的末段亮核限制在几像素内。
+            val core = diskRadiusM * (0.00059f + 0.00058f * brightness.toFloat())
+            core + (diskRadiusM * 0.009f - core) * halo
         } else maxOf(baseHalfSize, blobHalfSize)
-        val areaCompensation = (baseHalfSize / halfSize).coerceAtMost(1f)
+        val areaCompensation = if (approach) 1f - 0.965f * halo else (baseHalfSize / halfSize).coerceAtMost(1f)
         val intensity = starIntensity(brightness) * areaCompensation * if (trails) 1f - halo else 1f
         val color = starColorOf(star.red, star.green, star.blue, intensity) ?: return@forEach
 

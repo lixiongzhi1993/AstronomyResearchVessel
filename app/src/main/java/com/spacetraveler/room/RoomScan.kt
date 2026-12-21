@@ -277,6 +277,9 @@ data class RoomScan(
      */
     val horizontalSurfaces: List<HorizontalSurface> = emptyList(),
 ) {
+    /** 已有房间基准尚未找回。只有这个临时占位状态需要等，拒绝授权或确实无墙时仍按原路进入。 */
+    val waitingForReference: Boolean get() = source == "none://reference-unavailable"
+
     /** 取指定种类的水平承载面；房间没有扫到（或这台设备不给）时为 null。 */
     fun horizontalSurface(kind: HorizontalKind): HorizontalSurface? =
         horizontalSurfaces.firstOrNull { it.kind == kind }

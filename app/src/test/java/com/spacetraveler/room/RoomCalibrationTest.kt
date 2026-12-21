@@ -10,6 +10,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RoomCalibrationTest {
+    @Test fun recoverySkipsOnlyUnrelatedGeometry() {
+        fun candidate(vararg labels: String) = RoomReferenceSet.couldBeStructural(labels.toList()) { it }
+        assertFalse(candidate())
+        assertFalse(candidate("TABLE", "SOFA", "UNKNOWN"))
+        for (label in listOf("WALL", "FLOOR", "CEILING")) {
+            assertTrue(candidate(label))
+            assertTrue(candidate("TABLE", "TABLE", label))
+        }
+    }
+
     private fun pose(x: Float, y: Float, z: Float, yaw: Float, pitch: Float = 0f, roll: Float = 0f) =
         RoomPose(Vec3(x,y,z), FlightQuat.fromLocalEuler(yaw.rad(), pitch.rad(), roll.rad()))
     private fun Float.rad() = this * (Math.PI / 180.0).toFloat()
@@ -18,6 +28,82 @@ class RoomCalibrationTest {
     private val content = pose(.04f,.02f,-.256f,-15f,2f)
     private val window = pose(1f,1.5f,-3f,20f)
     private fun close(a: RoomPose, b: RoomPose) = assertTrue("$a != $b", a.near(b,.0001f,.05f))
+
+    private fun RoomCalibration.commit(
+        root: RoomPose, physical: RoomPose, force: Boolean = false, source: String = "world",
+    ): Boolean {
+        request(0, force)
+        assertFalse(confirm(epoch, 250, root, source, physical))
+        assertFalse(confirm(epoch, 350, root, source, physical))
+        assertTrue(confirm(epoch, 450, root, source, physical))
+        return finish(root)
+    }
+
+    @Test fun walkingAndTurningTogetherNeverRecallOrInterruptAnActiveCheck() {
+        val state = RoomCalibration()
+        assertFalse(state.commit(content, RoomPose.Identity))
+        val epoch = state.epoch
+        var time = 0L
+        repeat(100) { i ->
+            // Simultaneous translation and yaw, including gaps close to the old 150 ms limit.
+            time += if (i % 2 == 0) 145_000_000L else 16_000_000L
+            val head = pose((i % 8) * .24f, 1.65f, -.02f * i, 32f * i)
+            state.observeHead(head.p, head.q.rotate(Vec3.FORWARD), time)
+            assertFalse(state.pending)
+            assertFalse(state.recall)
+            assertEquals(epoch, state.epoch)
+            assertFalse(state.stageChanged(RoomPose.Identity))
+        }
+        state.request(0)
+        val ticket = state.epoch
+        assertFalse(state.confirm(ticket, 250, content, "world", RoomPose.Identity))
+        state.observeHead(Vec3.ZERO, Vec3.RIGHT, time + 50_000_000L)
+        assertFalse(state.confirm(ticket, 350, content, "world", RoomPose.Identity))
+        assertTrue(state.confirm(ticket, 450, content, "world", RoomPose.Identity))
+        assertFalse(state.finish(content))
+    }
+
+    @Test fun contentOffsetAndOrdinaryRelocalizationDoNotBringControlsToTheHead() {
+        val state = RoomCalibration()
+        assertFalse(state.commit(content * stage, stage))
+        assertFalse(state.commit(stage, stage))
+        val correction = pose(.06f, .01f, 0f, 3f) * stage
+        assertTrue(state.stageChanged(correction))
+        assertFalse(state.commit(correction, correction))
+        close(correction, state.applied)
+        assertFalse(state.commit(correction, correction, source = "mesh"))
+        assertTrue(state.commit(correction, correction, force = true))
+        assertFalse(state.commit(correction, correction))
+    }
+
+    @Test fun confirmedRebaseRecallsOnceEvenIfSdkCompensatesTheContentRoot() {
+        for (source in listOf("world", "mesh")) {
+            val state = RoomCalibration()
+            assertFalse(state.commit(content, RoomPose.Identity, source = source))
+            for (change in listOf(pose(.8f, 0f, 0f, 0f), pose(.8f, 0f, 0f, 65f))) {
+                val root = roomRootPose(content * change.inverse(), change * reference, reference)
+                close(content, root)
+                assertTrue(state.commit(root, change, source = source))
+                assertFalse(state.commit(root, change, source = source))
+            }
+        }
+    }
+
+    @Test fun transientReferenceOutlierAndFailedCalibrationLeaveNoDeferredRecall() {
+        val state = RoomCalibration()
+        assertFalse(state.commit(content, RoomPose.Identity))
+        state.request(0)
+        val ticket = state.epoch
+        assertFalse(state.confirm(ticket, 250, content, "world", stage))
+        assertFalse(state.confirm(ticket, 350, content, "world", RoomPose.Identity))
+        assertFalse(state.confirm(ticket, 450, content, "world", RoomPose.Identity))
+        assertTrue(state.confirm(ticket, 550, content, "world", RoomPose.Identity))
+        assertFalse(state.finish(content))
+        state.request(1000, true)
+        assertTrue(state.expired(6000))
+        assertFalse(state.finish())
+        assertFalse(state.commit(content, RoomPose.Identity))
+    }
 
     @Test fun persistentStructuralReferencesAreBoundToOwnerAndRejectAmbiguousRecovery() {
         val owner = java.util.UUID.randomUUID()

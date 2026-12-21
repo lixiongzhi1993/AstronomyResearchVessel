@@ -1,0 +1,3 @@
+P01|冷启首窗|restart;panel hide;tablet hide;10;porthole list;porthole side;status;shot
+P02|重挂及星空|porthole attach 1 front;porthole force room;planet 24 2;nav face window;face window body 3;7;porthole list;porthole side;status;shot
+P03|玻璃与恢复|porthole force back;4;porthole side;shot;porthole force auto;3;porthole side

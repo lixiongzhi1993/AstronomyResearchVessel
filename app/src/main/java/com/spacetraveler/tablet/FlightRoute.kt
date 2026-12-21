@@ -11,6 +11,7 @@ import com.spacetraveler.autopilot.RouteTarget
 import com.spacetraveler.cockpit.ConsoleAutopilotPage
 import com.spacetraveler.cockpit.ConsoleDriveStatus
 import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.flight.FlightAxis
 import com.spacetraveler.flight.FlightAxisSource
 import com.spacetraveler.flight.FlightSession
@@ -139,6 +140,12 @@ internal class RouteTravel {
             if (active) stop(session)
             if (waypoint.systemId == null) {
                 runner.noteFlybyPassed()
+                // 与系内飞越相同，终点必须能静止。中间航点和进系后继续找行星仍交给下一段。
+                if (runner.isFinished) {
+                    session.setThrottleLever(ThrottleLever.ZERO_SPEED_POSITION)
+                    session.setTier(ThrottleTier.SUBLIGHT)
+                    session.haltForwardSpeed()
+                }
                 return true
             }
             if (session.systemBodyList().any(waypoint::matches)) {

@@ -4,15 +4,13 @@ import com.spacetraveler.math.StructureApproachGeometry
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
-import com.pico.spatial.core.ecs.resource.MeshModel
-import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.galaxy.GalaxyCloud
 import com.spacetraveler.galaxy.GalaxyDiskProperties
 import com.spacetraveler.galaxy.GalaxyPlate
 
 /**
- * 星系贴脸模型的**两版合一**：星点那一半恒走 CPU，底盘那一半可走 CPU 或着色器。
+ * 离别和调试星系模型的**两版合一**：星点那一半恒走 CPU，底盘那一半可走 CPU 或着色器。
  *
  * ## 为什么需要这一层
  *
@@ -25,7 +23,7 @@ import com.spacetraveler.galaxy.GalaxyPlate
  *
  * 一个 mesh 只能挂一个材质，所以必须拆；拆了之后"摆位 / 曝光 / 拉线 / 可见性"
  * 就有两处要同步 —— 那是最容易漂的地方。这一层把两处收成一处：
- * 调用方（逼近 / 离别）仍然只看见"一件模型"。
+ * 离别和调试共用这一接口。逼近使用 [WarpApproachRig] 的分层云图。
  *
  * ## 斜切点只有一个
  *
@@ -48,11 +46,10 @@ class GalaxyModelView(
     universeWorld: (() -> Entity?)? = null,
     /** `true` = 底盘走着色器；`false` = 底盘走 CPU 烘的 32² 贴片。只在组合根定一次。 */
     private val useShaderDisk: Boolean,
-    private val approach: Boolean = false,
 ) {
 
     /** 星点（CPU，两版共用）。 */
-    private val stars = GalaxyModelRig(content, universeWorld, approach)
+    private val stars = GalaxyModelRig(content, universeWorld)
 
     /** 底盘（着色器版；`null` = 走 CPU 贴片）。 */
     private val disk: GalaxyDiskShader? =
@@ -154,54 +151,13 @@ class GalaxyModelView(
             } else {
                 // 补上此前记下的变换状态：建件顺序里底盘可能刚建出来
                 lastCenterM?.let { center -> shader.placeAt(center, lastTowardViewerM ?: Vector3.ZERO) }
-                shader.setExposure(diskExposure())
+                shader.setExposure(lastExposure)
                 shader.setScale(lastScale)
                 shader.setStretch(lastStretch)
                 shader.setVisible(lastVisible)
             }
         }
         return report
-    }
-
-    /**
-     * 建出**星系团**的整件模型（团体积里的一群成员星系，每层一个实体）。
-     *
-     * ## 与 [show] 的分工（2026-12-11 需求变更）
-     *
-     * [show] 是"一颗星系"：一块底盘 + 6 k 星点。团不能再走这条路 ——
-     * 负责人 2026-12-11 的原话是「应该为星系团整体放大，生成更多星系小贴图，
-     * 而不是其中一个星系贴图在放大」。团的几何由
-     * `createClusterApproachMeshModel` 从 `GalaxyClusterApproachLayout` 烘出来，
-     * 贴图用**深空形态图集**（旋涡 / 棒旋 / 椭圆 / 柔边雾格都在里面）。
-     *
-     * 所以这里把**底盘那一半收掉**：着色器盘画的是一颗星系的盘面，
-     * 摆在团心里就是一块"假星系"压在团心光上。
-     *
-     * @param models 从亮到暗的各层网格（每层已含顶点色与 UV）
-     * @param sharedTexture 深空形态图集（**进程级共用**，本类不释放）
-     * @param atlasWidthPx 图集宽（像素）
-     * @param atlasHeightPx 图集高（像素）
-     * @param spriteCount 各层贴片总数（建件读数用）
-     * @param clusterRadiusM 团的渲染半径（米）：只用于包围盒与读数
-     * @return 建件报告；失败返回 `null`（调用方退回光斑放大）
-     */
-    fun showCluster(
-        models: List<MeshModel>,
-        sharedTexture: TextureResource,
-        atlasWidthPx: Int,
-        atlasHeightPx: Int,
-        spriteCount: Int,
-        clusterRadiusM: Float,
-    ): GalaxyModelBuildReport? {
-        disk?.close()
-        return stars.showPrebuiltLayers(
-            models = models,
-            sharedTexture = sharedTexture,
-            atlasWidthPx = atlasWidthPx,
-            atlasHeightPx = atlasHeightPx,
-            spriteCount = spriteCount,
-            boundingRadiusM = clusterRadiusM,
-        )
     }
 
     /**
@@ -222,17 +178,12 @@ class GalaxyModelView(
 
     /** 设置曝光倍率（逼近第 ③ 段的过曝回落）。 */
     fun setExposure(exposure: Float) {
-        if (lastExposure == exposure && approach) return
         lastExposure = exposure
         stars.setExposure(exposure)
-        disk?.takeIf { it.isBuilt }?.setExposure(diskExposure())
+        disk?.takeIf { it.isBuilt }?.setExposure(lastExposure)
     }
 
     // 盘面覆盖视野后给逐层显出的星核留出动态范围。离别与实验室曝光不受影响。
-    private fun diskExposure(): Float {
-        return if (approach) approachDiskExposure(lastExposure, lastScale) else lastExposure
-    }
-
     /**
      * 设置**原地放大**倍率（逼近第 ④ 段）。
      *
@@ -242,24 +193,11 @@ class GalaxyModelView(
      * @param scale 均匀放大倍率（`1` = 建件尺寸）
      */
     fun setScale(scale: Float) {
-        val changed = lastScale != scale
         lastScale = scale
         stars.setScale(scale)
         disk?.takeIf { it.isBuilt }?.let {
             it.setScale(scale, diskWorldScale)
-            if (approach && changed) it.setExposure(diskExposure())
         }
-    }
-
-    /**
-     * 设置点云**填充进度**（`0..1`）：逐层淡入更暗的星点（见 [GalaxyModelRig.setPointFill]）。
-     *
-     * 着色器底盘没有"层"，无需转发。
-     *
-     * @param fraction 填充进度
-     */
-    fun setPointFill(fraction: Float) {
-        stars.setPointFill(fraction)
     }
 
     /** 设置沿视线方向的拉伸倍率（逼近第 ⑤ 段的拉线）。 */
@@ -311,8 +249,3 @@ class GalaxyModelView(
         const val TAG = "SpaceTraveler"
     }
 }
-
-
-/** 只压低着色器底盘。显形结束约 0.26，满幅约 0.08，星核保留原曝光。 */
-internal fun approachDiskExposure(exposure: Float, scale: Float): Float =
-    exposure * 0.26f / kotlin.math.sqrt(scale.coerceAtLeast(1f))

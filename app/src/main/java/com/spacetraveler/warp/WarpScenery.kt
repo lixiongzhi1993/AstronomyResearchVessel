@@ -1,6 +1,7 @@
 package com.spacetraveler.warp
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.drive.ThrottleTier
 import kotlin.math.sqrt
 
 /**
@@ -17,7 +18,9 @@ internal class WarpScenery private constructor(val axis: Vec3, val strength: Flo
     }
 
     fun similar(other: WarpScenery) =
-        Vec3.dot(axis, other.axis) > .99995f && kotlin.math.abs(strength - other.strength) < .04f
+        Vec3.dot(axis, other.axis) > .99995f && (strength == other.strength ||
+            (kotlin.math.abs(strength - other.strength) < .005f &&
+                other.strength * ThrottleTier.jumpTiers.size % 1f != 0f))
 
     /** Bend panorama rays without changing their depth or moving either pole. */
     fun panorama(source: FloatArray, output: FloatArray) {
@@ -65,7 +68,7 @@ internal class WarpScenery private constructor(val axis: Vec3, val strength: Flo
                 extent = maxOf(extent, kotlin.math.abs(offset))
             }
             // Limit the angular footprint of large diffuse galaxies.
-            val stretch = minOf(gain, .045f * r / extent.coerceAtLeast(1e-8f))
+            val stretch = minOf(gain, .045f * strength * r / extent.coerceAtLeast(1e-8f))
             for (v in i until i+12 step 3) {
                 val dx = source[v]-x
                 val dy = source[v+1]-y

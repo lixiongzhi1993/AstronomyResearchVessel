@@ -59,11 +59,21 @@ object BrowserEngineHost {
                         .build(),
                 )
             }
-            .onFailure { Log.w(TAG, "BROWSER: GeckoRuntime 初始化失败 -> ${it.message}") }
+            .onFailure { Log.w(TAG, "BROWSER: GeckoRuntime 初始化失败 -> ${it.message}", it) }
             .getOrNull()
             ?.also {
                 runtime = it
-                if (isX86Emulator()) preferSoftwareWebRender()
+                if (isX86Emulator()) {
+                    preferSoftwareWebRender()
+                    // 模拟器的 GLES 编码器会在网页预解码阶段崩溃，留给用户播放或沉浸接管时再解码。
+                    it.webExtensionController.ensureBuiltIn(
+                        "resource://android/assets/browser/emulator/",
+                        "spacetraveler-preload@local",
+                    ).accept(
+                        { installed -> Log.i(TAG, "BROWSER: 模拟器延后预载扩展 ${installed?.id}") },
+                        { error -> Log.w(TAG, "BROWSER: 延后预载不可用", error) },
+                    )
+                }
                 Log.i(TAG, "BROWSER: GeckoRuntime 已就绪 GeckoView ${BuildConfig.MOZ_APP_VERSION}")
             }
     }

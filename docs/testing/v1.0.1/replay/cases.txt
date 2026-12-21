@@ -1,0 +1,57 @@
+A1|冷启空间可读且扫描有墙|status;room status;room surfaces;porthole list;spaceframe status;panel hide
+A2|重扫两次监听不增长|room retry;1;room retry;2;room status;porthole list
+A3|演示跳过保存后恢复|room demo;porthole save;room retry;2;porthole list
+A5|重扫后应回到真实墙|room status;porthole list
+B1|编辑器各页切换|tablet show;tablet porthole;tablet page overview;tablet page shape;tablet page points;tablet page frame;tablet page save;tablet page list;tablet page copy;tablet status
+B2|叠加受限可撤销|porthole stack 8;porthole list;porthole undo;porthole redo;porthole list
+B3|移窗换墙删除撤销|porthole move 1 0.03 0;porthole attach 1 right;porthole list;porthole delete 1;porthole undo;porthole save
+C1|主页驾驶帮助返回|tablet home;tablet flight;tablet help;tablet back;tablet status
+C2|语言字号切换并保留英文|tablet settings;locale zh;locale en;textscale small;textscale large;textscale standard;locale
+C3|画质与视界切换|preset flow;preset fine;preset standard;ring horizon off;ring horizon on;ring status;tablet hide
+D1|杆位与模式回中|hud item cockpit_gear;2;cockpit status;cockpit lever 0.6;cockpit mode roll;cockpit stick 10 0;cockpit mode strafe;cockpit mode turn;cockpit stick 0 0;cockpit lever 0.5;cockpit status
+D2|抓移松手与起落架|cockpit grab throttle;cockpit move 0.05 0 0;cockpit release;cockpit gear on;cockpit gear off;cockpit gear auto;cockpit status
+D3|屏幕点击与平板刹停|cockpit screen points;cockpit screen tap 0.5 0.5;cockpit screen status;tablet axis yaw 0.5;tablet axis yaw 0;tablet stop;status
+D6|切换附着屏|cockpit screen tap 0.500 0.085;cockpit screen tap 0.813 0.085;cockpit screen status;hud item cockpit_gear
+E1|HUD展收定位与指针|hud show;hud expand;hud orient manual;hud azimuth 45;hud elevation -20;hud pointer controller;hud pointer gaze;hud ray 10 0;hud click;hud release;hud ray off;hud status
+E2|导航球锚点及瞄准|hud orient auto;hud pointer auto;hud collapse;hud hide;nav radius 5;nav lines on;nav anchor show;nav anchor rot 30 10;nav aim window;nav status;nav lines auto;nav anchor hide
+G1|星图旋转缩放与图层|tablet show;tablet navigation;starmap status;starmap layer table off;starmap layer table on;starmap view 0.2;starmap orbit 40 20;starmap status
+G2|搜索收藏|starmap search 1014;starmap bookmark 1014;starmap search 1014
+G6|选中背景并展开|chart select id cmb;1;chart expand;2;chart status;chart list
+G7|展开后确认同目标两次，核对站数|chart scale 1.2;chart pan 0.1 0 0;chart select 0;1;chart hud route;chart wp;chart wp confirm;route draft;chart wp;chart wp confirm;route draft;chart status
+G8|星图搜索与缩放|chart hud search;chart find 1014;4;chart status;chart open 0;2;chart hud settings;chart slider 0.5;chart slider release;chart status;chart reset;tablet hide;route clear
+L1|购买限购与取放|tablet store;store status;store buy pet_hummingbird;store buy pet_hummingbird;store take pet_hummingbird;store buy celestial_card;store collect planet:2;store status
+L2|召唤对话和补给|bird summon;bird mic status;bird say 你好;bird hunger 20;bird flower;bird bloom on;store buy star_nectar;store use star_nectar;bird status;bird perch;bird off;store put pet_hummingbird
+L3|过来后绕指、丢手伴飞、落手背、掌心、重入及超时|store take pet_hummingbird;bird summon;3;bird say 啾啾，过来;cabin hand 0.34 1.40 -0.28 0 0 0 point;1;bird status;cabin hand off;1;bird status;cabin hand 0.34 1.40 -0.28 0 0 0 open;2;bird status;cabin hand 0.34 1.40 -0.28 0 0 0 palmup;2;bird status;cabin hand 0.34 1.4 -0.28 0 0 0 point;1;bird status;14;bird status;cabin hand off
+L4|栖杆升高 12 厘米并原位恢复|bird perch;furniture grab perch;furniture move 0 0.12 0;furniture grab off;1;bird perch;furniture grab perch;furniture move 0 -0.12 0;furniture grab off;1;bird perch
+L5|口语改写与日常问答、无唤醒词不执行|bird say 啾啾，这首歌咋往回拖呀;2;bird say 啾啾，能陪我看看星星吗;2;bird say 啾啾，我和朋友可以一起问你问题吗;2;bird say 啾啾，停歇杆子的位置该怎样调整;2;bird say 啾啾，怎么让你一直跟着我的手指尖;2;bird say 过来;bird status;bird off;store put pet_hummingbird
+M1|召唤与切换乐器|store buy turntable_piano;store take turntable_piano;music summon;music demo;music info;music instrument pipa;music info
+M2|天体制盘与收起|music bodies;music build 地球;music orbits;music stop;music dismiss;tablet hide
+M4|唱片试听和音效|music play 地球;sound ship;sound star Sol;music info;music stop;music dismiss
+M8|浏览器控制与影院|media open;4;media browser state;media status;media tap 0.67;media pinch;media theater on;media browser state;media theater off;media close;tablet hide
+H1|目标与航线增删启动|target find 地球;target lock 地球;target angle;route clear;route add 地球;route add 火星;route remove 1;route draft;route start;route status
+H2|运行中锁定当前站，摇杆接管|route add 金星;route remove 1;cockpit stick 15 0;1;route status;cockpit stick 0 0;tablet stop
+R3|摇杆切断|route clear;route add 火星;route start;1;route status;cockpit stick 15 0;1;route status;cockpit stick 0 0;tablet stop
+R4|平板切断|route start;1;route status;tablet axis yaw 0.5;1;route status;tablet axis yaw 0;tablet stop
+R5|抓杆切断|route start;1;route status;cockpit grab joystick.lever;cockpit move 0.04 0 0;1;route status;cockpit release;tablet stop
+R6|全停切断|route start;1;route status;tablet stop;1;route status;status
+R19|推杆接管并保留手动杆位|route start;1;route status;cockpit lever 0.61;1;route status;cockpit status;tablet stop
+N0|保留航线与设置|route clear;route add 火星;route draft;locale en;porthole save
+N1|调试冷启后读回语言和航线，飞行与布置按测试配置处理|restart;locale;route draft;porthole list;status;locale zh;route clear;panel hide;tablet hide
+I1|分级与注视|render tiers;render tier;render gaze 8;render gaze;render tier force c;render tier force auto;light;scene objects
+I2|近行星与卫星|planet 80 2;face body 3;3;status;shot;moon 45;status
+J1|气巨降落限制|planet 80 5;landing start;landing status;landing cancel
+J2|地球高空姿态和取消|land 1000 2;surface where;surface attitude 30 10 5;terrain status;landing start;1;landing cancel;landing status
+J6|地球接近|land 100 2;2;landing start;landing status
+J9|降至 5 m 并停靠|dock;surface where;landing status
+J11|停靠后限制|landing status;lever 0.99;shipops tier jump_stellar;shipops abort;landing status;surface where;lever 0.5;egress
+K1|光滑球面模式拒绝出舱|egress;landing status
+J12|起飞|landing takeoff;3;landing status
+J13|离地复核|3;landing status;surface where
+D4|超巡和跃迁档覆盖解除|arrival;tier super;tier lock jump_stellar;status;tier hold jump_stellar;tier auto;lever 0;status
+H3|星系锁定加速与中止|target find galaxy:Milky Way;target lock galaxy:Milky Way;target angle;lever 1;3;status;lever 0;shipops abort
+I3|星系逼近|galaxy approach;3;status;shot;galaxy approach off
+I4|星系离开|galaxy leave;3;status;galaxy leave off
+I5|天球切换与失败回退|sky follow status;sky procedural;sky fail;sky follow status
+H4|越界后重查|galaxy boundary status;galaxy boundary cross;target find galaxy:Milky Way;galaxy boundary status
+I6|黑洞和致密天体|bh;face star;status;scene objects
+P1|资源和开关回读|log status;perf modules;perf degrade status;res

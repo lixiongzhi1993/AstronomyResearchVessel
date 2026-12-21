@@ -9,6 +9,38 @@ class CompanionGuideTest {
     private val rows = dir.resolve("answers.txt").readLines()
     private val guide = CompanionGuide(rows)
 
+    @Test fun conversationalParaphrasesKeepActionsAndQuestionsSeparate() {
+        val samples = mapOf(
+            "我今天觉得特别伤心啊" to "chatdailyitemcd",
+            "今天我感觉有些疲惫" to "chattired",
+            "现在我好无聊呀" to "chatdailyitemcm",
+            "你能不能给我讲一个笑话吗" to "chatplayitemao",
+            "能给我讲一个关于星星的故事吗" to "chatvoyagestorysky",
+            "你平时最爱听哪一类音乐呢" to "chatfrienditembp",
+            "你比较喜欢哪种颜色呀" to "chatfrienditembc",
+            "这首歌咋往回拖呀" to "discseek",
+            "怎么把唱片的进度往前拉" to "discseek",
+            "音乐旁边绿色的带子是什么呀" to "discgreen",
+            "我想知道怎么样才能让小鸟停到我手背上" to "hand",
+            "怎么让你一直跟着我的手指尖" to "howpetitema",
+            "停歇杆子的位置该怎样调整" to "perchmove",
+            "我该怎样开启自动飞行呀" to "autoroute",
+            "平板电脑该咋调出来呢" to "gettablet",
+            "为啥我的着陆按键点不动啊" to "gray",
+            "怎么把窗户调大一点" to "window",
+            "我和朋友可以一起问你问题吗" to "chatvoyagepair",
+        )
+        for ((question, id) in samples) {
+            assertEquals(CompanionCommand.Request.Ignore, CompanionCommand.route(question, true, true))
+            val request = CompanionCommand.route("啾啾，$question？", false, false) as CompanionCommand.Request.Question
+            assertNull(question, SkyQuestion.parse(request.body))
+            assertEquals(question, id, guide.reply(request.body, false, true)?.id)
+        }
+        for (body in listOf("别给我讲笑话", "你不要讲故事好吗", "我没让你调唱片进度", "他喜欢什么颜色", "别再讲笑话了")) {
+            assertNull(body, guide.lookup(body))
+        }
+    }
+
     @Test fun onboardingAnswersAreSeparateFromTheManualAndFromCommands() {
         assertEquals("startlesson", guide.lookup("新手教程在哪里")?.id)
         assertEquals("manual", guide.lookup("怎么看操作说明")?.id)

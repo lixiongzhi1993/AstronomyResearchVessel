@@ -8,6 +8,7 @@ import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.platform.toVec3
 import com.spacetraveler.platform.toVector3
 import com.spacetraveler.room.RoomPose
+import com.spacetraveler.room.RoomReferenceSet
 import java.util.UUID
 
 /** Owned local geometry plus one absolute R_from_mesh. Never retain the SDK's mutable anchor. */
@@ -27,7 +28,9 @@ internal class RoomMesh(
     )
 }
 
-internal fun MeshAnchor.snapshot(roomFromStage: RoomPose): RoomMesh? {
+internal fun MeshAnchor.snapshot(roomFromStage: RoomPose, structuralOnly: Boolean = false): RoomMesh? {
+    val labels = semantics.orEmpty().toList()
+    if (structuralOnly && !RoomReferenceSet.couldBeStructural(labels) { it.name }) return null
     val t = transform ?: return null
     val p = t.position ?: return null
     val q = t.quaternion ?: return null
@@ -41,5 +44,5 @@ internal fun MeshAnchor.snapshot(roomFromStage: RoomPose): RoomMesh? {
     val faces = indices?.toList() ?: return null
     if (faces.isEmpty() || faces.size % 3 != 0 || faces.any { it !in points.indices }) return null
     return RoomMesh(anchorUUID, roomFromStage * stage, Vector3(scale.x, scale.y, scale.z),
-        points, faces, semantics.orEmpty().toList())
+        points, faces, labels)
 }

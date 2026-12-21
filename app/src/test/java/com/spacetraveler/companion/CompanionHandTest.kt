@@ -45,13 +45,13 @@ class CompanionHandTest {
     }
 
     @Test
-    fun `掌心朝下的张开手不识别为落手`() {
+    fun `掌心朝下的张开手可落手背`() {
         // 同一只手不镜像：拇指侧反了 ⇒ 法线朝下，鸟不该落到手背上
         val frame = HandGestureSynthesis.frame(HandGesture.OPEN_PALM, side = HandSide.RIGHT)
         val normal = CompanionHandGesture.palmarNormalM(frame)
         assertNotNull("关节齐全时应能求出法线", normal)
         assertTrue("这一面的法线应朝下，实际 dot=${Vec3.dot(normal!!, Vec3.UP)}", Vec3.dot(normal, Vec3.UP) < -0.9f)
-        assertNull("掌心朝下不应被识别成落手", CompanionHandGesture.classify(frame))
+        assertEquals(CompanionHandKind.BACK_UP, CompanionHandGesture.classify(frame)?.kind)
     }
 
     @Test

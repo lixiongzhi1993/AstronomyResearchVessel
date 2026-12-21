@@ -2,11 +2,13 @@ package com.spacetraveler.platform
 
 import android.app.Activity
 import android.content.pm.PackageManager
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import com.pico.spatial.ui.platform.stub.SpatialLaunchActivity
+import com.spacetraveler.browser.adapter.BrowserEngineHost
 import com.spacetraveler.browser.adapter.MediaPermission
 import com.spacetraveler.musicbox.adapter.MusicAudioAccess
 import java.lang.ref.WeakReference
@@ -34,6 +36,13 @@ class LaunchActivity : SpatialLaunchActivity() {
     private val main = Handler(Looper.getMainLooper())
     private var resumedForPermissions = false
     private val drain = Runnable { dispatchNext() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // 空间宿主先初始化，随后在首个 onResume 前注册 GeckoView 136 生命周期监听。
+        // 等到舱内预热再创建，补发的 onResume 可能早于 Gecko 线程的 Handler。
+        if (!isFinishing && !isDestroyed) BrowserEngineHost.ensureStarted(this)
+    }
 
     override fun onResume() {
         super.onResume()

@@ -9,6 +9,8 @@ import com.spacetraveler.cockpit.ConsoleAutopilotPage
 import com.spacetraveler.cockpit.ConsoleDriveStatus
 import com.spacetraveler.cockpit.ConsoleScreenTab
 import com.spacetraveler.cockpit.TargetLabelFacing
+import com.spacetraveler.companion.FlightAnnouncements
+import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.flight.FlightAxis
 import com.spacetraveler.flight.FlightSession
 import com.spacetraveler.warp.WarpLocation
@@ -291,15 +293,43 @@ class FlightRouteTest {
         val travel = RouteTravel()
         var frames = 0
         var status = ""
-        while (!runner.isFinished && frames++ < 15000) {
-            if (frames % 600 == 0) status += " $frames ${session.tier()} ${session.warp.phase} ${session.approachPhase} ${session.warpTravelledLightYears}"
-            travel.advance(session, runner, 1f / 60f) { cluster }
+        val announcements = FlightAnnouncements()
+        val clips = mutableListOf<String>()
+        fun tick() {
             session.advanceBy(1f / 60f)
+            val captured = session.drainArrivals().isNotEmpty()
+            announcements.update(session.tier(), session.warp, frames * 1000L / 60, captured)?.let {
+                if (it == "slow") assertEquals(ThrottleTier.SUBLIGHT, session.tier())
+                clips.add(it)
+            }
+            if (!runner.isFinished) travel.advance(session, runner, 1f / 60f) { cluster }
+            frames++
+        }
+        while (!runner.isFinished && frames < 15000) {
+            if (frames % 600 == 0) status += " $frames ${session.tier()} ${session.warp.phase} ${session.approachPhase} ${session.warpTravelledLightYears}"
+            tick()
         }
         assertTrue("phase=${session.warp.phase}, lever=${session.throttleLever()}", runner.isFinished)
         assertTrue("${runner.skippedWaypoints} location=${session.location} frames=$frames $status", runner.skippedWaypoints.isEmpty())
         assertEquals(cluster.id, session.location.clusterId)
         assertFalse(travel.active)
         assertEquals(0.5f, session.throttleLever(), 0.001f)
+        repeat(35 * 60) {
+            assertEquals(ThrottleTier.SUBLIGHT, session.tier())
+            assertEquals(0.0, session.state.value.velocity.forwardKmPerSecond, 0.0)
+            tick()
+        }
+        assertEquals(listOf("slow"), clips.filter { it == "slow" || it == "down0" })
+    }
+
+    @Test fun intermediateRemoteWaypointKeepsCruiseForNextLeg() {
+        val cluster = WarpTarget("cluster:test", "测试团", WarpTargetKind.GALAXY_CLUSTER, Vec3.FORWARD, 1.0e8)
+        val session = FlightSession(initialLocation = WarpLocation(clusterId = cluster.id))
+        session.setTier(ThrottleTier.SUPERCRUISE)
+        val runner = RouteRunner(RouteDraft(listOf(cluster.flyby(), earth.flyby())).plan())
+        runner.start()
+        assertTrue(RouteTravel().advance(session, runner, 1f / 60f) { null })
+        assertEquals(earth.flyby(), runner.current)
+        assertEquals(ThrottleTier.SUPERCRUISE, session.tier())
     }
 }

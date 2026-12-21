@@ -1,0 +1,85 @@
+2026-12-20  PICO 模拟器  Perf  日志摘录
+
+一、旧版升档验收航线 PGC 5064336（artifacts/release/v1.0.0-warp3/evidence/upgrade/flight-travel.log）
+1797721899.637 15745 15745 I SpaceTraveler: WARP-APPROACH: 段=拉线闪白（剩余 0.39 s / 模型=true 类型=团 世界=true 可见=true / 中心=(0.00, 1.65, -1000.26) 距离 1000.0 m / 放大 11.44× 填充 1.00 / 全角=150.00° / 透镜=0.81818175 / 曝光 1.00）
+1797721900.135 15745 15745 I SpaceTraveler: WARP-WAYPOINT: 到达 星系群 PGC 5064336（GALAXY_CLUSTER） → 下一级 (虚拟)未知星系-II-J121353-295528-JXHYR（GALAXY） · 档位降到 恒星际跃迁 · 速度 5203401759919.4 km/s · 原因 「星系团」是航点：降档到「星区跃迁」，转向「(虚拟)未知星系-II-J121353-295528-JXHYR」
+1797721901.049 15745 15745 I SpaceTraveler: WARP-APPROACH: 模型建件 8495 星 / 35520 顶点 / 17760 三角形 / 6 层 / 图集 32x32 / 贴图 36 ms / 网格 588 ms / 总 643 ms
+1797721917.001 15745 15745 I SpaceTraveler: WARP-APPROACH: 段=拉线闪白（剩余 0.29 s / 模型=true 类型=星系 世界=true 可见=true / 中心=(0.00, 1.65, -1000.26) 距离 1000.0 m / 放大 11.44× 填充 1.00 / 全角=150.00° / 透镜=0.81818175 / 曝光 1.00）
+1797721917.376 15745 15745 I SpaceTraveler: WARP-WAYPOINT: 到达 (虚拟)未知星系-II-J121353-295528-JXHYR（GALAXY） → 下一级 (虚拟)未知行星系-III-J113421-332508-AKQD3（PLANETARY_SYSTEM） · 档位降到 恒星际跃迁 · 速度 5203401759919.4 km/s · 原因 「星系」是航点：降档到「恒星际跃迁」，转向「(虚拟)未知行星系-III-J113421-332508-AKQD3」
+
+二、仅拆分模型时序后的中间版本 PGC 1014（actual.log）
+1797744323.944 13868 13868 I SpaceTraveler: EDITOR-HOST: 背景切换开始（第 1 次）
+1797744323.944 13868 13868 I SpaceTraveler: SKY-PROFILE: 母星系档 -> 虚空档（团内交接） 所在=团内虚空 团成员星系=1 天图星系=- 闪光切换=true 深空亮度=×1.60
+1797744344.211 13868 13868 I SpaceTraveler: EDITOR-HOST: 背景切换开始（第 2 次）
+1797744344.211 13868 13868 I SpaceTraveler: WARP-SKY: 窗口期提交程序化天 星系=chart:group/1014/g0 闪光切换=true
+1797744345.970 13868 13868 I SpaceTraveler: EDITOR-HOST: 背景切换开始（第 3 次）
+1797744346.105 13868 13868 I SpaceTraveler: GALAXY-SKY: 闪光时还没注册好，下一帧重试 星系=chart:group/1014/g0
+1797744346.298 13868 13868 I SpaceTraveler: EDITOR-HOST: 背景切换开始（第 4 次）
+1797744346.427 13868 13868 I SpaceTraveler: GALAXY-SKY: 闪光时还没注册好，下一帧重试 星系=chart:group/1014/g0
+1797744346.644 13868 13868 I SpaceTraveler: EDITOR-HOST: 背景切换开始（第 5 次）
+1797744346.785 13868 13868 I SpaceTraveler: GALAXY-SKY: 闪光时还没注册好，下一帧重试 星系=chart:group/1014/g0
+1797744346.980 13868 13868 I SpaceTraveler: EDITOR-HOST: 背景切换开始（第 6 次）
+1797744347.135 13868 13868 I SpaceTraveler: GALAXY-SKY: 闪光时还没注册好，下一帧重试 星系=chart:group/1014/g0
+1797744347.345 13868 13868 I SpaceTraveler: EDITOR-HOST: 背景切换开始（第 7 次）
+1797744347.465 13868 13868 I SpaceTraveler: GALAXY-SKY: 闪光时还没注册好，下一帧重试 星系=chart:group/1014/g0
+1797744347.751 13868 13868 I SpaceTraveler: EDITOR-HOST: 背景切换开始（第 8 次）
+1797744347.890 13868 13868 I SpaceTraveler: GALAXY-SKY: 闪光时还没注册好，下一帧重试 星系=chart:group/1014/g0
+1797744348.085 13868 13868 I SpaceTraveler: EDITOR-HOST: 背景切换开始（第 9 次）
+1797744348.227 13868 13868 I SpaceTraveler: GALAXY-SKY: 闪光时还没注册好，下一帧重试 星系=chart:group/1014/g0
+1797744348.404 13868 13868 I SpaceTraveler: EDITOR-HOST: 背景切换开始（第 10 次）
+1797744348.579 13868 13868 I SpaceTraveler: GALAXY-SKY: 闪光时还没注册好，下一帧重试 星系=chart:group/1014/g0
+1797744348.748 13868 13868 I SpaceTraveler: EDITOR-HOST: 背景切换开始（第 11 次）
+
+三、最终本地 Perf 包（single.log、hash5.txt）
+SHA-256  65c3af9be2d6a046973f147fbc6d0ece6e236725a2fd5aa0b6bfb6637ac7e25d
+BUILD SUCCESSFUL in 3m 42s
+JUnit XML  {"tests": 7305, "skipped": 1, "errors": 0, "failures": 0}
+
+四、启动页交互与两次冷启动（choice-final.log）
+LaunchState: COLD
+final-off-start checked True pid 23159
+final-off-after checked False pid 23159
+LaunchState: COLD
+final-off-reopen checked False pid 23666
+final-on-start checked False pid 23666
+final-on-after checked True pid 23666
+LaunchState: COLD
+final-on-reopen checked True pid 24191
+
+五、最终包 PGC 5064336 出发，目的为 PGC 1014（flight3.txt、flight3.log）
+13:51:54 target lock 星系群 PGC 1014 导航：已锁定 星系群 PGC 1014（星系团）
+13:51:56 route start 已开始 · 共 1 站 · 首站 星系群 PGC 1014
+13:55:27 route status ROUTE · 运行=false 阶段=FINISHED 航点=1/1 天体=— 动作=— 跳过=0 接近阶段=IDLE 停靠=false
+13:55:27 route draft ROUTE-DRAFT · 航点=0 运行=false 上次结束=true 跳过=0 · —
+1797745934.290 21390 21390 I SpaceTraveler: WARP-APPROACH: 段表=团成员展开→淡出→换天 目标=chart:group/1014
+1797745934.389 21390 21962 I SpaceTraveler: WARP-APPROACH: 后台烘焙及上传 目标=chart:group/1014 耗时=98ms
+1797745934.433 21390 21390 I SpaceTraveler: WARP-APPROACH: 分帧装配 目标=chart:group/1014 星点=662 层数=2 最长=4ms
+1797745936.336 21390 21390 I SpaceTraveler: GALAXY-DEPARTURE: 开始 星系=chart:group/5064336/g0 起点 14.0 m（全角 24.2°） → 10111 m（<0.034°/px）
+1797745936.756 21390 21390 I SpaceTraveler: WARP-APPROACH: 模型建件 5574 星 / 22296 顶点 / 11148 三角形 / 1 层 / 图集 32x32 / 贴图 41 ms / 网格 245 ms / 总 317 ms
+1797745936.864 21390 21390 I SpaceTraveler: GALAXY-DEPARTURE: 模型就绪 星系=chart:group/5064336/g0 方位=(0.08, -0.06, 1.00) 世界=true
+1797746008.420 21390 21390 I SpaceTraveler: WARP-APPROACH: 段=过站（剩余 3.72 s / 模型=true 类型=团 世界=true 可见=true / 中心=(-12.75, 10.81, -159.48) 天球半径 1000.0 m / 放大 0.14× 填充 0.00 / 全角=5.21° / 透镜=0.81818175 / 曝光 1.00）
+1797746012.140 21390 21390 I SpaceTraveler: WARP-APPROACH: 段=换天（剩余 0.01 s / 模型=true 类型=团 世界=true 可见=false / 中心=(-12.75, 10.81, -159.48) 天球半径 1000.0 m / 放大 1.24× 填充 1.00 / 全角=44.00° / 透镜=0.81818175 / 曝光 0.00）
+1797746012.193 21390 21390 I SpaceTraveler: SKY-PROFILE: 程序化档 -> 虚空档（团内交接） 所在=团内虚空 团成员星系=1 天图星系=- 闪光切换=false 深空亮度=×1.60
+1797746012.203 21390 21390 I SpaceTraveler: WARP-WAYPOINT: 到达 星系群 PGC 1014（GALAXY_CLUSTER） → 下一级 (虚拟)未知星系-II-J054506-391157-KKJ10（GALAXY） · 档位降到 星区跃迁 · 速度 54153221225052.5 km/s · 原因 「星系团」是航点：降档到「星系内跃迁」，转向「(虚拟)未知星系-II-J054506-391157-KKJ10」
+1797746012.205 21390 21390 I SpaceTraveler: WARP-APPROACH: 段表=星系放大→白闪→换天 目标=chart:group/1014/g0
+1797746013.882 21390 21962 I SpaceTraveler: WARP-APPROACH: 后台烘焙及上传 目标=chart:group/1014/g0 耗时=1675ms
+1797746014.327 21390 21390 I SpaceTraveler: WARP-APPROACH: 分帧装配 目标=chart:group/1014/g0 星点=2171 层数=8 最长=23ms
+1797746016.245 21390 21806 I SpaceTraveler: GALAXY-SKY: 后台注册完成 键=chart:group/1014/g0|r27|h0 线程=galaxy-sky-register 耗时=2266 ms
+1797746030.113 21390 21390 I SpaceTraveler: WARP-APPROACH: 段=原地放大（剩余 2.34 s / 模型=true 类型=星系 世界=true 可见=true / 中心=(-12.75, 10.81, -159.48) 天球半径 1000.0 m / 放大 1.00× 填充 0.00 / 全角=36.15° / 透镜=0.81818175 / 曝光 1.00）
+1797746031.890 21390 21390 I SpaceTraveler: WARP-APPROACH: 段=拉线闪白（剩余 0.56 s / 模型=true 类型=星系 世界=true 可见=true / 中心=(-12.75, 10.81, -159.48) 天球半径 1000.0 m / 放大 11.44× 填充 1.00 / 全角=150.00° / 透镜=0.81818175 / 曝光 1.00）
+1797746032.422 21390 21390 I SpaceTraveler: WARP-APPROACH: 段=换天（剩余 0.03 s / 模型=true 类型=星系 世界=true 可见=false / 中心=(-12.75, 10.81, -159.48) 天球半径 1000.0 m / 放大 11.44× 填充 1.00 / 全角=150.00° / 透镜=0.81818175 / 曝光 1.00）
+1797746032.423 21390 21390 I SpaceTraveler: EDITOR-HOST: 背景切换开始（第 2 次）
+1797746032.423 21390 21390 I SpaceTraveler: WARP-SKY: 窗口期提交程序化天 星系=chart:group/1014/g0 闪光切换=true
+1797746032.487 21390 21390 I SpaceTraveler: GALAXY-SKY: bind ok（后台注册）键=chart:group/1014/g0|r27|h0 观察者R=8.15kpc h=0.00kpc
+1797746032.487 21390 21390 I SpaceTraveler: SKY-PROFILE: 已应用程序化档 全景底=false 星点=false 深空=false 星系=0 天图星系=chart:group/1014/g0 等天图=-
+1797746032.487 21390 21390 I SpaceTraveler: EDITOR-HOST: 背景切换已执行（盖满=1.00）
+1797746032.503 21390 21390 I SpaceTraveler: WARP-WAYPOINT: 到达 (虚拟)未知星系-II-J054506-391157-KKJ10（GALAXY） → 下一级 (虚拟)未知行星系-III-J054521-385740-30M1X（PLANETARY_SYSTEM） · 档位降到 恒星际跃迁 · 速度 5203401759919.4 km/s · 原因 「星系」是航点：降档到「恒星际跃迁」，转向「(虚拟)未知行星系-III-J054521-385740-30M1X」
+1797746032.712 21390 21390 I SpaceTraveler: EDITOR-HOST: 背景切换结束（闪光壳已揭开）
+1797746035.217 21390 21390 I SpaceTraveler: GALAXY-DEPARTURE: 开始 星系=chart:group/1014/g0 起点 14.0 m（全角 24.2°） → 10111 m（<0.034°/px）
+1797746035.521 21390 21390 I SpaceTraveler: WARP-APPROACH: 模型建件 5529 星 / 22116 顶点 / 11058 三角形 / 1 层 / 图集 32x32 / 贴图 62 ms / 网格 114 ms / 总 182 ms
+1797746035.563 21390 21390 I SpaceTraveler: GALAXY-DEPARTURE: 模型就绪 星系=chart:group/1014/g0 方位=(0.08, -0.06, 1.00) 世界=true
+
+六、从星系原地放大到换天后一秒的 FRAME 摘要（仅已记录的帧）
+1797746030.329 21390 21390 I SpaceTraveler: FRAME: 间隔=67 ms 帧体=16 ms（在等引擎 / 渲染） 明细：8ms@ST/warpSkyHandoff、4ms@ST/warpShear、4ms@ST/redshiftCurtainUpload、2ms@ST/cockpit、0ms@ST/updateHud、0ms@ST/advanceSession、0ms@ST/updateNavSphere、0ms@ST/renderTiers、0ms@ST/redshiftCurtainBuild、0ms@ST/starMap、0ms@ST/proceduralSky、0ms@ST/grabArbitration
+1797746031.450 21390 21390 I SpaceTraveler: FRAME: 间隔=83 ms 帧体=9 ms（在等引擎 / 渲染） 明细：5ms@ST/warpShear、5ms@ST/redshiftCurtainUpload、1ms@ST/warpSkyHandoff、1ms@ST/cockpit、0ms@ST/updateHud、0ms@ST/redshiftCurtainBuild、0ms@ST/advanceSession、0ms@ST/updateNavSphere、0ms@ST/renderTiers、0ms@ST/portholeFaceSide、0ms@ST/starMap、0ms@ST/proceduralSky
+1797746032.489 21390 21390 I SpaceTraveler: FRAME: 间隔=17 ms 帧体=50 ms（本帧逻辑偏重） 明细：48ms@ST/skyBackdrop、0ms@ST/updateHud、0ms@ST/cockpit、0ms@ST/warpSkyHandoff、0ms@ST/advanceSession、0ms@ST/updateNavSphere、0ms@ST/renderTiers、0ms@ST/portholeFaceSide、0ms@ST/warpShear、0ms@ST/starMap、0ms@ST/windowCull、0ms@ST/grabArbitration

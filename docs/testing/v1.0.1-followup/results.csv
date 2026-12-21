@@ -1,0 +1,28 @@
+﻿case,expected,result,evidence
+R23,旧版无偏好键，升级默认勾选，新版取消后冷启保持,PASS,"[['unchecked'], ['checked'], ['unchecked']]"
+R22,升级前后保留两扇舷窗,PASS,rc101/upgrade
+F01,无干扰超巡全停后 2、12、25 秒静止,PASS,stop/responses.jsonl
+F02,驾驶页全停后遥测与 UI 一致,PASS,beforeStop / result12 / result25 / extra.jsonl
+F04,手动接管后全停,PASS,route/responses.jsonl
+F06,PGC 1014 正常结束并持续静止,PASS,route/responses.jsonl
+F06V,PGC 1014 实际退档只播一次退入亚光速,PASS,捕获 [1797808723.463] / 退档 [1797808723.463] / 播报 [1797808723.527]
+F08,Sol 正常结束并持续静止,PASS,route/responses.jsonl
+F08V,Sol 实际退档只播一次退入亚光速,PASS,捕获 [1797808872.786] / 退档 [1797808872.786] / 播报 [1797808872.816]
+longFinal-gpu,网页视频播放无原生崩溃,PASS,longFinal/log.txt
+Y02-clip.mp4,定位并续播,REVIEW,"[('PAUSED', 4.2), ('PLAYING', 2.1)]"
+Y04-clip.mp4,定位并续播,REVIEW,"[('PAUSED', 6.0), ('PLAYING', 2.1)]"
+Q12-clip.mp4,定位并续播,REVIEW,"[('PLAYING', 1.8), ('PAUSED', 1.9), ('PLAYING', 3.0)]"
+Q14-clip.mp4,片尾重播,PASS,"[('ENDED', 12.0), ('PLAYING', 1.9)]"
+shortFinal-gpu,网页视频播放无原生崩溃,REVIEW,"[('12955', 'acetraveler:gpu')]"
+Y02-short.mp4,定位并续播,REVIEW,"[('PAUSED', 4.2), ('PLAYING', 4.2)]"
+Y04-short.mp4,定位并续播,REVIEW,"[('PAUSED', 6.0), ('PLAYING', 6.0)]"
+Q12-short.mp4,定位并续播,PASS,"[('PLAYING', 9.0), ('PAUSED', 9.0), ('PLAYING', 10.0)]"
+Q14-short.mp4,片尾重播,PASS,"[('ENDED', 12.0), ('PLAYING', 1.9)]"
+D02,short.mp4 离线续播逐秒读数,PASS,"目标 4.2 / [5.2, 6.3, 7.3, 8.3]"
+D03,short.mp4 离线续播逐秒读数,PASS,"目标 6.0 / [6.9, 7.9, 9.0, 10.0]"
+D04,short.mp4 离线续播逐秒读数,PASS,"目标 7.2 / [7.9, 8.9, 9.9]"
+D06,clip.mp4 离线续播逐秒读数,REVIEW,"目标 4.2 / [1.1, 2.1, 3.2, 4.2]"
+D07,clip.mp4 离线续播逐秒读数,REVIEW,"目标 6.0 / [1.1, 2.1, 3.2, 4.2]"
+D08,clip.mp4 离线续播逐秒读数,REVIEW,"目标 7.2 / [0.9, 1.9, 2.9]"
+P02,对照窗的中心、朝向与尺寸相同,PASS,windowBefore/P02.png / windowAfter/P02.png
+P03,对照窗的中心、朝向与尺寸相同,PASS,windowBefore/P03.png / windowAfter/P03.png

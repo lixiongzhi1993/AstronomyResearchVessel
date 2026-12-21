@@ -1,0 +1,4 @@
+Y04|暂停后确认 6 秒定位再播放|media open;4;media nav http://127.0.0.1:18925/page.html;6;media browser state;media webplay 180;4;media pause;1;media seek 0.5;2;media status;media play;2;media status;media close;tablet hide
+Y05|固定地球坐标白昼|porthole attach 1 front;porthole force room;land 38000000 2 20 110;sun phase 60;nav face window;5;face window body 3;5;status;shot
+Y06|原机位切到晨昏线|sun phase 0;4;face window body 3;6;status;shot
+Y07|恢复光照并以超巡进入驾驶页|sun phase auto;porthole force auto;planet 24 2;tier auto;lever 0.64;tablet show;tablet flight;4;status

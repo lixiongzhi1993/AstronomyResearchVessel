@@ -86,6 +86,10 @@ class MusicBoxTurntableRig private constructor(
      * 重建频率由 [PROGRESS_BUCKET_RAD] 量化控制（见 [setBandProgress]）。
      */
     private var progressEntity: ModelEntity? = null
+    private var bandsCenterM = Vec3.ZERO
+    private var arcGeneration = 0L
+
+    fun progressVisible() = progressEntity?.enabled == true
 
     /** 进度填色的材质（整机一份，重建网格时复用）。 */
     private val progressMaterial: UnlitMaterial? = MusicBoxAssets.createBandProgressMaterial()
@@ -98,18 +102,6 @@ class MusicBoxTurntableRig private constructor(
 
     /** 带上的文字绕极轴滚动的相位（弧度）：只在带显示时推进。 */
     private var bandSpinRad: Float = 0f
-
-    /**
-     * 唱片的**自转相位**（弧度），只用于把进度填色弧转到世界里的正确方位。
-     *
-     * ## 为什么填色要单独吃自转
-     *
-     * 带上的文字按设计只做缓慢滚动、不随唱片自转；而"播放进度"是**盘面上的扇区**：
-     * 起点随盘转、唱针（铃铛）世界固定。所以弧的几何写在"盘面本地经度"里，
-     * 必须再按 `自转 + 文字滚动` 转到世界，唱针端才会正好压在铃铛底下
-     * （2026-12-12 需求 4；判据见 [PlayheadMath]）。
-     */
-    private var playArcSpinRad: Float = 0f
 
     /** 带当前是否显示（同时决定要不要推进滚动相位）。 */
     private var bandsVisible: Boolean = false
@@ -129,6 +121,7 @@ class MusicBoxTurntableRig private constructor(
         var diameterM: Float = 0f
 
         /** 这颗星球当前加载的音频（**声源就在球心**，符合需求"音乐声源在天体内部"）。 */
+        var audioGeneration = 0L
         var audio: AudioResource? = null
 
         /** 播放控制器；换曲 / 停止时释放前要先 stop。 */
@@ -391,7 +384,7 @@ class MusicBoxTurntableRig private constructor(
      * 画当前曲目的播放进度填色弧（2026-12-12 需求 4）。
      *
      * @param bandIndex 曲目所在带序号
-     * @param startLongitudeRad 这首歌的起点经度（本地系，弧的**终点**）
+     * @param startLongitudeRad 这首歌的起点经度（球心平移系，固定在铃底）
      * @param progress `0..1`；`<= 0` 时隐藏填色
      */
     fun setBandProgress(bandIndex: Int, startLongitudeRad: Float, progress: Float) {
@@ -403,9 +396,9 @@ class MusicBoxTurntableRig private constructor(
             return
         }
         val sweep = PlayheadMath.fillSweepRad(clamped)
-        val bucket = (sweep / PROGRESS_BUCKET_RAD).toInt()
+        val bucket = if (clamped == 1f) Int.MAX_VALUE else (sweep / PROGRESS_BUCKET_RAD).toInt()
         if (progressEntity != null && bucket == progressBucket && bandIndex == progressBandIndex) {
-            // 量化桶没变：位置 / 相位由 `setBandsCenter` / `applyBandSpin` 每帧写
+            // 桶内只跟随球心平移，绿色弧段不参与标题自转。
             return
         }
         // 重建：弧起点 = 唱针（起点经度 − 2π·p），扫角 = 2π·p
@@ -418,27 +411,26 @@ class MusicBoxTurntableRig private constructor(
                 startLongitudeRad = arcStart,
                 sweepRad = sweep,
                 segments = segments,
-                name = "MusicBoxProgress_$bandIndex",
+                name = "MusicBoxProgress_${bandIndex}_${++arcGeneration}",
             ) ?: return
         val entity = runCatching {
             ModelEntity(mesh = mesh, material = material).apply { setName("MusicBoxProgress") }
-        }.getOrNull()
+        }.onFailure { Log.w(TAG, "MUSICBOX: 创建播放进度实体失败", it) }.getOrNull()
         if (entity == null) {
             runCatching { mesh.close() }
             return
         }
         entity.components[TransformComponent::class.java]?.let { transform ->
             val scale = playbackScale
-            transform.setPosition(Vector3(0f, 0f, 0f))
+            transform.setPosition(bandsCenterM.toVector3())
             transform.setScaleVector(Vector3(scale, scale, scale))
         }
-        val previous = progressEntity
         root.addChild(entity)
-        previous?.let { runCatching { it.destroy() } }
+        entity.enabled = true
+        hideBandProgress()
         progressEntity = entity
         progressBucket = bucket
         progressBandIndex = bandIndex
-        applyBandSpin()
     }
 
     /** 隐藏进度填色（拿起铃铛 / 放回北极 / 切歌等待中）。 */
@@ -459,6 +451,7 @@ class MusicBoxTurntableRig private constructor(
      * @param bodyLocalCenterM 焦点天体球心（相对根，米）
      */
     fun setBandsCenter(bodyLocalCenterM: Vec3) {
+        bandsCenterM = bodyLocalCenterM
         bandRings.forEach { ring ->
             runCatching {
                 ring.components[TransformComponent::class.java]?.setPosition(bodyLocalCenterM.toVector3())
@@ -485,22 +478,6 @@ class MusicBoxTurntableRig private constructor(
         bandRings.forEach { ring ->
             runCatching { ring.components[TransformComponent::class.java]?.setQuaternion(quat) }
         }
-        // 进度弧与带同一份滚动相位，再叠加唱片自转（弧是盘面上的扇区，见 [playArcSpinRad]）
-        progressEntity?.let { entity ->
-            val arcHalf = (bandSpinRad + playArcSpinRad) * 0.5f
-            val arcQuat = com.pico.spatial.core.math.Quat(0f, sin(arcHalf), 0f, cos(arcHalf))
-            runCatching { entity.components[TransformComponent::class.java]?.setQuaternion(arcQuat) }
-        }
-    }
-
-    /**
-     * 每帧写入唱片自转相位（只影响进度填色弧的方位，不影响带文字的滚动）。
-     *
-     * @param spinRad 唱片自转角（弧度）
-     */
-    fun setPlayArcSpin(spinRad: Float) {
-        playArcSpinRad = spinRad
-        applyBandSpin()
     }
 
     /**
@@ -685,11 +662,16 @@ class MusicBoxTurntableRig private constructor(
         try {
             return runCatching {
                 stopAudio(recordId)
+                val ticket = visual.audioGeneration
                 val resource = AudioResource.load(
                     "$recordId-${absolutePath.hashCode()}",
                     absolutePath,
                     LoadType.FROM_STORAGE,
                 )
+                if (!alive || records[recordId] !== visual || ticket != visual.audioGeneration) {
+                    resource.close()
+                    return false
+                }
                 visual.audio = resource
                 true
             }.onFailure {
@@ -771,18 +753,27 @@ class MusicBoxTurntableRig private constructor(
     }
 
     /** 暂停（铃铛被拿起时用）。 */
-    fun pauseAudio(recordId: String) {
-        records[recordId]?.player?.let { player -> runCatching { player.pause() } }
+    fun pauseAudio(recordId: String): Boolean {
+        val player = records[recordId]?.player ?: return false
+        return runCatching { player.pause() }.isSuccess
     }
 
     /** 恢复。 */
-    fun resumeAudio(recordId: String) {
-        records[recordId]?.player?.let { player -> runCatching { player.resume() } }
+    fun resumeAt(recordId: String, progress: Float): Boolean {
+        val player = records[recordId]?.player ?: return false
+        return runCatching {
+            val duration = player.getDuration()
+            if (duration <= 0L) return false
+            player.seekTo((duration * progress).toLong().coerceIn(0L, duration - 1))
+            player.resume()
+            true
+        }.onFailure { Log.w(TAG, "MUSICBOX: 续播失败 $recordId", it) }.getOrDefault(false)
     }
 
     /** 停掉某颗星球的播放并释放资源。 */
     fun stopAudio(recordId: String) {
         val visual = records[recordId] ?: return
+        visual.audioGeneration++
         runCatching { visual.player?.stop() }
         visual.player = null
         runCatching { visual.audio?.close() }
@@ -919,6 +910,7 @@ class MusicBoxTurntableRig private constructor(
         if (!alive) return
         alive = false
         records.values.forEach { visual ->
+            visual.audioGeneration++
             runCatching { visual.player?.stop() }
             runCatching { visual.audio?.close() }
             visual.texture?.close()
@@ -930,8 +922,7 @@ class MusicBoxTurntableRig private constructor(
         instrument = null
         runCatching { bell?.destroy() }
         bell = null
-        runCatching { progressEntity?.destroy() }
-        progressEntity = null
+        hideBandProgress()
         runCatching { progressMaterial?.close() }
         ringBySlot.values.forEach { ring -> runCatching { ring.destroy() } }
         runCatching { orbitLineMaterial?.close() }

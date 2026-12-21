@@ -1,0 +1,5 @@
+﻿run,case,target,route,skipped,gear,km_per_s,distance_AU,readings
+fullFinal,B06,PGC 1014,FINISHED,0,SUBLIGHT,0.0,0.00000,2
+fullFinal,B07,Sol,FINISHED,0,SUBLIGHT,0.0,0.00930,2
+normal,N05,PGC 1014,FINISHED,0,SUBLIGHT,0.0,0.00000,2
+normal,N06,Sol,FINISHED,0,SUBLIGHT,0.0,0.00930,2

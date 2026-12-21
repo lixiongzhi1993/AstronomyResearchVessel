@@ -122,13 +122,20 @@ class StableRoomTest {
         assertEquals(listOf(final), room.update(scan(final), 19500)!!.walls)
     }
 
-    @Test fun headReferenceJumpRequestsAScanWhileSmallMotionAndLongBreaksDoNot() {
-        val monitor = com.spacetraveler.room.adapter.RoomMonitor()
-        assertFalse(monitor.referenceJump(Vec3.ZERO, Vec3.FORWARD, 0L))
-        assertFalse(monitor.referenceJump(Vec3.RIGHT * .02f, Vec3.FORWARD, 16_000_000L))
-        assertTrue(monitor.referenceJump(Vec3.RIGHT * .02f, Vec3.RIGHT, 32_000_000L))
-        assertTrue(monitor.referenceJump(Vec3.RIGHT, Vec3.RIGHT, 48_000_000L))
-        assertFalse(monitor.referenceJump(Vec3.ZERO, Vec3.FORWARD, 1_000_000_000L))
+    @Test fun headMotionOnlyExpeditesTheNextIdleReferenceCheck() {
+        val state = RoomCalibration()
+        fun checkMotion(p: Vec3, f: Vec3, time: Long, expedited: Boolean) {
+            state.nextCheck = 800
+            state.observeHead(p, f, time)
+            assertEquals(if (expedited) 0L else 800L, state.nextCheck)
+            assertFalse(state.pending)
+            assertFalse(state.recall)
+        }
+        checkMotion(Vec3.ZERO, Vec3.FORWARD, 0L, false)
+        checkMotion(Vec3.RIGHT * .02f, Vec3.FORWARD, 16_000_000L, false)
+        checkMotion(Vec3.RIGHT * .02f, Vec3.RIGHT, 32_000_000L, true)
+        checkMotion(Vec3.RIGHT, Vec3.RIGHT, 48_000_000L, true)
+        checkMotion(Vec3.ZERO, Vec3.FORWARD, 1_000_000_000L, false)
     }
 
     @Test fun changingChairNeverBlocksStableSecondObjectOrWall() {

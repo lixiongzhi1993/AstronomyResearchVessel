@@ -57,6 +57,8 @@ import com.spacetraveler.starmap.immersive.ImmersiveTier
 import com.spacetraveler.starmap.immersive.layerZoom
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.launch
 
 /**
  * 沉浸式立方体星图的**组合根**：会话状态机 → 场景装配 → 实体层。
@@ -118,6 +120,8 @@ class ImmersiveStarMapHost(
     private val appContext: Context = context.applicationContext
 
     private var rig: ImmersiveStarMapRig? = null
+    private var building: ImmersiveStarMapRig? = null
+    private var staggerHidden = false
     private var content: SpatialViewContent? = null
 
     private var anchor = ImmersiveAnchor(Vec3.ZERO)
@@ -259,8 +263,9 @@ class ImmersiveStarMapHost(
      *
      * @param content `SpatialView` 的内容容器（场景重建时会换成新对象）
      */
-    fun attachContent(content: SpatialViewContent) {
+    fun attachContent(content: SpatialViewContent, staggerHidden: Boolean = false) {
         if (released) return
+        this.staggerHidden = staggerHidden
         this.content = content
         ensureRig()
     }
@@ -605,6 +610,8 @@ ull = 没有手柄位姿。
         released = true
         inputStrip = null
         search.endHudInput()
+        runCatching { building?.dispose() }
+        building = null
         runCatching { rig?.dispose() }
             .onFailure { Log.w(TAG, "IMMERSIVE: 释放实体失败 -> ${it.message}") }
         rig = null
@@ -652,7 +659,7 @@ ull = 没有手柄位姿。
 
     /** 建实体层（幂等；需要容器 + 锚点都就绪）。 */
     private fun ensureRig() {
-        if (rig != null || released) return
+        if (rig != null || building != null || released) return
         val sceneContent = content ?: return
         if (!anchorReady) return
         val created = ImmersiveStarMapRig(
@@ -661,16 +668,41 @@ ull = 没有手柄位姿。
             anchorM = anchor.centerM.toVector3(),
             scope = scope,
         )
-        runCatching { created.start() }
-            .onFailure {
-                Log.w(TAG, "IMMERSIVE: 星图建件失败，保持不显示 -> ${it.message}")
-                runCatching { created.dispose() }
-                return
+        building = created
+        if (staggerHidden && !visible) {
+            scope.launch {
+                while (building === created && !released) {
+                    awaitFrame()
+                    if (building === created) advanceAssembly(created, finish = false)
+                }
             }
-        created.bindInputStrip(inputStrip)
-        created.orient(anchor.rotation)
-        created.setVisible(visible)
-        rig = created
+        } else {
+            completePendingRig()
+        }
+    }
+
+    /** 飞行员请求放出时立即完成余项，避免把仍在分帧创建的实体层误判为不支持。 */
+    internal fun completePendingRig() {
+        building?.let { advanceAssembly(it, finish = true) }
+    }
+
+    private fun advanceAssembly(created: ImmersiveStarMapRig, finish: Boolean) {
+        try {
+            while (!created.buildNextPart()) {
+                if (!finish) return
+            }
+            created.bindInputStrip(inputStrip)
+            created.moveTo(anchor.centerM.toVector3())
+            created.orient(anchor.rotation)
+            created.setVisible(visible)
+            rig = created
+            building = null
+        } catch (failure: Exception) {
+            building = null
+            Log.w(TAG, "IMMERSIVE: 星图建件失败，保持不显示", failure)
+            runCatching { created.dispose() }
+            return
+        }
         Log.i(TAG, "IMMERSIVE: 实体层已建立（立方体中心 %.2f, %.2f, %.2f）".format(
             anchor.centerM.x, anchor.centerM.y, anchor.centerM.z,
         ))

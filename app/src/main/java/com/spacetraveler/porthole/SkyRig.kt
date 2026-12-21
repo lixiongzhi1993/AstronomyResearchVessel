@@ -166,6 +166,7 @@ internal class SkyRig(
      * 这扇窗的星尘网格。每扇窗一份，因为几何烘在**该窗的局部坐标**里（见 [updateStarDust]）。
      * `null` = 还没建出来（第一次真正飞起来时才建）。
      */
+    var dustStream: DynamicSkyMesh? = null
     var dustMesh: MeshResource? = null
 
     /** 系统天体层（主星 + 行星 impostor，世界级）；`null` = 还没建出来。 */

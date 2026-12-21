@@ -1,5 +1,7 @@
 package com.spacetraveler.media
 
+import kotlin.math.roundToLong
+
 /**
  * 播放阶段。命名对齐平台的 `CypressMediaPlayerCallback` 与官方样例的 `PlaybackState`，
  * 少一个 `BUFFERING`：平台回调没有 buffering 事件，自造一个只会变成永远停在那个状态。
@@ -274,13 +276,14 @@ class MediaSessionState {
         publish(snapshot.copy(positionMs = clamped))
     }
 
-    /** 进度条拖动：返回要 `seekTo` 的毫秒目标（片长未知时返回 null = 忽略）。 */
-    fun seekToFraction(fraction: Float): Long? {
-        if (snapshot.durationMs <= 0L) return null
+    /** 平台接受定位后才显示请求值，完成后的实际位置以 [onPositionTick] 为准。 */
+    fun seekToFraction(fraction: Float, submit: (Long) -> Boolean = { true }): Long? {
+        if (snapshot.durationMs <= 0L || !fraction.isFinite()) return null
         val target =
             (fraction.coerceIn(0f, 1f).toDouble() * snapshot.durationMs.toDouble())
-                .toLong()
+                .roundToLong()
                 .coerceIn(0L, snapshot.durationMs)
+        if (!submit(target)) return null
         // 播完之后拖动进度条：位置落在片尾之前就是"用户想从这里接着看"，
         // 所以 `ENDED → PAUSED`；不退这一格，下一次播放会走"从头播"，把刚拖到的位置丢掉
         // （2026-12-06 实测：`media seek 0.5` 后 `media play` 从 0 开始，进度只有 1.4 s）。

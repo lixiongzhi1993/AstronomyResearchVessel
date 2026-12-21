@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "SpaceTraveler 视频探测",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "扫描页面里的 <video>，把可接管的媒体地址与它在页面里的位置上报给宿主应用。",
   "browser_specific_settings": {
     "gecko": {

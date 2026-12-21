@@ -1,0 +1,6 @@
+F03|重新建立太阳系与接管条件|tablet hide;planet 24 2;3;tablet stop;route clear;target find 火星;hud item cockpit_gear;3;cockpit status;status
+F04|推杆接管与全停|route add 火星;route start;1;route status;cockpit lever 0.61;1;route status;status;cockpit status;tablet stop;2;status;route clear;hud item cockpit_gear
+F05|出发|tablet hide;porthole force auto;nav face window;4;route clear;target lock 星系群 PGC 1014;target angle;route draft;status;route start;3;route status;status
+F06|抵达|finish;route status;route draft;status;12;status;24;status
+F07|返航|route clear;target find Sol;target lock Sol;target angle;route start;3;route status;status
+F08|抵达太阳系|finish;route status;route draft;status;12;status;24;status

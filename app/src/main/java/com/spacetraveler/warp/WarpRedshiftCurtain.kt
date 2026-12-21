@@ -42,8 +42,7 @@ import kotlin.math.sqrt
  * 平台没有更新贴图像素的 API（KB C49：`TextureResource` 只有 `create(Bitmap)` /
  * `load` / `close`），每次换一张噪声图都要重建并重传，模拟器实测 800–919 ms。
  * 而顶点色本来就是这条通道里唯一的"逐顶点可变量"（`gpu-dual-path.mdc` 的模拟器版）。
- * 所以噪声写成 [noiseAt] 纯函数，按 10 Hz 烘进顶点色 —— 几何与颜色一起上载，
- * 代价与旧版一次性上载相同。
+ * 所以噪声写成 [noiseAt] 纯函数，按相位烘进顶点色。固定壳就绪后只更新颜色缓冲。
  *
  * ## 噪声为什么看起来"被向后拉"
  *
@@ -63,10 +62,18 @@ import kotlin.math.sqrt
  *
  * ## 线程与预算
  *
- * 纯函数，不碰 ECS。组合根按 [REBUILD_INTERVAL_SECONDS]（10 Hz）与
- * [REBUILD_BUDGET_SECONDS]（单次 ≤ 8 ms）两片交替重建 —— 见 [HalfTurn]。
+ * 纯函数，不碰 ECS。首建与回退时按 [HalfTurn] 交替提交两片。固定壳就绪后，
+ * 两片同相采样，最高 30 Hz，合计超过 [REBUILD_BUDGET_SECONDS] 时退避。
  */
 object WarpRedshiftCurtain {
+
+    /** 过站、捕获窗、模型装配空隙都属于同一次跃迁，不能随疾驰层一起撤下红移壳。 */
+    internal fun target(transit: Boolean, cruise: Boolean, arrival: Float, demo: Boolean): Float = when {
+        cruise -> 1f
+        transit -> arrival.coerceIn(0.48f, 1f)
+        demo -> arrival
+        else -> 0f
+    }
 
     /**
      * 顶点亮度整体系数：需求"透明度增加 30%"，加法混合下亮度就是不透明度，故乘 0.7。
@@ -124,7 +131,7 @@ object WarpRedshiftCurtain {
      *
      * @param tier 当前速度档
      * @param inTransit 是否在跃迁途中（充能 / 巡航都不算）
-     * @param approachPhase 逼近相位；`PERFORMANCE` 要天球与天体层，一律退出
+     * @param approachPhase 逼近相位；`PERFORMANCE` 转由 [target] 管理红移，不撤去整层
      */
     fun isActive(
         tier: ThrottleTier,
@@ -320,7 +327,7 @@ object WarpRedshiftCurtain {
     /**
      * 只建**一片**（前半球或后半球）。
      *
-     * 组合根把两片拆成两个网格交替重建（单次上载的顶点数减半，见
+     * 首建与回退路径把两片拆成两个网格交替重建（单次上载的顶点数减半，见
      * `docs/changes/2026-12-10-warp-curtain-rebuild-budget.md`），所以半片构建是正式入口；
      * [build] 只是"两片拼起来"的便捷重载（测试与调试读数用）。
      *
@@ -706,7 +713,8 @@ object WarpRedshiftCurtain {
      */
     class HalfTurn {
         /** 是否至少建过一片（首建走前片）。 */
-        private var built: Boolean = false
+        var built: Boolean = false
+            private set
 
         /** 上一次建的是不是**前片**（首建之后才有效）。 */
         var frontLast: Boolean = false

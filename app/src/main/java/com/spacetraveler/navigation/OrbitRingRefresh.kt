@@ -87,7 +87,7 @@ internal class OrbitRingRefreshGate(
             frameIndex == NO_FRAME_INDEX ||
                 drawnFrameIndex == NO_FRAME_INDEX ||
                 frameIndex - drawnFrameIndex >= ORBIT_RING_MIN_FRAME_GAP
-        val refresh = lockedChanged || (movedEnough && frameGapSatisfied)
+        val refresh = lockedChanged || drawnCount != ringCount || (movedEnough && frameGapSatisfied)
         if (refresh) {
             markDrawn(cruise, lockedPlanetName, ringCount, frameIndex)
         }

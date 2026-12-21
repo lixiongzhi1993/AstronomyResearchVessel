@@ -369,36 +369,46 @@ class ImmersiveStarMapRig(
     /** 最后一次建件耗时（毫秒，调试回执用）。 */
     private var lastBuildCostMs: Double = 0.0
 
-    /**
-     * 建根实体并开始建第一批图元。
-     *
-     * 微波背景贴图在后台解码，就绪后自动换材质（期间壳按顶点色画）。
-     */
-    fun start() {
-        rigRoot.setName("ImmersiveStarMap")
-        rigRoot.components[TransformComponent::class.java]?.setPosition(anchorM)
-        contentRoot.setName("ImmersiveStarMapContent")
-        rigRoot.addChild(contentRoot)
-        runCatching { content.addRoomEntity(rigRoot) }
-            .onFailure { Log.w(TAG, "IMMERSIVE: 星图根实体挂载失败 -> ${it.message}") }
+    private var nextPart = 0
 
-        textures.createSprites()
-        buildBars(ImmersiveChartParams.DEFAULT_CUBE_EDGE_M)
-        backdrop.build()
-        buildShell()
-        buildSelectionBall()
-        buildInterior()
-        buildCmbBall()
-        buildPreview()
-        buildPreviewSprites()
-        buildRing()
-        buildMenu()
-        buildHud()
-        buildHudBackdrop()
-        buildHudCursor()
-        buildHudHover()
-        buildHudThumb()
-        buildPanKnob()
+    /** 回舱时每次只建一组。未完成的子树始终隐藏，取消仍由 dispose 统一回收。 */
+    internal fun buildNextPart(): Boolean {
+        check(!released)
+        when (nextPart++) {
+            0 -> {
+                rigRoot.enabled = false
+                rigRoot.setName("ImmersiveStarMap")
+                rigRoot.components[TransformComponent::class.java]?.setPosition(anchorM)
+                contentRoot.setName("ImmersiveStarMapContent")
+                rigRoot.addChild(contentRoot)
+                content.addRoomEntity(rigRoot)
+                textures.createSprites()
+            }
+            1 -> buildBars(ImmersiveChartParams.DEFAULT_CUBE_EDGE_M)
+            2 -> backdrop.build()
+            3 -> buildShell()
+            4 -> buildSelectionBall()
+            5 -> buildInterior()
+            6 -> buildCmbBall()
+            7 -> buildPreview()
+            8 -> buildPreviewSprites()
+            9 -> buildRing()
+            10 -> buildMenu()
+            11 -> buildHud()
+            12 -> buildHudBackdrop()
+            13 -> buildHudCursor()
+            14 -> buildHudHover()
+            15 -> buildHudThumb()
+            16 -> buildPanKnob()
+            else -> {
+                finishAssembly()
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun finishAssembly() {
         // Spatial 6.2.8 组内按背景到前景排列。反向时背板也会把发光文字压暗。
         val order = DrawOrderGroup.create()
         listOf(hudBackdrop, hudHover, hud, hudThumb, panKnob, hudCursor).forEachIndexed { index, entity ->

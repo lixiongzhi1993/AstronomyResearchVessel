@@ -92,8 +92,8 @@
     "sha256": "4930d29c45cbfa6e2dafe25d454b9481c87974c8668c2dee7acc13c77a2eb389"
   },
   "hand": {
-    "fingerprint": "e656e9a117faee77736c1899ab9b3da2ee7e1ad816e92123e3c6d8d4aaedb272",
-    "sha256": "9fe0c02beddadca0b7b9e2c6e74980d93ef00fda473062455a48927682910c69"
+    "fingerprint": "392be20b58e75f5904c7774b6a3fa9f4fce9de091fce5e314247a8abe7430432",
+    "sha256": "f8cf7a49c9d4049ab6cd9b438c0fcefe2f14ee9877fa8f2291ba39f1e99287a4"
   },
   "there": {
     "fingerprint": "779242cf9399859555323461e1714e60924d861a455e804771563e2a20bda72c",
@@ -110,6 +110,10 @@
   "help": {
     "fingerprint": "15dd6946bda9e2ec0d5f8539206b525c01440731ffead32c20948f62d8494459",
     "sha256": "c149c48b0d315aaa225880705b6e8fc90adafb118c6def4d7d000b91fbaa809b"
+  },
+  "birdroam": {
+    "fingerprint": "63fe34701defbaa3dda7fc619b1f9b164b450a3b6b4aafc51a0c2b57881055cb",
+    "sha256": "d25ea219b462aa1b9de768d0018c82a08fb5988725ebeca244fbe988c692acc0"
   },
   "howmediaitema": {
     "fingerprint": "10ee97d520d1b1347e203ce1fcec2894ec28c603f1225b7f363c76efe3562eee",
@@ -1715,6 +1719,86 @@
     "fingerprint": "6d8fef4b2f0b502f3a67d32c3600cbc5737ab98ddbb226da96a18b2e33248429",
     "sha256": "f6181bf58f04bac9d79a0a25b44254716f631c5a5549846c9d8d4be1020be65f"
   },
+  "chatvoyagecompany": {
+    "fingerprint": "946c9c9eda02c55683bc8e80ad7a3c48c9432db33fccc9d9ea348564378821b8",
+    "sha256": "16dc8ba4ea3e839c5876128c3303c9660e060f430849063d64bd7dc419f83c52"
+  },
+  "chatvoyagesunrise": {
+    "fingerprint": "9839ce31410db0583767d238272225e17f5c05326d4ef17b53b76e1fe8e3af5c",
+    "sha256": "9aab24dc61fb1dd614572455443fc90821aaf906ab8b9ecdced02135fd545968"
+  },
+  "chatvoyageview": {
+    "fingerprint": "b94602a3ed1a93b25828b03c249653ddc56940668f06570d5bbec89d4a4fa8e6",
+    "sha256": "6e435a63b96f234848d9e25cc8b654dbc50b1ac916bf70f8787d2c61f11d6f2f"
+  },
+  "chatvoyagetrip": {
+    "fingerprint": "83e0f1ba5047999f73aef85a8ab7a3917f2c96dccb1536c7159548f69e493302",
+    "sha256": "2e09124ac16e41eed8900645e0d3bd5ebefc11e20dd8e654f4449c61d8eb6818"
+  },
+  "chatvoyagewish": {
+    "fingerprint": "6081892cb7a0e553b1967b201e6157cdc142e5128b18f135edcacf914195ad51",
+    "sha256": "bceffc68f280155bfd7808f89c0f48a9b437c89f7bb674b58dea8b62786dee7e"
+  },
+  "chatvoyagesilence": {
+    "fingerprint": "0dc045de9ebfd81c7a8c27acd3d920dc049485847c5f2afea288e931d572004f",
+    "sha256": "58b1212b2ac437c5d843840939741c504ad75be802529ce8db31d28ef4e9f1f6"
+  },
+  "chatvoyagelisten": {
+    "fingerprint": "4eef25b006a1ac1ca136dbe9ecd79e9fcaef81a468a16c75bc4640dbd2c19a85",
+    "sha256": "3753c1ac72654127e0981c042f429136a86ef91305918f0cd110e562a9be4207"
+  },
+  "chatvoyagerough": {
+    "fingerprint": "da477844c754f6b44abe5d81b512b594e1e8a2cea2c88cbabb17e4554b4628cd",
+    "sha256": "3e26b26837379adf576d4eace74b5dc8137cb04c868a4a1ff7c2380c335d789b"
+  },
+  "chatvoyagerest": {
+    "fingerprint": "08fbbc76afeb52d5e2111909d0e5f0d6ca95697feb9ad431efd340b7b0cb18ce",
+    "sha256": "d4e8ee3c975645d088416d61bbf6e9573a96259021f210b5dcefc54951569566"
+  },
+  "chatvoyagefocus": {
+    "fingerprint": "2c82d98e49507dc198915f8244a1855a7f8e1a164f512876bdcf318ae7e71799",
+    "sha256": "3173e96d6833dbaf4d37cd9970230b96d19524a9836c00bb83d7551b9fe1f2ce"
+  },
+  "chatvoyageagain": {
+    "fingerprint": "7a326da43e8337f4963b548a4a9e249bcb4c737a42494849901dfb0ef2e41503",
+    "sha256": "7b4d22af6e30ec8068125d3859ba17fdca177e1b61565546dc599a4160eeea15"
+  },
+  "chatvoyagemilestone": {
+    "fingerprint": "da6fb376ae1006225f20fa102170631fc90ce9de9e886f2c753972aae2dcf723",
+    "sha256": "36cf2bfdb601a1364dff7e7e6b3207a98a68b724563b836bd990146b0a36ffb8"
+  },
+  "chatvoyagepilots": {
+    "fingerprint": "465283bb41eeb8eb27717168b094cdf92b3db1a975d08aab2e9a71887af93aed",
+    "sha256": "081994a27f9402e5ca99fcd7298621d68f35a56e8007f61d5166f4ccb02440df"
+  },
+  "chatvoyagepair": {
+    "fingerprint": "4f787dc07728c35cb44e7b44fb8ea4101ea7ec5eaa9eff091a685a0fa9fca9a0",
+    "sha256": "09cb229cd74034c5caa0b82e4f72661325661efe5a8b35d448e7a7e09d0a020c"
+  },
+  "chatvoyagewings": {
+    "fingerprint": "8eb7b22b738a18bff2543ab89a59167849720f72cf14276a0046f65b7ef0d7c8",
+    "sha256": "27a2f071450266e025d412bbc4c210b9c9569a06dd03072cfc7fa361d8d271af"
+  },
+  "chatvoyagefeathers": {
+    "fingerprint": "da56d72d81878bfdedd336de7fcf15eda5da962aaad18ae030b9eef0d7f7fe2a",
+    "sha256": "c1ddfee54bbbdb34877a2cc0e62a7543b9b887da1de2827235bad9efa909c91c"
+  },
+  "chatvoyagememory": {
+    "fingerprint": "6ed285b8a83fef43e0fa0a2600f8519c9c3fd5c9d2b1b07dc8c4ee4111869d96",
+    "sha256": "aa8e6b7cd2d25f19c9b284ea62c10943551119cd91687a5a4092373ee2446812"
+  },
+  "chatvoyagegoodnight": {
+    "fingerprint": "1b97cea046d34c66b51a79a7fe7472208dea44efcfb15e269b7ba3d3e32f72db",
+    "sha256": "6f906d22faf2b9772f374e806a5be521fa8725bc34f1c2fa4c22f9be303486bf"
+  },
+  "chatvoyagewelcome": {
+    "fingerprint": "477109952efd2ff07cc7f1dd41b8524d63ee174fe84209ba637dd7d029e2d5cd",
+    "sha256": "6a93b3981aa7b8d5c17e123b2b27a48a3c4371aa9a137838b165112244f630c2"
+  },
+  "chatvoyagestorysky": {
+    "fingerprint": "221a0c1d0de44617595f522632a9a91cda1121adcd6b494f79ea675bf2546d99",
+    "sha256": "02dcc70f5ab7ee10e2e75ff73b475210546f39aca27e30106de5cf8aa8ff235f"
+  },
   "landing": {
     "fingerprint": "ff30b32c39551f867b0ad8e1d4a2102a5c4e83d799a5a3cb7be234e5d9a188cc",
     "sha256": "d9225e9163e9ba8708437cda1ee0c92c125bfb108dc32abcf0d3e11eed01e5d9"
@@ -2000,8 +2084,8 @@
     "sha256": "0fb9d73bfa43538f05fd425bc6bdcb01d86f55af3d4db7d1246325cc24b2683b"
   },
   "howplaybackitemk": {
-    "fingerprint": "321bebb56beb7d448d3755f263c6ff2ffced491bd33b33f1a98a90a06a764d8c",
-    "sha256": "70ba6c318c56d705cb8fd208bb40e25af85ce370a644762752621b28c6798d7b"
+    "fingerprint": "7875124d93bb654ef9a05f5855896cc2d9f8bc6a8b13063c1757f676e72ee5a7",
+    "sha256": "c834fb68749c19bc2949cfaa7572c99c42324bea067d6bedd5640ac5db294f80"
   },
   "howplaybackiteml": {
     "fingerprint": "dc409082076e934c1e57b259c761b4e6b94f40fa23879cfc05209f145e60403f",
@@ -2183,6 +2267,10 @@
     "fingerprint": "88114b95fc63c4685d8143bb488e2053f3465f9d873785f1f71923cfe8f91c7f",
     "sha256": "c342f12c6d6949c5986dec89b215c9a0d84ef2a9cd4a43862e433b4390782454"
   },
+  "perchmove": {
+    "fingerprint": "3f192a55bd348cb021e162a875fa5dea6fd2d75ffa84a807863fe6d92aa3107a",
+    "sha256": "5656da28c0251a78bb4d098bd43e5d8f9b8728421bd8fcbc013d962129edd59a"
+  },
   "howpetitema": {
     "fingerprint": "6235b38cdd8d0341f211f3ff2782f07a69b78d8f28e2e0e0dc81c4f0abba2780",
     "sha256": "55c8a29537515486a106454717619c8cfd4cb5420099a4209f481afbae6aca38"
@@ -2192,8 +2280,8 @@
     "sha256": "356b7f3b2b4b0d893bb91ed3b5672ffbd7550a37d47f621f336e858a8f25882b"
   },
   "howpetitemc": {
-    "fingerprint": "65ec6749cc94aba214a129165b2e75f9b4a670518f60d29e78e99c9b36f50567",
-    "sha256": "2bc8e60a2b86efe24bfee4e742b4d79f76b67479ff32714cd3c52c1d5026ff8f"
+    "fingerprint": "a4c205228be8ff98806c0f3354cf7666792a280338e735f1d9652a8f26ecd6ef",
+    "sha256": "2311a9051922d4a5e0031c5ec823c6d0cd64aaa9bc7b9cb86eeea9bba7a4be9d"
   },
   "howpetitemd": {
     "fingerprint": "9abb8e961763a3dd3c6c525d12e5360a896989b7d984b249856616a9ec88cd47",
@@ -2208,12 +2296,12 @@
     "sha256": "e746c3e68e8e89a94002bffc56156878372245f41234a511841d22bd832629f4"
   },
   "howpetitemg": {
-    "fingerprint": "754c2a987ff4f050ec9cbe16b3e7ac0232f93825aaa03a36463f4e1ccfbf7508",
-    "sha256": "04014b1564d67370f126ecd2d4639f591c901a1cd0d2b0a1f4df89148d276553"
+    "fingerprint": "9760da35e41dc407e791fb7ceb563541e8302433edb10fb35d05c1e7d9e1b00d",
+    "sha256": "62ebc16344d31fefb680bb05a8d4f1ac55d6742f4947c29293944017e4211c85"
   },
   "howpetitemh": {
-    "fingerprint": "d2bd28778be10b7d3e6b68786aba3889eb4584342fd5cde400a928eccb728d18",
-    "sha256": "4a76d025e285c239a662b5b5a0aa5d5eefcffa69b004f0fad1504660cf8ac525"
+    "fingerprint": "83c3da9850b966bdd29214083c3fb27c4040d73cc494055121d87c2357b80a8f",
+    "sha256": "b8509d9a4f5423d9b19b074657a7f2982e4d011c7a124aaeb80e3005626c4d22"
   },
   "howpetitemi": {
     "fingerprint": "7d2553a7473f13856d961efc98dd96079aed4af965960201a75c7b7c962c93ef",
@@ -3288,12 +3376,12 @@
     "sha256": "30948c4f94959273ff96629a7f19c8f1159ea8a83345a6575e101226d6ebd618"
   },
   "howpracticeitemio": {
-    "fingerprint": "54eec8ee02f24443afca23b16fd884a2affdb3ed640019e4ca5e1dee4091b03a",
-    "sha256": "cea8fe8e5982ed636dcc4284cba11005f283d940bee63766e6802eebb9f4c2d1"
+    "fingerprint": "2b82937bde3281c3528b42c0068ae9a8cf981c5dcf118784387bd24e9bab1e5e",
+    "sha256": "8bb559df15f2bb17b8e6c84676b531d9b1dda54f631debae2f6c925e46d43f65"
   },
   "howpracticeitemip": {
-    "fingerprint": "1188761d9b1c8922dc366748286196904b61d900fd6cff108b54510b67788367",
-    "sha256": "2b9d11edada9807d71b7ce0b5ce730103983ce01bab74d21fca144a21319912a"
+    "fingerprint": "546120b08cf20566aaaf0cd65a552598b6e2f29ab8d884cceb1e17fd116a9ff8",
+    "sha256": "b2878f7d77221ce834abbbac01a36c8086339d6d68a289bac79566c4780ef170"
   },
   "howpracticeitemiq": {
     "fingerprint": "775a455a744e8fb5163edd786df904d06c54ee8ae0e2d4dae140390491426b30",
@@ -4000,16 +4088,16 @@
     "sha256": "4a6b9a6d5de451adc95d629800429e878d026b821d7c81abb1461e7419364dc0"
   },
   "discseek": {
-    "fingerprint": "12ed07e524c49c14dc4bd625014a206f86c489e29106bda5e3b410c07cc35306",
-    "sha256": "161edc52ef6e51eb302544d40c9605a0595288804ea71ed79ef552507ed795b2"
+    "fingerprint": "60fce33c0e7fa972690b29c9763ed9c339413b7c7a3a5e81d954528b9b02a61a",
+    "sha256": "d89013f27b7ace686fb7772d2432e4fd8d04ee8325d2e5fe15ce3c63b8fa42b2"
   },
   "discstart": {
-    "fingerprint": "e06137c5f87f7add04eb5a2e083139a54750088c22418d36616bcaa27ff1c6d1",
-    "sha256": "b6e74575cabdb94d648bd7a6bd9dfe5f4db4e4fbdcd755942aab4d4ec638d4ac"
+    "fingerprint": "57abb88d7c740dae0b8a43171fb4cbd5569da99c5d4bef848ae9f4f5d171da38",
+    "sha256": "ae441bc2767bd88144f729cabe3df5fef3388021835ce8b17d5e35085fec5578"
   },
   "discgreen": {
-    "fingerprint": "060f6bf8e428bd2f167af36839a97c6ca4cf37dbf007f02e06286617ed8b22e7",
-    "sha256": "9c60dee9ffe06c9f85797e3e11e91608b34b1b1e84a29476b3b868005e479db7"
+    "fingerprint": "0cef2f137ef2e44e1339609b77690c5e15d02d5bda01978e85a0ae9a02a56acf",
+    "sha256": "7701662e0e79b996662688e77ab806fcd79d5a72b1485ef9eebd535c31303a2a"
   },
   "discwait": {
     "fingerprint": "bf908b7dff45b6c8665354c9d09f28bf6206adcd5212db9807a901100641bdbc",
@@ -4024,8 +4112,8 @@
     "sha256": "2c3c2230a0ac9df44e8ae32007eecb2beb54c43393ee4026ee438b4bd20db7c4"
   },
   "discfreeze": {
-    "fingerprint": "1354153722843f95ff9f1a61e8fd71878578b8c0346ae43e6c8de6625e5593ea",
-    "sha256": "4fbb879bd47ff4afe7e3511f5b04a3ce6a30f85f6bfc981ba7f3606abe113bce"
+    "fingerprint": "99d5c49a16141bc936c005eb7551f850ee4ef51908587b958771d8fd96578db8",
+    "sha256": "a51d4ef56b4a609b21fdcf304def18fc15878e89d344d95418a7ecf43fce7e7d"
   },
   "discspin": {
     "fingerprint": "3928856a1e0d4847a7fdf459756da29505e87359380d5caf624bce1df17af10b",

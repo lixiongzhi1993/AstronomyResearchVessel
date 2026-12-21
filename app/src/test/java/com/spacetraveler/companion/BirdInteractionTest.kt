@@ -7,6 +7,31 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BirdInteractionTest {
+    @Test fun switchesAndGapsShareOneTwentySecondWindow() {
+        val clock = CompanionTaskClock()
+        clock.enter(CompanionTask.COME_WAIT)
+        fun step(dt: Float, kind: CompanionHandKind?): Boolean {
+            clock.advance(dt)
+            return clock.followHand(kind, dt)
+        }
+        assertTrue(step(2f, CompanionHandKind.INDEX_POINT))
+        assertEquals(CompanionTask.FINGER_ORBIT, clock.phase)
+        assertTrue(step(.1f, CompanionHandKind.BACK_UP))
+        assertEquals(CompanionTask.HAND_PERCH, clock.phase)
+        assertTrue(step(.1f, null))
+        assertEquals(CompanionTask.HAND_PERCH, clock.phase)
+        assertTrue(step(3f, null))
+        assertEquals(CompanionTask.COME_WAIT, clock.phase)
+        assertTrue(step(14.7f, CompanionHandKind.INDEX_POINT))
+        assertEquals(CompanionTask.FINGER_ORBIT, clock.phase)
+        assertEquals(.1f, clock.handRemaining, .001f)
+        assertFalse(step(.11f, CompanionHandKind.PALM_UP))
+        assertTrue(clock.renew(Intent.COME))
+        assertEquals(20f, clock.handRemaining, 0f)
+        clock.enter(CompanionTask.PERCH_FLY)
+        assertFalse(step(.1f, CompanionHandKind.INDEX_POINT))
+    }
+
     @Test fun repeatExtendsCurrentPhaseOnly() {
         val clock = CompanionTaskClock()
         for ((intent, phases) in mapOf(

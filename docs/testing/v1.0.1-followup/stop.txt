@@ -1,0 +1,3 @@
+F00|进入座舱|restart;panel hide;tablet hide;10;porthole attach 1 front;porthole force auto;nav face window;5;status
+F01|无干扰超巡全停|tier auto;planet 1 5;lever 0.58;4;status;tablet stop;2;status;10;status;13;status
+F02|准备驾驶页点击|planet 1 5;tier auto;lever 0.58;tablet show;tablet flight;4;status;tablet status

@@ -1,0 +1,38 @@
+﻿case,expected,result,source
+R03,教程冷启保持取消,PASS,deniedscreen
+R03,教程冷启保持取消,PASS,persistscreen
+R15,火星完成,PASS,release/arrival3-ui.json
+R19A,跨团航线结束,PASS,release/postPGC.log
+R22,升级保留两扇窗,PASS,upgrade/postUpgrade-ui.json
+R23,升级前后教程选择一致,REVIEW,upgrade/postUpdateStart-ui.json
+R24,新版再次保存成功,PASS,upgrade/verifyRestart-ui.json
+R20a,退出时选择 slow,PASS,artifacts\rc101\release\end.log
+R20b,播报与档位同步且未重复,REVIEW,artifacts\rc101\release\end.log
+R20a,退出时选择 slow,PASS,artifacts\rc101\aux\profile\log.txt
+R20b,播报与档位同步且未重复,REVIEW,artifacts\rc101\aux\profile\log.txt
+R20a,退出时选择 slow,PASS,artifacts\rc101\aux\retest\log.txt
+R20b,播报与档位同步且未重复,REVIEW,artifacts\rc101\aux\retest\log.txt
+R20a,退出时选择 slow,PASS,artifacts\rc101\aux\control\log.txt
+R20b,播报与档位同步且未重复,REVIEW,artifacts\rc101\aux\control\log.txt
+L3,切换保持窗口且自动到期,PASS,clean/L3
+L4,栖杆垂直位移 12 cm 再复位,PASS,clean/L4
+L5,改写语句逐一命中且无唤醒词忽略,PASS,clean/L5
+BIRD1,非固定巡游航点与物体停留,PASS,aux/patrol.log
+HE05,命中与脱靶的显示状态序列,PASS,aux/retry.log
+T28,运行、完成、零跳站、清空草稿,PASS,profile
+S12,运行、完成、零跳站、清空草稿,PASS,retest
+V15,运行、完成、零跳站、清空草稿,PASS,control
+V16,运行、完成、零跳站、清空草稿,PASS,control
+X01,两次复扫就绪,PASS,supplement
+X21,在火星航线运行中实际接管,PASS,supplement
+X22,在火星航线运行中实际接管,PASS,supplement
+X21,运行中拒绝删除,PASS,supplement
+X22,手动杆位与全停,REVIEW,supplement
+video-gpu,媒体播放不出现进程崩溃,REVIEW,video/log.txt
+isolate-gpu,媒体播放不出现进程崩溃,REVIEW,isolate/log.txt
+X03,亚光速可全停,PASS,aux/stopped-ui.json
+Z02,驾驶页超巡全停后为零速,REVIEW,aux/cruiseResult-ui.json
+W01,桌面沙盘装配并切换图层,PASS,desktop
+Y02,网页视频控制与捏合后控制条显示,PASS,video
+Y04,定位 6 秒且恢复后从定位处继续,REVIEW,verify
+M10,捏停和钳位测试全部通过,PASS,aux/pinch.log

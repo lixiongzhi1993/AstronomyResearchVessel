@@ -64,18 +64,18 @@ class MusicBoxPlaybackTest {
     }
 
     @Test
-    fun `铃铛放上有效带 - 两秒后开始播放且带起点比例`() {
+    fun `铃铛放上有效带 - 两秒后从头播放`() {
         val session = PlaybackSession("rec-a", trackCount = 3)
         session.focus(nowMs = 0L)
         session.onBellGrabbed(nowMs = 100L)
-        val placement = session.placeBell(nowMs = 200L, bandIndex = 0, seekFraction = 0.25f)
+        val placement = session.placeBell(nowMs = 200L, bandIndex = 0)
         assertTrue(placement is PlaybackSession.PlacementResult.Accepted)
         assertEquals(BellState.ARMED, session.state)
         assertTrue("1.9 秒还没到播放", session.update(2_199L).isEmpty())
         val effects = session.update(2_200L)
         val start = effects.filterIsInstance<PlaybackEffect.StartTrack>().singleOrNull()
         assertEquals(0, start?.trackIndex)
-        assertEquals(0.25f, start?.seekFraction ?: -1f, 1e-5f)
+        assertEquals(0f, start?.seekFraction ?: -1f, 1e-5f)
         assertEquals(BellState.PLAYING, session.state)
     }
 
@@ -83,7 +83,7 @@ class MusicBoxPlaybackTest {
     fun `播放中不缩时 - 停播后才开始计十秒`() {
         val session = PlaybackSession("rec-a", trackCount = 3)
         session.focus(nowMs = 0L)
-        session.placeBell(nowMs = 0L, bandIndex = 0, seekFraction = 0f)
+        session.placeBell(nowMs = 0L, bandIndex = 0)
         session.update(2_000L)
         assertEquals(BellState.PLAYING, session.state)
         assertTrue("播放中时间再久也不缩", session.update(60_000L).isEmpty())
@@ -94,7 +94,7 @@ class MusicBoxPlaybackTest {
     fun `单曲循环结束时重播同一首`() {
         val session = PlaybackSession("rec-a", trackCount = 3, mode = RecordPlaybackMode.SINGLE_LOOP)
         session.focus(nowMs = 0L)
-        session.placeBell(nowMs = 0L, bandIndex = 0, seekFraction = 0f)
+        session.placeBell(nowMs = 0L, bandIndex = 0)
         session.update(Throwaway.ARM_MS)
         val effects = session.onTrackFinished(5_000L)
         assertEquals(PlaybackEffect.RestartTrack(0), effects.singleOrNull())
@@ -104,7 +104,7 @@ class MusicBoxPlaybackTest {
     fun `折返模式结束时停两秒再切下一首并让铃铛滑过去`() {
         val session = PlaybackSession("rec-a", trackCount = 3, mode = RecordPlaybackMode.PING_PONG_ALL)
         session.focus(nowMs = 0L)
-        session.placeBell(nowMs = 0L, bandIndex = 0, seekFraction = 0f)
+        session.placeBell(nowMs = 0L, bandIndex = 0)
         session.update(Throwaway.ARM_MS)
         assertEquals(BellState.PLAYING, session.state)
         val stopping = session.onTrackFinished(5_000L)
@@ -122,7 +122,7 @@ class MusicBoxPlaybackTest {
     fun `被新唱片顶替立即缩回 - 不给十秒缓冲`() {
         val session = PlaybackSession("rec-a", trackCount = 3)
         session.focus(nowMs = 0L)
-        session.placeBell(nowMs = 0L, bandIndex = 0, seekFraction = 0f)
+        session.placeBell(nowMs = 0L, bandIndex = 0)
         session.update(Throwaway.ARM_MS)
         val effects = session.cancelImmediately()
         assertTrue(effects.contains(PlaybackEffect.StopAudio))

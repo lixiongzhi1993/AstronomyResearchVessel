@@ -352,6 +352,42 @@ class FlightSessionTierTest {
     }
 
     @Test
+    fun `普通超巡全停退出最低速而不丢失倍率与目标`() {
+        val session = FlightSession()
+        val target = WarpTarget("next", "目标", WarpTargetKind.PLANETARY_SYSTEM, Vec3.FORWARD, 50.0)
+        assertTrue(session.lockTarget(target))
+        session.setTier(ThrottleTier.SUPERCRUISE)
+        session.setThrottle(0.8f)
+        session.setThrottleLever(0.58f)
+        repeat(180) { session.advanceBy(frame) }
+        assertTrue(session.state.value.velocity.forwardKmPerSecond > 0f)
+        assertEquals(WarpPhase.IDLE, session.warp.phase)
+        repeat(2) { session.press(FlightOperation.STOP) }
+        session.advanceBy(0f)
+        assertEquals(ThrottleTier.SUPERCRUISE, session.tier())
+        session.advanceBy(frame)
+        assertEquals(ThrottleTier.SUBLIGHT, session.tier())
+        assertEquals(0.0, session.state.value.velocity.forwardKmPerSecond, 0.0)
+        repeat(1500) { session.advanceBy(frame) }
+        assertEquals(0.0, session.state.value.velocity.forwardKmPerSecond, 0.0)
+        assertEquals(ThrottleLever.ZERO_SPEED_POSITION, session.throttleLever(), 0f)
+        assertEquals(0.8f, session.inputSnapshot().throttle, 0f)
+        assertEquals(target.id, session.navigationTarget()?.id)
+    }
+
+    @Test
+    fun `超巡全停后再推杆不会被下一帧清掉`() {
+        val session = FlightSession()
+        session.setTier(ThrottleTier.SUPERCRUISE)
+        session.press(FlightOperation.STOP)
+        session.setThrottleLever(0.7f)
+        session.advanceBy(frame)
+        assertEquals(ThrottleTier.SUBLIGHT, session.tier())
+        assertEquals(0.7f, session.throttleLever(), 0f)
+        assertTrue(session.state.value.velocity.forwardKmPerSecond > 0f)
+    }
+
+    @Test
     fun `全停把推力杆收回行程零点，飞船才真的停住`() {
         // 行为依据：推力杆不回弹，"只松手"停不下来 —— 杆停在 0.9 就等于还在要高速。
         // 这个测试同时守住"杆位被收回"和"速度真的到 0"两件事，缺一件都是危险缺陷。

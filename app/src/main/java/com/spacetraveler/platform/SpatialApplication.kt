@@ -3,6 +3,7 @@ package com.spacetraveler.platform
 import android.app.Application
 import com.pico.spatial.ui.foundation.dsl.launch
 import com.spacetraveler.companion.adapter.PpsLogBridge
+import com.spacetraveler.content.releaseMediaReturnSky
 import com.spacetraveler.debug.perf.ProcessResourceMonitor
 import com.spacetraveler.mainApp
 
@@ -13,6 +14,13 @@ import com.spacetraveler.mainApp
  * 早开一秒，第一条 `res` 就能读到已经算好的窗口，而不是"还在采第一个窗口"。
  */
 class SpatialApplication : Application() {
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // 后台或渲染内存紧张时只回收未被场景使用的交接资源。
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) releaseMediaReturnSky()
+    }
+
     override fun onCreate() {
         super.onCreate()
         // 只在诊断构建里采：release 不该有一条每秒读 /proc 的线程（与调试指令通道同一判据）。

@@ -18,11 +18,7 @@ import com.spacetraveler.math.Vec3
  * 这样"抓杆 / 抓花"与"抓星图桌 / 抓传送门"的语义完全一致，模拟器上验到的落位
  * 与真机是同一条产品代码（调试后门也只替换"什么时候算抓住"）。
  *
- * ## 拖动只写实体变换，松手才吸附
- *
- * [previewOffset] 调 `CompanionSystem.previewPerch` / `previewNectar`（纯写位姿），
- * 吸附与"是否放平"的结算在 [commit] 那一帧由 `CompanionSystem.placePerch` /
- * `placeNectar` 做 —— 60 Hz 每帧吸附会让杆脚在桌沿来回跳。
+ * 松手时栖杆保留拖动位姿，花盆仍按水平面吸附。
  *
  * ## 坐标系
  *

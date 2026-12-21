@@ -789,14 +789,14 @@ class FlightSession(
     private var exitedWarpThisFrame: Boolean = false
 
     // UI 线程只提交请求，取消航段和改档都留给帧线程。
-    private val warpStopRequested = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val fullStopRequested = java.util.concurrent.atomic.AtomicBoolean(false)
 
     override fun press(operation: FlightOperation) {
+        inputState.press(operation)
         if (operation == FlightOperation.STOP) {
             noteManualInput()
-            if (warp.phase != WarpPhase.IDLE) warpStopRequested.set(true)
+            fullStopRequested.set(true)
         }
-        inputState.press(operation)
     }
 
     override fun release(operation: FlightOperation) {
@@ -1261,12 +1261,16 @@ class FlightSession(
             lastWarpEvent = WarpEvent.NONE
             exitedWarpThisFrame = false
             descendedThisFrame = false
-            if (warpStopRequested.getAndSet(false) && abortWarp()) {
-                // 跃迁和超巡的零杆仍有最低航速。显式全停才退到能静止的亚光速档。
-                clearApproach()
-                setTier(ThrottleTier.SUBLIGHT)
-                inputState.releaseAll()
-                current = mutableState.value
+            if (fullStopRequested.getAndSet(false)) {
+                val exited = abortWarp()
+                if (exited || tier() == ThrottleTier.SUPERCRUISE) {
+                    // 普通超巡回中仍有最低速度。只有显式全停才退至能静止的档位。
+                    clearApproach()
+                    setTier(ThrottleTier.SUBLIGHT)
+                    // 跃迁档的零点与亚光速不同。普通超巡已在按下时回中，保留随后新输入。
+                    if (exited) inputState.releaseAll()
+                    current = mutableState.value
+                }
             }
             // 每帧复位：只有本帧真的被规则挡下才置位（见 `advanceTier` 末尾）
             upshiftRejectedForNoTarget = false

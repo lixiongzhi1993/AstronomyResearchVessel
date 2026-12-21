@@ -47,7 +47,7 @@ data class SkyQuestion(val mode: Mode, val planetOnly: Boolean = false) {
     }
 
     companion object {
-        private val opening = Regex("^(?:能不能告诉我|可以告诉我|请问|请告诉我|告诉我|帮我看看|看看)?(?:现在|当前|目前)?(?:我们|咱们|我|飞船)?(?:现在|当前|目前)?")
+        private val opening = Regex("^(?:能不能告诉我|可以告诉我|你知道|请问|请告诉我|告诉我|帮我看看|我想知道|能告诉我|看看)?(?:现在|当前|目前)?(?:我们|咱们|我|飞船)?(?:现在|当前|目前)?")
         private val place = Regex("(?:在|位于|到)(?:哪|哪儿|哪里|什么地方|什么位置)|(?:这儿|这里|这是|这里是|这是在)(?:哪儿|哪里|什么地方)|位置")
         private val galaxy = Regex("(?:所处的|所在的|这里|这儿|这)?(?:是|在|位于|属于|处于)?(?:哪一?个|什么)(星系|恒星系|行星系)")
         private const val BODY = "(?:天体|行星|星球|星体|星星)"
@@ -57,6 +57,8 @@ data class SkyQuestion(val mode: Mode, val planetOnly: Boolean = false) {
 
         fun parse(body: String): SkyQuestion? {
             val text = body.replaceFirst(opening, "")
+                .replace("所处的位置", "位置").replace("身处", "在").replace("飞到哪", "到哪")
+                .replace("咱们", "我们").replace("正对着的", "前方的").replace("面前", "前方")
                 .replace("眼前", "前方").replace("身后", "后方").replace("附近最近", "最近")
                 .replace("在哪个位置", "在哪里").trimEnd('呀', '呢', '啊', '啦', '了', '吗')
             if (place.matches(text)) return SkyQuestion(Mode.HERE)

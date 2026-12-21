@@ -39,12 +39,13 @@ import com.spacetraveler.musicbox.orbit.OrbitPlane
 import com.spacetraveler.musicbox.orbit.OrbitQuantizer
 import com.spacetraveler.musicbox.orbit.OrbitSlots
 import com.spacetraveler.musicbox.orbit.OrbitSnapshot
+import com.spacetraveler.musicbox.playback.PlaybackSpin
 import com.spacetraveler.musicbox.playback.BellState
+import com.spacetraveler.musicbox.playback.RecordScrub
 import com.spacetraveler.musicbox.playback.PlaybackArbiter
 import com.spacetraveler.musicbox.playback.PlaybackBell
 import com.spacetraveler.musicbox.playback.PlaybackEffect
 import com.spacetraveler.musicbox.playback.PlaybackSession
-import com.spacetraveler.musicbox.playback.PlaybackSpin
 import com.spacetraveler.musicbox.playback.PlayheadMath
 import com.spacetraveler.musicbox.playback.SelectionFreeze
 import com.spacetraveler.musicbox.record.RecordBuildStage
@@ -189,10 +190,11 @@ class MusicBoxSystem private constructor(context: Context) {
     private var bellContactM: Vec3? = null
     private var heldRecord: HeldRecord? = null
     private var recordSelectionHeld = false
+    private var scrub: RecordScrub? = null
 
     fun activeGrabPartId(): String? = when {
         instrumentGrab.isHolding -> GrabCatalog.musicBox.id
-        heldRecord != null || handHologramGrabbed || handBellRecordId != null || recordSelectionHeld -> GrabPartPriority.RECORD
+        scrub != null || heldRecord != null || handHologramGrabbed || handBellRecordId != null || recordSelectionHeld -> GrabPartPriority.RECORD
         else -> null
     }
     private val savedOrbits = appContext.getSharedPreferences(ORBIT_PREFERENCES, Context.MODE_PRIVATE)
@@ -406,6 +408,7 @@ class MusicBoxSystem private constructor(context: Context) {
          */
         var spinRad: Float = 0f
         var songSpinOriginRad: Float = 0f
+        var progress: Float = 0f
 
         /** 解包出来的音轨（按清单顺序）；空 = 还没有可播的音乐。 */
         var tracks: List<MusicBoxRecordStore.UnpackedTrack> = emptyList()
@@ -413,12 +416,7 @@ class MusicBoxSystem private constructor(context: Context) {
         /** 当前曲目下标（0 起，指 [tracks]）。 */
         var trackIndex: Int = 0
 
-        /**
-         * 这首歌的**起点经度**（天体本地系，弧度）；`null` = 还没在带上定过起点。
-         *
-         * 2026-12-12 需求 4：铃铛第一次落到某条带上时，**落点**就是这首歌的播放起点；
-         * 之后再落到同一条带上时，落点与起点的角差决定新的播放进度（搓唱片）。
-         */
+        /** 从不自转的铃底方向读经度。球心随公转平移，和歌名滚动相互独立。 */
         var songStartLongitudeRad: Float? = null
 
         /** 起点所在的带序号；`null` = 没有起点（放回北极后清空）。 */
@@ -1353,6 +1351,9 @@ class MusicBoxSystem private constructor(context: Context) {
             current.recordSpinDegrees(recordId)?.let { spin ->
                 append(String.format(java.util.Locale.US, " 自转=%.0f°", spin))
             }
+            orbits[recordId]?.let {
+                append(" 进度=${it.progress} 起点=${it.songStartLongitudeRad} 绿带=${current.progressVisible()} 搓碟=${scrub?.recordId == recordId}")
+            }
             val pole = current.recordPoleDirection(recordId)
             if (pole != null) {
                 append(
@@ -2023,6 +2024,9 @@ class MusicBoxSystem private constructor(context: Context) {
         ensureLibraryLoaded()
         val runtime = orbits[recordId] ?: return "music：这张唱片不在轨道上"
         if (!runtime.descriptor.canMakeRecord) return SPECIAL_BODY_MESSAGE
+        if (arbiter.focusedRecordId == recordId && sessions[recordId]?.isProducingAudio == true) {
+            return "music：正在播放 ${runtime.displayName}"
+        }
         val previous = arbiter.claimFocus(recordId)
         if (previous != null && previous != recordId) {
             sessions[previous]?.let { old ->
@@ -2071,52 +2075,29 @@ class MusicBoxSystem private constructor(context: Context) {
         return "music：已取消选中 ${runtime.displayName}"
     }
 
-    /**
-     * 铃铛放进第 [bandIndex] 条纬度带（落点经度决定"起点 / 搓到哪"）。
-     *
-     * ## 需求 4（2026-12-12）的两条分支
-     *
-     * | 落点 | 结果 |
-     * | --- | --- |
-     * | 第一次落在某条带上，或落在**别的**带上 | 这一落点成为新起点，从 0 开始播 |
-     * | 落在**同一条**带上 | 按"落点与起点差"算新进度（搓唱片），音频跳到该进度 |
-     *
-     * @param bandIndex 命中的带序号
-     * @param dropLongitudeFraction 落点经度占整圈的比例（`0..1`，`0` = +X 方向）
-     * @return 一行读数（接受 / 没吸到带 / 那条带没歌）
-     */
+    /** 每次落铃都从头播放，包括重新落到同一条带。 */
     fun placeBell(recordId: String, bandIndex: Int, dropLongitudeFraction: Float): String {
         val runtime = orbits[recordId] ?: return "music：这张唱片不在轨道上"
         val session = sessions[recordId] ?: return "music：先选中这张唱片"
         val dropWorldRad = PlayheadMath.wrapLongitude(dropLongitudeFraction * PlayheadMath.TWO_PI)
-        val dropLocalRad = PlayheadMath.toLocalLongitude(dropWorldRad, runtime.spinRad)
-        val sameSong = runtime.songBandIndex == bandIndex && runtime.songStartLongitudeRad != null
-        var seekFraction = 0f
-        if (!sameSong) {
-            runtime.songStartLongitudeRad = dropLocalRad
-            runtime.songBandIndex = bandIndex
-        } else {
-            seekFraction =
-                PlayheadMath.progressAtDrop(runtime.songStartLongitudeRad ?: dropLocalRad, dropLocalRad)
-        }
-        val result = session.placeBell(System.currentTimeMillis(), bandIndex, seekFraction)
+        val result = session.placeBell(System.currentTimeMillis(), bandIndex)
         return when (result) {
             is PlaybackSession.PlacementResult.Accepted -> {
-                runtime.songSpinOriginRad = PlayheadMath.spinOriginAtDrop(runtime.spinRad, seekFraction)
+                scrub = null
+                rig?.stopAudio(recordId)
+                rig?.hideBandProgress()
+                runtime.songStartLongitudeRad = dropWorldRad
+                runtime.songBandIndex = bandIndex
+                runtime.songSpinOriginRad = runtime.spinRad
+                runtime.progress = 0f
                 runtime.trackIndex = result.trackIndex
                 runtime.trackTitle = runtime.tracks.getOrNull(result.trackIndex)?.title.orEmpty()
                 placeBellOnBand(runtime, bandIndex, dropWorldRad)
                 // 播放中只留当前那条带（需求 5：分界线隐藏）+ 进度填色
-                rig?.setPlayArcSpin(runtime.spinRad)
                 rig?.setBandsSolo(bandIndex)
                 uiVersion += 1
-                if (sameSong) {
-                    "music：铃铛落在第 ${result.trackIndex + 1} 首的同一条带上，" +
-                        "跳到 ${(seekFraction * 100).toInt()}%，${result.delayMs / 1000} 秒后继续"
-                } else {
-                    "music：铃铛吸附到带 ${bandIndex + 1}，第 ${result.trackIndex + 1} 首，此落点即起点，" +
-                        "${result.delayMs / 1000} 秒后开始"
-                }
+                "music：铃铛吸附到带 ${bandIndex + 1}，第 ${result.trackIndex + 1} 首，此落点即起点，" +
+                    "${result.delayMs / 1000} 秒后开始"
             }
             PlaybackSession.PlacementResult.NotOnBand -> {
                 session.onBellReleasedWithoutPlacement(System.currentTimeMillis())
@@ -2137,6 +2118,8 @@ class MusicBoxSystem private constructor(context: Context) {
 
     /** 清掉这首歌的起点与进度（放回北极 / 换歌时调用）。 */
     private fun clearSongStart(runtime: OrbitRuntime) {
+        if (scrub?.recordId == runtime.recordId) scrub = null
+        runtime.progress = 0f
         runtime.songStartLongitudeRad = null
         runtime.songBandIndex = null
         rig?.hideBandProgress()
@@ -2195,6 +2178,15 @@ class MusicBoxSystem private constructor(context: Context) {
         return "music：铃铛放回北极"
     }
 
+    /** 近场接触优先于注视墙面和远端点击。铃铛的精确命中仍在手部入口优先判断。 */
+    fun canScrub(contact: Vec3?): Boolean {
+        val current = rig ?: return false
+        val id = arbiter.focusedRecordId ?: return false
+        if (contact == null || !isSummoned || sessions[id]?.isProducingAudio != true) return false
+        val center = current.recordLocalCenter(id) ?: return false
+        return contact.distanceTo(current.centerStage() + center) <= PlaybackBell.BODY_RADIUS_M
+    }
+
     /**
      * 每帧喂一次主手：抓全息球 / 抓中心乐器 / 拿铃铛拖到某条纬度带。
      *
@@ -2237,6 +2229,7 @@ class MusicBoxSystem private constructor(context: Context) {
         handQuat: FlightQuat? = null,
         nowMs: Long = System.currentTimeMillis(),
         pinchStageM: Vec3? = null,
+        viewForward: Vec3 = Vec3.FORWARD,
     ): String? {
         if (!MusicBoxFeature.ENABLED) return null
         lastHandStageM = palmStageM
@@ -2263,6 +2256,24 @@ class MusicBoxSystem private constructor(context: Context) {
         val kindRising = kind != null && kind != lastGestureKind
         lastGestureKind = kind
         // 抓握键：只有"握拳"这一种手势能驱动中心乐器与全息球（设计 §8.6 的 `GrabMode.INSTANT`）
+        scrub?.let { held ->
+            if (kind == GestureKind.PINCH && pinchStageM != null) {
+                held.drag(pinchStageM)
+                return null
+            }
+            scrub = null
+            val runtime = orbits[held.recordId] ?: return null
+            val session = sessions[held.recordId] ?: return null
+            val current = rig ?: return null
+            if (session.state != BellState.PLAYING || held.recordId != arbiter.focusedRecordId) return null
+            setProgress(runtime, current, held.progress)
+            if (held.progress >= 1f) {
+                applyEffects(held.recordId, session, session.onTrackFinished(nowMs), nowMs)
+            } else if (!current.resumeAt(held.recordId, held.progress)) {
+                startTrack(runtime, runtime.trackIndex, held.progress)
+            }
+            return "music：松开唱片 ${(held.progress * 100).toInt()}%"
+        }
         val grabbing = kind == GestureKind.GRAB
         // 掐捏用指尖接触点：握持腔在指根连线（掌前 13.5 cm），指尖在 17 cm，
         // 差 3.5 cm；点一颗 3.5 cm 的缩略唱片时那 3.5 cm 会吃掉大半命中容差。
@@ -2338,7 +2349,9 @@ class MusicBoxSystem private constructor(context: Context) {
             val bellLocal = currentRig.bellLocalPoint()
             if (bellLocal != null) {
                 val bellStage = currentRig.centerStage() + bellLocal
-                if (bellStage.distanceTo(pointM) <= HAND_PICK_RADIUS_M) {
+                val pickRadius = if (session?.isProducingAudio == true && pinchStageM != null && !grabbing)
+                    PlaybackBell.PICK_RADIUS_M else HAND_PICK_RADIUS_M
+                if (bellStage.distanceTo(pointM) <= pickRadius) {
                     handBellRecordId = focused
                     bellContactM = pointM
                     Log.i(TAG, "MUSICBOX: 手捏到铃铛 ${orbits[focused]?.displayName ?: focused}")
@@ -2350,6 +2363,12 @@ class MusicBoxSystem private constructor(context: Context) {
         // 已经选中一颗时，掐捏 / 握拳点到**另一颗**缩略唱片就切过去（点选换人）。
         // 排在铃铛之后：铃铛贴着被放大天体的表面，两者几何上会重叠，先到先得。
         if (kindRising && handBellRecordId == null) {
+            if (kind == GestureKind.PINCH && pinchStageM != null && canScrub(pinchStageM)) {
+                val fraction = currentRig.playbackFraction(focused) ?: return null
+                if (!currentRig.pauseAudio(focused)) return null
+                scrub = RecordScrub(focused, pinchStageM, viewForward, fraction)
+                return "music：捏停唱片"
+            }
             if (grabbing) {
                 currentRig.recordLocalCenter(focused)?.let { local ->
                     val center = currentRig.centerStage() + local
@@ -2669,7 +2688,7 @@ class MusicBoxSystem private constructor(context: Context) {
         }
         if (!target.descriptor.canMakeRecord) return SPECIAL_BODY_MESSAGE
         if (target.tracks.isEmpty()) return "music：${target.displayName} 没有可播放的曲目（先生成唱片）"
-        val previous = arbiter.claimPlayback(target.recordId)
+        val previous = arbiter.claimFocus(target.recordId)
         if (previous != null && previous != target.recordId) {
             sessions[previous]?.let { old ->
                 applyEffects(previous, old, old.cancelImmediately(), System.currentTimeMillis())
@@ -2677,10 +2696,20 @@ class MusicBoxSystem private constructor(context: Context) {
             Log.i(TAG, "MUSICBOX: 仲裁停播 $previous")
         }
         val session = ensureSession(target)
-        session.focus(System.currentTimeMillis())
-        session.sequencer.jumpTo(target.trackIndex.coerceIn(0, target.tracks.lastIndex))
-        target.trackIndex = session.sequencer.currentIndex
-        startTrack(target, session.currentTrack.coerceAtLeast(0), 0f)
+        scrub = null
+        session.playNow(System.currentTimeMillis(), target.trackIndex.coerceIn(0, target.tracks.lastIndex))
+        target.songSpinOriginRad = target.spinRad
+        target.songStartLongitudeRad = 0f
+        target.songBandIndex = session.currentTrack
+        rig?.hideBandProgress()
+        expandBandsFor(target)
+        rig?.setBandsSolo(session.currentTrack)
+        placeBellOnBand(target, session.currentTrack, 0f)
+        scope.launch {
+            val current = rig ?: return@launch
+            if (current.ensureBell() && arbiter.focusedRecordId == target.recordId) current.setBellVisible(true)
+        }
+        startTrack(target, session.currentTrack, 0f)
         uiVersion += 1
         Log.i(TAG, "MUSICBOX: 播放 ${target.displayName}")
         return "music：开始播放 ${target.displayName}（${target.trackTitle.ifBlank { "第 ${target.trackIndex + 1} 首" }}）"
@@ -2772,6 +2801,7 @@ class MusicBoxSystem private constructor(context: Context) {
         runtime.trackIndex = trackIndex
         runtime.trackTitle = track.title
         runtime.audioPath = track.absolutePath
+        runtime.progress = seekFraction
         arbiter.claimPlayback(runtime.recordId)
         scope.launch {
             val currentRig = rig ?: return@launch
@@ -2780,6 +2810,7 @@ class MusicBoxSystem private constructor(context: Context) {
                 Log.w(TAG, "MUSICBOX: 音轨加载失败 ${track.name}")
                 return@launch
             }
+            if (rig !== currentRig || !arbiter.isPlaying(runtime.recordId)) return@launch
             currentRig.startAudio(runtime.recordId, seekFraction)
             uiVersion += 1
         }
@@ -2839,21 +2870,20 @@ class MusicBoxSystem private constructor(context: Context) {
                     if (runtime != null) startTrack(runtime, effect.trackIndex, 0f)
                 }
                 PlaybackEffect.StopAudio -> {
-                    rig?.pauseAudio(recordId)
+                    if (scrub?.recordId == recordId) scrub = null
+                    rig?.stopAudio(recordId)
                 }
                 is PlaybackEffect.MoveBell -> {
                     if (runtime != null) {
-                        // 自动切歌：新歌的起点取该带的本地经度 0，铃铛跟到"起点在世界里的位置"。
-                        // 自转此刻是停的（SWITCHING），所以 `spinRad` 就是切歌时的相位。
+                        // 自动换带保留铃底经度，只改变纬度。
                         runtime.songSpinOriginRad = runtime.spinRad
-                        runtime.songStartLongitudeRad = 0f
                         runtime.songBandIndex = effect.bandIndex
                         rig?.hideBandProgress()
                         rig?.setBandsSolo(effect.bandIndex)
                         placeBellOnBand(
                             runtime,
                             effect.bandIndex,
-                            PlayheadMath.toWorldLongitude(0f, runtime.spinRad),
+                            runtime.songStartLongitudeRad ?: 0f,
                         )
                     }
                 }
@@ -2942,6 +2972,7 @@ class MusicBoxSystem private constructor(context: Context) {
 
     private fun stopAll() {
         orbits.values.forEach(::saveOrbit)
+        scrub = null
         recordSelectionHeld = false
         heldRecord = null
         handBellRecordId = null
@@ -2978,8 +3009,11 @@ class MusicBoxSystem private constructor(context: Context) {
                 if (runtime.recordId == heldRecord?.id) return@forEach
                 val radius = runtime.radiusNowM()
                 val omega = OrbitKinematics.orbitOmegaRadiansPerSecond(radius)
-                // 2026-12-12 需求 6 修订：**公转**只在铃铛被拿起时停（旧版"选中即停"作废）；
-                // 自转另有规则（拿起 / 自动切歌 / 未播放的选中态），仍由 [SelectionFreeze] 判。
+                val held = scrub?.takeIf { it.recordId == runtime.recordId }
+                if (held != null) {
+                    setProgress(runtime, currentRig, held.progress)
+                    return@forEach // 冻结公转角、入轨半径及音频时钟，端点只在松手时结算
+                }
                 val session = sessionOf(runtime)
                 val orbitFrozen =
                     SelectionFreeze.freezesOrbit(runtime.recordId, focusedRecordId, session?.bellGrabbed == true)
@@ -2987,11 +3021,18 @@ class MusicBoxSystem private constructor(context: Context) {
                 if (!orbitFrozen) {
                     runtime.phaseRad = wrapRadians(runtime.phaseRad + runtime.directionScale() * omega * deltaSeconds)
                 }
-                runtime.spinRad = nextSpinRad(runtime, currentRig, deltaSeconds, spinFrozen)
                 runtime.transitElapsedSeconds += deltaSeconds
-                // 播放中：进度填色 + 铃铛（唱针）沿带走到当前进度
-                if (sessionOf(runtime)?.state == BellState.PLAYING) {
-                    updatePlayhead(runtime, currentRig)
+                if (session?.isProducingAudio == true) {
+                    val fraction = currentRig.playbackFraction(runtime.recordId) ?: return@forEach
+                    val ended = fraction >= 1f || (!currentRig.isAudioPlaying(runtime.recordId) &&
+                        maxOf(fraction, runtime.progress) >= TRACK_END_FRACTION)
+                    setProgress(runtime, currentRig, if (ended) 1f else fraction)
+                    if (ended) applyEffects(runtime.recordId, session, session.onTrackFinished(nowMs), nowMs)
+                } else {
+                    runtime.spinRad = PlaybackSpin.nextSpinRad(
+                        runtime.spinRad, session?.state, session?.bellGrabbed == true, false, null,
+                        SPIN_RAD_PER_SECOND, deltaSeconds, frozenBySelection = spinFrozen,
+                    )
                 }
             }
             applyFrame()
@@ -3004,77 +3045,18 @@ class MusicBoxSystem private constructor(context: Context) {
         // 播放状态机：10 秒缩回 / 2 秒起播 / 切歌停转 / 曲目结束，全部由 PlaybackSession 判定
         sessions.toList().forEach { (recordId, session) ->
             applyEffects(recordId, session, session.update(nowMs), nowMs)
-            val runtime = orbits[recordId] ?: return@forEach
-            if (!session.isProducingAudio) return@forEach
-            val fraction = currentRig.playbackFraction(recordId) ?: return@forEach
-            if (fraction >= TRACK_END_FRACTION) {
-                Log.i(TAG, "MUSICBOX: 曲目结束 $recordId（${runtime.trackTitle}）")
-                applyEffects(recordId, session, session.onTrackFinished(nowMs), nowMs)
-            }
         }
     }
 
-    /**
-     * 播放中的**唱针 + 进度填色**（2026-12-12 需求 4/5）。
-     *
-     * 三条一起成立才有"唱针沿带走"的观感：
-     * 1. 进度 = 平台音频进度（自转 1 圈 = 整首播完）；
-     * 2. 唱针经度 = 起点 − 2π·进度（[PlayheadMath.needleLongitudeRad]），换算成世界方向写到铃铛；
-     * 3. 填色弧 = `[唱针, 起点]`，扫角 = `2π·进度`。
-     *
-     * 只在 `PLAYING` 调用：暂停 / 等待起播时铃铛必须停在玩家放下的地方，
-     * 这里再写一次会把它从落点拽走（观感是"刚放上去就被弹开"）。
-     */
-    private fun updatePlayhead(runtime: OrbitRuntime, currentRig: MusicBoxTurntableRig) {
+    /** 一次采样同时驱动球体和绿弧，铃铛方向只在落带时写入。 */
+    private fun setProgress(runtime: OrbitRuntime, current: MusicBoxTurntableRig, fraction: Float) {
+        val progress = PlayheadMath.progressOf(fraction)
+        runtime.progress = progress
+        runtime.spinRad = PlaybackSpin.atProgress(runtime.songSpinOriginRad, progress)
         val band = runtime.songBandIndex ?: return
-        val start = runtime.songStartLongitudeRad ?: return
-        val progress = PlayheadMath.progressOf(currentRig.playbackFraction(runtime.recordId))
-        currentRig.setPlayArcSpin(runtime.spinRad)
-        currentRig.setBandProgress(band, start, progress)
-        // 唱针只随公转平移。不要用两次播放器采样的差值重算它的位置。
-        val needleWorld = PlayheadMath.toWorldLongitude(start, runtime.songSpinOriginRad)
-        val polar = PlaybackBell.bandPolarAngle(band)
-        val horizontal = kotlin.math.sin(polar)
-        runtime.bellNeedleM = Vec3(
-            (horizontal * kotlin.math.cos(needleWorld)).toFloat(),
-            kotlin.math.cos(polar),
-            (horizontal * kotlin.math.sin(needleWorld)).toFloat(),
-        )
+        current.setBandProgress(band, runtime.songStartLongitudeRad ?: return, progress)
     }
 
-    /**
-     * 一颗天体这一帧的自转角（弧度，`[0, 2π)`）。
-     *
-     * 三种速度（设计 §8.5）与"播放器空转时不许把天体贴死"的理由都写在
-     * [PlaybackSpin] 里；这里只负责把平台真值喂进去。
-     *
-     * @param runtime 这颗天体的运行态
-     * @param currentRig 装置（读音频播放状态与进度）
-     * @param deltaSeconds 帧间隔（秒）
-     * @param frozenBySelection 是否被选中放大且不在播放（设计变更 2026-12-11）
-     */
-    private fun nextSpinRad(
-        runtime: OrbitRuntime,
-        currentRig: MusicBoxTurntableRig,
-        deltaSeconds: Float,
-        frozenBySelection: Boolean = false,
-    ): Float {
-        val session = sessions[runtime.recordId]
-        val audioPlaying = currentRig.isAudioPlaying(runtime.recordId)
-        return PlaybackSpin.nextSpinRad(
-            spinRad = runtime.spinRad,
-            state = session?.state,
-            bellGrabbed = session?.bellGrabbed == true,
-            audioPlaying = audioPlaying,
-            originRad = runtime.songSpinOriginRad,
-            audioFraction = if (audioPlaying) currentRig.playbackFraction(runtime.recordId) else null,
-            idleRadPerSecond = SPIN_RAD_PER_SECOND,
-            deltaSeconds = deltaSeconds,
-            frozenBySelection = frozenBySelection,
-        )
-    }
-
-    /** 某张唱片当前的会话（没有会话 = 还没被选中过 / 资料未就绪）。 */
     private fun sessionOf(runtime: OrbitRuntime): PlaybackSession? = sessions[runtime.recordId]
 
     /**
@@ -3276,7 +3258,7 @@ class MusicBoxSystem private constructor(context: Context) {
         /** 玩家展示名（谱系里写；本机没有账号体系，固定为"旅行者"）。 */
         private const val PLAYER_DISPLAY_NAME: String = "旅行者"
 
-        /** 音频位置到达这个比例就算曲目结束（留 0.2% 余量避开浮点误差）。 */
+        /** 播放器停止后，容忍末尾读数截断或归零。 */
         private const val TRACK_END_FRACTION: Float = 0.998f
 
         /**

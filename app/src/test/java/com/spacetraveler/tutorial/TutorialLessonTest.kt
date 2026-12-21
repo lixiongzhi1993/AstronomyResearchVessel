@@ -28,6 +28,24 @@ class TutorialLessonTest {
     private fun move(t: Double, hand: PracticeHand?, aim: Vec3 = edge) =
         p.moveWindow(listOfNotNull(hand), eye, (aim - eye).normalized(), t)
 
+    @Test fun tutorialChoiceSurvivesReopeningInBothDirections() {
+        val writes = mutableListOf<Boolean>()
+        fun reopen() = LaunchScene(writes.lastOrNull() ?: true) { writes += it }
+        val first = reopen()
+        first.toggleTutorial()
+        assertTrue(writes.isEmpty())
+        repeat(50) { first.timeline.step(.1f, 0f, false) }
+        first.toggleTutorial()
+        first.enter()
+        first.toggleTutorial()
+        val second = reopen()
+        assertFalse(second.startTutorial)
+        repeat(50) { second.timeline.step(.1f, 0f, false) }
+        second.toggleTutorial()
+        assertTrue(reopen().startTutorial)
+        assertEquals(listOf(false, true), writes)
+    }
+
     @Test fun launchDefaultsArePerInstanceAndFreezeOnEntry() {
         val scene = LaunchScene()
         assertTrue(scene.startTutorial)

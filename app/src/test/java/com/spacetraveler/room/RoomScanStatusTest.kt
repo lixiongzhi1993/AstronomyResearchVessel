@@ -16,6 +16,14 @@ import org.junit.Test
  * 全部纯数据，不碰 SDK。
  */
 class RoomScanStatusTest {
+    @Test
+    fun `只有等待原房间基准时才延后恢复存档窗`() {
+        assertTrue(RoomScan("none://reference-unavailable", emptyList()).waitingForReference)
+        assertFalse(RoomScan("none://unavailable", emptyList()).waitingForReference)
+        assertFalse(RoomScan("none://timeout", emptyList()).waitingForReference)
+        assertFalse(RoomScan("sense://mesh-tracking", emptyList()).waitingForReference)
+    }
+
 
     /** 一面能装下 1.2 × 0.8 m 窗的墙（3 m 高、6 m 宽，玩家正前方 3 m）。 */
     private fun hostableWall(): WallPlane =

@@ -66,8 +66,8 @@ class FlightVoice(context: Context) {
         for ((key, resource) in resources) samples[key] = pool.load(context, resource, 1)
     }
 
-    fun update(tier: ThrottleTier, warp: WarpTransit) {
-        val event = events.update(tier, warp, SystemClock.elapsedRealtime())
+    fun update(tier: ThrottleTier, warp: WarpTransit, docked: Boolean) {
+        val event = events.update(tier, warp, SystemClock.elapsedRealtime(), docked)
         if (event != null) {
             if (stream != 0) pool.stop(stream)
             stream = 0

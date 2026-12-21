@@ -1,0 +1,6 @@
+B01|正常进舱|restart;panel hide;tablet hide;10;porthole list;porthole side;status
+B02|固定视野|porthole attach 1 front;porthole force room;planet 24 2;nav face window;face window body 3;6;status
+B03|木星附近推进|nav face window;planet 1 5;tier auto;lever 0.62;22;status;tablet stop;3
+B04|自动驾驶|porthole force auto;route clear;target lock 星系群 PGC 1014;route start;28;status;route status
+B05|跃迁红移|shear curtain flip;22;status;shear curtain normal
+B08|测试重置地球视角|route clear;tablet stop;4;planet 24 2;nav face window;face window body 3;tablet stop;5;status

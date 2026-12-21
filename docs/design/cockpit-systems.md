@@ -380,7 +380,8 @@ Porthole (Entity，碰撞盒 = 窗框外沿，挂 CollisionComponent + Interacta
 | 设置平板 | 右手侧 **+45°**、水平距离 **0.80 m**、下沉 8 cm | 面板宽 60.8 cm ⇒ 半宽 20.8°，近侧边缘落在 24.2°，留 1.7° 余量（0.75 m 会压线） |
 | 重启恢复 | 平板位姿读 `CabinLayoutStore`，显隐读 `cabin_head_poses_v1` 中的 `tabletVisible`。其他物品见 §7.2 | 缺少显隐字段时，有有效旧平板位姿才放出。新档默认收起 |
 | 平板记录检查 | 水平 ≤ 6 m、高度 −0.6…3.2 m、分量有限才采用；否则当没有记录 | Stage 重建后原点可能变，旧记录会整体错位 —— 把装置放到 20 m 外的虚空里比回默认布局更糟 |
-| 启动面板 | 默认勾选「从新手教程开始」。点击「开始探索」收起版权面板和按钮 | [教程与进舱规则](core-experience.md#从新手教程开始) |
+| 模拟器召唤与导航 | 在启用诊断的 Debug 或 Perf 上依次执行 `tablet show`、`tablet flight`、`tablet status`，核对路线和背板状态。 | `FlightApp` 表示驾驶页已打开。还要确认背板显示中，检查上次摆放处或右侧 45°。Release 通过舱内 HUD-4 物品栏召唤。 |
+| 启动面板 | 「从新手教程开始」首次默认勾选，之后记住上次选择。点击「开始探索」收起版权面板和按钮 | [教程与进舱规则](core-experience.md#从新手教程开始) |
 
 ### 7.2 舱内物品位姿存档
 
@@ -397,7 +398,7 @@ Porthole (Entity，碰撞盒 = 窗框外沿，挂 CollisionComponent + Interacta
 2. **收起与放出**。收起记录 `off`。飞控另存 `gearOffsets`，保留收起前的三件套偏移，刚调整就收起也可召回。商城取出唱片机和支架时分置平板左、右两侧，滑入动画期间使用终点。放出后各自独立。跟手预览期间物品仍处于收起状态。
 3. **连续调整**。正常运行约每 200 ms 采样一次。四类独立计时，任一有效平移或旋转重置该类计时。忽略约 1 mm 以内的微动和约 0.25° 以内的旋转噪声。以最后一次有效调整时的头显为参照，连续静止满 10 秒后写一次。仅转头、走动或继续静止都不会重复写。
 4. **离开游戏**。应用暂停或场景释放时补存待写的调整。短时失去追踪可沿用最近的可信头姿。进程被直接终止时，尚未触发补存的调整可能丢失。
-5. **系统回正与重戴**。召回飞控时按当前头姿还原三个根实体。模型尚未就绪时保留召回头姿，待三个根齐备再应用。飞船锚点模型回到视线前方 0.50 m。舷窗、平板、星图、唱片机和蜂鸟支架保持房间布局，播放中的唱片继续播放。
+5. **系统回正与重戴**。玩家移动、转身或两者同时发生时，驾驶三件套保持房间位置。重戴、恢复追踪或返回前台先复核房间，只有[确认视野重置](../architecture/ADR-0035-room-calibration.md#3-自动和手动校准)才按当前头姿召回三个根实体。模型尚未就绪时保留召回头姿，待三个根齐备再应用。飞船锚点模型回到视线前方 0.50 m。舷窗、平板、星图、唱片机和蜂鸟支架保持房间布局，播放中的唱片继续播放。
 
 实现见 [CabinLayoutSession](../../app/src/main/java/com/spacetraveler/tablet/CabinLayoutSession.kt)、[CabinPoseArchive](../../app/src/main/java/com/spacetraveler/placement/CabinPoseArchive.kt) 和 [CabinPoseArchiveTest](../../app/src/test/java/com/spacetraveler/placement/CabinPoseArchiveTest.kt)。
 

@@ -15,15 +15,16 @@ import kotlin.math.sin
  *
  * | 手势 | 蜂鸟做什么 |
  * | --- | --- |
- * | [PALM_UP] 摊开手掌向上 | 落在掌心上，手移动它就跟着移动 |
+ * | [PALM_UP] 或 [BACK_UP] 摊平手 | 落在朝上的一面，手移动它就跟着移动 |
  * | [INDEX_POINT] 握拳伸出食指 | 绕食指尖飞 |
  *
- * 只是**两个语义**，不含时序：多帧确认 / 抖动过滤 / 20 s 上限都在
+ * 只处理落手和绕指，不含时序：多帧确认 / 抖动过滤 / 20 s 上限都在
  * `adapter/CompanionSystem` 的时间线里（本文件是纯函数，JVM 全测）。
  */
 enum class CompanionHandKind {
     /** 摊开手掌向上：五个手指伸直，掌心朝上。 */
     PALM_UP,
+    BACK_UP,
 
     /** 握拳伸出食指：食指伸直、中指 / 无名指 / 小指蜷缩（拇指不管）。 */
     INDEX_POINT,
@@ -95,12 +96,12 @@ object CompanionHandGesture {
         val evidence = HandGestureClassifier.classify(frame)
         val palmM = evidence.palmM ?: return null
 
-        // 摊开手掌向上：分类器已判 OPEN_PALM（五指伸直），这里只补"掌心朝上"
+        // 五指伸直且手掌近水平，手背和掌心都能承接蜂鸟。
         if (evidence.gesture == HandGesture.OPEN_PALM) {
             val normal = palmarNormalM(frame) ?: return null
-            if (Vec3.dot(normal, Vec3.UP) >= PALM_UP_MIN_DOT) {
+            if (kotlin.math.abs(normal.y) >= PALM_UP_MIN_DOT) {
                 return CompanionHandTarget(
-                    kind = CompanionHandKind.PALM_UP,
+                    kind = if (normal.y > 0f) CompanionHandKind.PALM_UP else CompanionHandKind.BACK_UP,
                     pointM = palmM,
                     normalM = normal,
                     fingerDirM = evidence.indexDirection,

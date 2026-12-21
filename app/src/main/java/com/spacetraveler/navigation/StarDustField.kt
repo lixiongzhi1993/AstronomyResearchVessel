@@ -80,6 +80,8 @@ class StarDustField(
      * 拉到"能穿过整个窗"的量级；退出疾驰档立刻回到普通拖尾表。
      */
     private var shearBeams: Boolean = false
+    private var visualJumpLevel: Float? = null
+    private var lensRatio = 1f
 
     /**
      * 疾驰档的梭形透镜（R5/R6）；`null` = 本帧不做几何压缩。
@@ -210,6 +212,7 @@ class StarDustField(
         apertures: List<StarDustAperture> = emptyList(),
         tier: ThrottleTier = ThrottleTier.SUBLIGHT,
         shear: Boolean = false,
+        stretchLevel: Float? = null,
     ) {
         if (!(deltaSeconds > 0f) || !deltaSeconds.isFinite()) return
         val stepSeconds = deltaSeconds.coerceAtMost(FlightDynamics.MAX_STEP_SECONDS)
@@ -223,6 +226,8 @@ class StarDustField(
         activity = maxOf(speedNormalized, turnNormalized)
         lengthTier = tier
         shearBeams = shear
+        visualJumpLevel = stretchLevel
+        lensRatio = if (stretchLevel == null) WarpLens.ratio(tier) else WarpLens.visualRatio(stretchLevel)
         lensFrame =
             if (shear) {
                 WarpLens.frameOf(velocityStageKmPerSecond)
@@ -437,7 +442,9 @@ class StarDustField(
             // 疾驰档：光束长度整体拉到"能穿过整个窗"的量级（窗外没有天球，光束是唯一内容）
             val nominalLength =
                 if (shearBeams) {
-                    StarDustLengthTable.shearLengthMeters(lengthTier, level)
+                    val jump = visualJumpLevel
+                    if (jump == null) StarDustLengthTable.shearLengthMeters(lengthTier, level)
+                    else StarDustLengthTable.interpolatedLengthMeters(jump, level)
                 } else {
                     StarDustLengthTable.lengthMeters(lengthTier, level)
                 }
@@ -465,8 +472,8 @@ class StarDustField(
                 val tailStage = tail + windowStage
                 streaks +=
                     StarDustStreak(
-                        tail = lens.map(lengthTier, eyeStageM, tailStage) - windowStage,
-                        head = lens.map(lengthTier, eyeStageM, headStage) - windowStage,
+                        tail = lens.map(lensRatio, eyeStageM, tailStage) - windowStage,
+                        head = lens.map(lensRatio, eyeStageM, headStage) - windowStage,
                         intensity = streakEnergy(length),
                     )
             }

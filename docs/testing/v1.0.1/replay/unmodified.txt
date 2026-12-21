@@ -1,0 +1,6 @@
+U00|无插桩冷启|restart;room status;status;15;res
+U01|轨道基线|res reset;18;res
+U02|冷启抓复查|restart;15;status;res
+U03|花蜜加载与回读|tablet show;tablet store;store take pet_hummingbird;bird summon;bird hunger 20;store buy star_nectar;store use star_nectar;25;bird status;bird bloom on;bird say 啾啾，来吃饭;bird status
+U04|收起后复查|tablet hide;bird status;bird off;store put pet_hummingbird;status
+U05|退出星图后首屏|shot

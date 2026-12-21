@@ -62,26 +62,14 @@ class MusicBoxInteractionTest {
         assertEquals(1, folder.search("").size)
     }
 
-    @Test fun seekingKeepsNewDropLongitude() {
-        val spin = 0.4f
-        val start = 0.2f
-        val drop = 5.3f
-        val seek = PlayheadMath.progressAtDrop(start, PlayheadMath.toLocalLongitude(drop, spin))
-        val origin = PlayheadMath.spinOriginAtDrop(spin, seek)
-        assertEquals(drop, PlayheadMath.toWorldLongitude(start, origin), 0.00001f)
-        assertEquals(spin, PlayheadMath.wrapLongitude(origin + seek * PlayheadMath.TWO_PI), 0.00001f)
-    }
-
-    @Test fun needleStaysAtFirstDropAcrossPlayback() {
-        val origin = 1.73f
+    @Test fun arcPinsOneEndAtDropAndFollowsPositiveYAxisSpinAtTheOther() {
         for (degree in 0 until 360 step 5) {
             val drop = PlaybackBell.degreesToRadians(degree.toFloat())
-            val start = PlayheadMath.toLocalLongitude(drop, origin)
-            for (progress in listOf(0f, 0.25f, 0.9f)) {
-                val spin = PlaybackSpin.nextSpinRad(origin, BellState.PLAYING, false, true,
-                    progress, 0f, 0.01f, originRad = origin)
-                val needle = PlayheadMath.toWorldLongitude(PlayheadMath.needleLongitudeRad(start, progress), spin)
-                assertEquals(1f, kotlin.math.cos(needle - drop), 0.00001f)
+            for (progress in listOf(0f, .25f, .9f, 1f)) {
+                val spin = PlaybackSpin.nextSpinRad(0f, BellState.PLAYING, false, true, progress, 0f, .01f)
+                val edge = PlayheadMath.fillStartLongitudeRad(drop, progress)
+                assertEquals(1f, kotlin.math.cos(edge + spin - drop), 1e-5f)
+                assertEquals(1f, kotlin.math.cos(edge + PlayheadMath.fillSweepRad(progress) - drop), 1e-5f)
             }
         }
     }

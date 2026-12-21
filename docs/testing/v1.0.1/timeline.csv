@@ -1,0 +1,23 @@
+﻿source,epoch,event
+release/end.log,1797800984.676,FLIGHT-VOICE: slow stream=26
+release/end.log,1797800985.104,WARP-PHASE: TRANSIT → IDLE 目标=无 充能=0.000 倒计时=未进入 档位=SUPERCRUISE 状态=未锁定目标
+release/end.log,1797800997.456,NAV-UI: 读数语言=CHINESE 锁定=未锁定目标 本系首行=黑洞 (虚拟)未知黑洞-IV-J054521-385740-30M1X 观测 0.00 AU 航线=已结束 · 航点=1/1 跳过=0 星图首行=星系群 PGC 1014
+release/end.log,1797800997.562,NAV-UI: 读数语言=CHINESE 锁定=未锁定目标 本系首行=黑洞 (虚拟)未知黑洞-IV-J054521-385740-30M1X 观测 0.00 AU 航线=已结束 · 航点=1/1 跳过=0 星图首行=-
+release/end.log,1797800997.644,NAV-UI: 读数语言=CHINESE 锁定=未锁定目标 本系首行=黑洞 (虚拟)未知黑洞-IV-J054521-385740-30M1X 观测 0.00 AU 航线=已结束 · 航点=1/1 跳过=0 星图首行=星系群 PGC 1014
+release/end.log,1797801007.224,SURFACE-GATE: 强制退出行星系超巡 → 亚光速（原因=天体干扰 天体半角=72.50° 门槛=72.5°）
+release/end.log,1797801007.347,FLIGHT-TIER: SUPERCRUISE → SUBLIGHT 杆位=0.500 原因=强制
+release/end.log,1797801007.429,FLIGHT-VOICE: slow stream=27
+aux/profile/log.txt,1797802424.112,FLIGHT-VOICE: slow stream=85
+aux/profile/log.txt,1797802424.312,WARP-PHASE: TRANSIT → IDLE 目标=无 充能=0.000 倒计时=未进入 档位=SUPERCRUISE 状态=未锁定目标
+aux/profile/log.txt,1797802446.557,SURFACE-GATE: 强制退出行星系超巡 → 亚光速（原因=天体干扰 天体半角=72.50° 门槛=72.5°）
+aux/profile/log.txt,1797802446.568,FLIGHT-TIER: SUPERCRUISE → SUBLIGHT 杆位=0.500 原因=强制
+aux/profile/log.txt,1797802446.592,FLIGHT-VOICE: slow stream=86
+aux/retest/log.txt,1797802929.875,FLIGHT-VOICE: slow stream=124
+aux/retest/log.txt,1797802930.066,WARP-PHASE: TRANSIT → IDLE 目标=无 充能=0.000 倒计时=未进入 档位=SUPERCRUISE 状态=未锁定目标
+aux/retest/log.txt,1797802952.309,SURFACE-GATE: 强制退出行星系超巡 → 亚光速（原因=天体干扰 天体半角=72.50° 门槛=72.5°）
+aux/retest/log.txt,1797802952.316,FLIGHT-TIER: SUPERCRUISE → SUBLIGHT 杆位=0.500 原因=强制
+aux/retest/log.txt,1797802952.348,FLIGHT-VOICE: slow stream=125
+aux/control/log.txt,1797803182.34,FLIGHT-VOICE: slow stream=145
+aux/control/log.txt,1797803182.553,WARP-PHASE: TRANSIT → IDLE 目标=无 充能=0.000 倒计时=未进入 档位=SUPERCRUISE 状态=未锁定目标
+aux/control/log.txt,1797803192.86,FLIGHT-TIER: SUPERCRUISE → SUBLIGHT 杆位=0.950 原因=强制
+aux/control/log.txt,1797803192.887,FLIGHT-VOICE: slow stream=147

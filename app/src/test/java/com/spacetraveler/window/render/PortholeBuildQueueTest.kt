@@ -21,6 +21,20 @@ import org.junit.Test
  * 顺序是否稳定、同 id 是否只留最新、删窗后是否不再建、清空是否彻底。
  */
 class PortholeBuildQueueTest {
+    @Test
+    fun `分帧准备不提前出队且接受换位和撤销`() {
+        val queue = PortholeBuildQueue()
+        queue.enqueue(listOf(record(1L), record(2L)))
+        assertEquals(1L, queue.peek()?.id)
+        assertEquals(2, queue.size)
+        val moved = record(1L, anchorX = 2f)
+        assertTrue(queue.refreshIfPending(moved))
+        assertEquals(moved, queue.peek())
+        queue.forget(1L)
+        assertEquals(2L, queue.poll()?.id)
+        assertNull(queue.peek())
+    }
+
 
     @Test
     fun `先进先出且取出后从队列移除`() {

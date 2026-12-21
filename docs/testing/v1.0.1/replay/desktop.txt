@@ -1,0 +1,5 @@
+W01|桌面星图冷重载|restart;8;tablet hide;hud item star_map;5;starmap status;starmap layer table off;starmap status;starmap layer table on;starmap view 0.2;starmap orbit 40 20;starmap status;hud item star_map
+W02|白昼地表与大窗|porthole attach 1 front;porthole force room;land 1800000 2;nav face window;6;face window body 3;5;status;shot
+W03|地球近景复验|planet 35 2;lever 0.5;tier sublight;4;face window body 3;12;status;shot
+W04|土星 10 度视角检查|planet 10 6;lever 0.5;tier sublight;5;face window body 7;9;status;shot
+W05|恢复档位与设置|tier auto;porthole force auto;tablet show;tablet settings

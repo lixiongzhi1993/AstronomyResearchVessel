@@ -11,7 +11,6 @@ import com.spacetraveler.galaxy.GalaxyCloudStar
 import com.spacetraveler.galaxy.GalaxyModelAtlas
 import com.spacetraveler.galaxy.GalaxyParameters
 import com.spacetraveler.galaxy.GalaxyPlate
-import com.spacetraveler.universe.adapter.approachDiskExposure
 import com.spacetraveler.universe.adapter.GalaxyModelBake
 import com.spacetraveler.universe.adapter.clusterDetailLayers
 import com.spacetraveler.universe.adapter.createClusterApproachMeshModel
@@ -25,6 +24,7 @@ import com.spacetraveler.universe.adapter.starColorOf
 import com.spacetraveler.universe.adapter.starIntensity
 import com.spacetraveler.universe.adapter.starSpriteHalfSizeM
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -55,14 +55,114 @@ import kotlin.math.abs
  * | 包围盒大于盘半径 | 视锥整体剔除（模型建好了、画面里什么都没有） |
  */
 class GalaxyModelMeshTest {
+    @Test
+    fun clusterPassSeparatesTinyGalaxiesFromPeripheralPoints() {
+        val id = "chart:group/1014"
+        val field = com.spacetraveler.universe.adapter.clusterPassField(id, 1)
+        val members = field.sprites.filterNot { it.isPoint }
+        assertTrue(members.size >= 20 && field.pointCount > 300)
+        assertTrue(members.all { GalaxyClusterApproachLayout.isInsideGalaxyCone(it.x, it.y, it.z) })
+        assertTrue(members.map { it.tileIndex }.distinct().size >= 4)
+        val geometry = createClusterApproachMeshModel(field, 3f, 0.81f, WarpApproachTimeline.clusterMemberScale)
+        val end = WarpApproachTimeline.scaleForHalfAngle(WarpApproachTimeline.CLUSTER_HALF_ANGLE_DEG)
+        val angles = geometry.positions.chunked(4).map { quad ->
+            val centerX = quad.sumOf { it.x.toDouble() } / 4
+            val centerY = quad.sumOf { it.y.toDouble() } / 4
+            val depth = WarpApproachTimeline.MODEL_REVEAL_DISTANCE_M - quad[0].z
+            Math.toDegrees(kotlin.math.atan(kotlin.math.hypot(centerX, centerY) * end / depth))
+        }
+        assertTrue(angles.take(members.size).all { it <= 2.5 })
+        assertTrue(angles.drop(members.size).all { it >= 2.5 })
+        val gas = com.spacetraveler.galaxy.ClusterEmission
+        val pixels = gas.bake(id, 64).argb
+        assertTrue(pixels.contentEquals(gas.bake(id, 64).argb))
+        assertFalse(pixels.contentEquals(gas.bake("chart:group/300", 64).argb))
+        assertTrue(pixels.distinct().size > 250)
+    }
 
     @Test
-    fun `底盘在放大中逐渐降低亮度给星核留余量`() {
-        val curve = (0..100).map { approachDiskExposure(1f, 1f + it * 0.0873f) }
-        assertTrue(curve.first() in 0.2f..0.3f)
-        assertTrue(curve.last() in 0.06f..0.11f)
-        assertTrue(curve.zipWithNext().all { (a, b) -> a > b })
-        assertEquals(2.5f * curve.first(), approachDiskExposure(2.5f, 1f), 0.0001f)
+    fun approachUsesTwoSeededCloudScalesAndFadesTheOuterStars() {
+        val light = com.spacetraveler.galaxy.GalaxyPointLod
+        val clouds = com.spacetraveler.galaxy.GalaxyApproachCloud
+        val a = clouds.bake(parameters(), 0.55, 80)
+        val b = clouds.bake(parameters(), 0.55, 80)
+        assertTrue(a.argb.contentEquals(b.argb))
+        assertFalse(a.argb.contentEquals(clouds.bake(parameters(43L), 0.55, 80).argb))
+        assertTrue(a.diskUv.u1 < a.starUv.u0 && a.starUv.u1 < requireNotNull(a.detailUv).u0)
+        for (left in listOf(0, a.widthPx - 80)) {
+            val colors = (0 until 80).flatMap { y ->
+                (0 until 80).map { x -> a.argb[y * a.widthPx + left + x] and 0xffffff }
+            }
+            assertTrue(colors.indices.all { i ->
+                (i / 80 in 1..78 && i % 80 in 1..78) || colors[i] == 0
+            })
+            assertTrue(colors.count { it != 0 } > 3000)
+            assertTrue(colors.distinct().size > 250)
+            assertTrue(colors.any { (it and 255) > (it shr 16) + 10 })
+        }
+        val scale = WarpApproachTimeline.IN_FACE_SCALE
+        assertEquals(0f, light.approachLight(scale, 0, 1f), 1e-6f)
+        assertTrue(light.approachLight(scale, 3, 1f) > 1f)
+        val travel = (0..100).map { 1f + it * (scale - 1f) / 100f }
+        for (index in 0..5) {
+            val radii = travel.map { it * light.expansion(it, index, 5) }
+            assertTrue(radii.zipWithNext().all { (start, end) -> end > start })
+        }
+    }
+
+    @Test
+    fun farPlateStaysInsideTheSkyAndKeepsTheSameApparentAngle() {
+        val geometry = StructureApproachGeometry
+        for (sky in listOf(1000f, 40000f)) {
+            val plane = geometry.approachPlaneM(sky)
+            val half = geometry.terminalRadiusM * plane / geometry.REFERENCE_DISTANCE_M
+            assertTrue(kotlin.math.hypot(plane, half * 1.02f * kotlin.math.sqrt(2f)) < sky)
+            assertEquals(75.0, Math.toDegrees(kotlin.math.atan((half / plane).toDouble())), 1e-4)
+            val layers = (0 until geometry.LAYER_COUNT).map { geometry.layerDistanceM(plane, it) }
+            assertTrue(layers.zipWithNext().all { (a, b) -> a > b })
+            assertEquals(32f, layers.last(), 0.001f)
+        }
+        assertEquals(geometry.REFERENCE_DISTANCE_M, geometry.approachPlaneM(10f), 0.0001f)
+    }
+
+    @Test
+    fun clusterKeepsMemberSizeAndNearCloudKeepsMoreTexelsOnAxis() {
+        val timeline = WarpApproachTimeline
+        val member = ClusterApproachSprite(0.004f, 0.003f, 0f, 0.001f, TILE_STAR_GRAINS, 1f, 1f, 1f, 0f, false)
+        val field = ClusterApproachShell(listOf(member), false)
+        val base = createClusterApproachMeshModel(field, 3f)
+        val compact = createClusterApproachMeshModel(field, 3f, memberScale = timeline.clusterMemberScale)
+        val finalScale = timeline.scaleForHalfAngle(timeline.CLUSTER_HALF_ANGLE_DEG)
+        for (i in base.positions.indices) {
+            assertEquals(base.positions[i].x * timeline.IN_FACE_SCALE, compact.positions[i].x * finalScale, 1e-6f)
+            assertEquals(base.positions[i].y * timeline.IN_FACE_SCALE, compact.positions[i].y * finalScale, 1e-6f)
+        }
+        val cloud = com.spacetraveler.galaxy.GalaxyApproachCloud
+        // 同样大小的纹理，中心区域线性分辨率提升四倍以上，角落也保持等比例。
+        assertTrue(1.02 / cloud.DETAIL_RADIUS > 4)
+    }
+
+    @Test
+    fun approachMeshesStayWithinTheUploadBudgetAndKeepTheForwardCone() {
+        val prep = GalaxyModelBake.approach("chart:group/5064336/g0", 3f, 0.81818f)
+        assertEquals(StructureApproachGeometry.LAYER_COUNT + 4, prep.models.size)
+        assertTrue(prep.starCount in 1000..2304)
+        val layers = prep.models.take(StructureApproachGeometry.LAYER_COUNT)
+        assertTrue(layers.all { it.positions.size in 4..(672 * 4) })
+        assertTrue(layers.last().positions.all { kotlin.math.hypot(it.x, it.y) < 0.37f })
+        for (quad in layers.last().positions.chunked(4)) {
+            assertTrue(quad[1].x - quad[0].x <= 0.0071f)
+        }
+    }
+
+
+    @Test
+    fun nearCloudEntersContinuouslyBeforeTheOuterStarsDisappear() {
+        val curve = (0..100).map { com.spacetraveler.galaxy.GalaxyPointLod.nearWeight(1f + it * 0.1f) }
+        assertEquals(0f, curve.first(), 0f)
+        assertEquals(1f, curve.last(), 0f)
+        assertEquals(0.5f, curve[20], 0.0001f)
+        assertTrue(curve.zipWithNext().all { (a, b) -> b - a in 0f..0.033f })
     }
 
     /** 测试用配方：银河系形态，固定种子（与 `GalaxyCloudTest` 同一个入口）。 */

@@ -43,6 +43,9 @@ object MediaStageTransition {
     /** 进程级作用域：必须活过 `closeStage()` 引起的组合销毁。 */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    /** 只在从座舱进沉浸前通知当前宿主。由宿主在拆场时解除注册。 */
+    internal var beforeCabinClose: (() -> Unit)? = null
+
     /** 切换进行中（防重入）。**唯一写者**是本对象。 */
     private val transitioning = AtomicBoolean(false)
 
@@ -113,6 +116,7 @@ object MediaStageTransition {
             var opened = false
             try {
                 Log.i(TAG, "MEDIA-STAGE[$reason]: 进入沉浸，先关当前 Stage")
+                if (origin.stageToRestore() == UNIVERSE_STAGE_ID) beforeCabinClose?.invoke()
                 closeStageLogged(navigator, reason)
                 opened = openStageLogged(navigator, MediaPanelSpec.IMMERSIVE_STAGE_ID, reason)
                 if (opened) {

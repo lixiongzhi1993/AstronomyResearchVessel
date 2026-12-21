@@ -69,6 +69,7 @@ object GalaxyModelAtlas {
         val argb: IntArray,
         val diskUv: GalaxyModelUvRect,
         val starUv: GalaxyModelUvRect,
+        val detailUv: GalaxyModelUvRect? = null,
     )
 
     /**
@@ -81,7 +82,11 @@ object GalaxyModelAtlas {
      * @param psfSizePixels PSF 方块边长（像素），必须 ≥ 8
      * @return 图集像素与两块 UV 矩形
      */
-    fun compose(plate: GalaxyPlate, psfSizePixels: Int = PSF_SIZE_PIXELS): AtlasPixels {
+    fun compose(
+        plate: GalaxyPlate,
+        psfSizePixels: Int = PSF_SIZE_PIXELS,
+        detail: GalaxyPlate? = null,
+    ): AtlasPixels {
         require(plate.widthPx == plate.heightPx) {
             "底盘贴片必须是正方形，收到 ${plate.widthPx}x${plate.heightPx}"
         }
@@ -91,13 +96,18 @@ object GalaxyModelAtlas {
 
         val plateSize = plate.widthPx
         val psfSize = psfSizePixels
-        val width = plateSize + GAP_PIXELS + psfSize
+        val detailColumn = plateSize + GAP_PIXELS + psfSize + GAP_PIXELS
+        require(detail == null || (detail.widthPx == plateSize && detail.heightPx == plateSize))
+        val width = if (detail == null) plateSize + GAP_PIXELS + psfSize else detailColumn + plateSize
         val height = maxOf(plateSize, psfSize)
         val argb = IntArray(width * height)
 
         // 底盘：整块搬到左侧（隔行拷贝，比逐像素索引快一个量级）
         val plateRowLength = plateSize
         for (row in 0 until plateSize) {
+            if (detail != null) {
+                System.arraycopy(detail.argb, row * plateSize, argb, row * width + detailColumn, plateSize)
+            }
             System.arraycopy(
                 plate.argb,
                 row * plateRowLength,
@@ -120,6 +130,7 @@ object GalaxyModelAtlas {
             argb = argb,
             diskUv = uvRectOf(0, plateSize, 0, plateSize, width, height),
             starUv = uvRectOf(psfColumn, psfColumn + psfSize, 0, psfSize, width, height),
+            detailUv = detail?.let { uvRectOf(detailColumn, width, 0, plateSize, width, height) },
         )
     }
 

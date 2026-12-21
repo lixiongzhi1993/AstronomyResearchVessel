@@ -215,7 +215,7 @@ object MusicBoxAssets {
     /**
      * 播放进度填色的材质（2026-12-12 需求 4）：「极淡的半透明绿色背景覆盖当前播放的条带进度」。
      *
-     * 0.18 的不透明度：在 20 cm 球上刚好能看出"这一段已经播过"，又不至于把曲名字压掉。
+     * 弧段随进度重建。共享材质由唱片机托管，不能由首个弧段销毁时一并释放。
      * 不写深度只读：填色与带在同一球面上（同一 `SURFACE_LIFT`），写深度会与带互相裁切。
      */
     fun createBandProgressMaterial(): UnlitMaterial? = runCatching {
@@ -226,6 +226,7 @@ object MusicBoxAssets {
             setDepthTest(true)
             setApplyToneMapping(false)
             setOpacity(0.18f)
+            toGlobal()
         }
     }.onFailure { Log.w(TAG, "MUSICBOX: 进度填色材质创建失败 -> ${it.message}") }.getOrNull()
 

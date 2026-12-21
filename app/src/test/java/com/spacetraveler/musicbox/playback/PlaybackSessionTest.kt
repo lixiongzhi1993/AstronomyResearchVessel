@@ -33,13 +33,12 @@ class PlaybackSessionTest {
 
     /** 放上带 → `ARMED`；2 s 后自动起播（`StartTrack` 带落点算出的起点）。 */
     @Test
-    fun 放上带后两秒起播并带上落点进度() {
+    fun 放上带后两秒从头起播() {
         val s = session()
         s.focus(nowMs = 0L)
-        val placement = s.placeBell(nowMs = 100L, bandIndex = 2, seekFraction = 0.25f)
+        val placement = s.placeBell(nowMs = 100L, bandIndex = 2)
         assertTrue(placement is PlaybackSession.PlacementResult.Accepted)
         assertEquals(BellState.ARMED, s.state)
-        assertEquals(0.25f, s.pendingSeekFraction, 1e-6f)
 
         val before = s.update(nowMs = 100L + PlaybackSession.ARM_DELAY_MS - 1)
         assertTrue(before.isEmpty())
@@ -48,16 +47,16 @@ class PlaybackSessionTest {
         val effects = s.update(nowMs = 100L + PlaybackSession.ARM_DELAY_MS)
         val start = effects.filterIsInstance<PlaybackEffect.StartTrack>().single()
         assertEquals(2, start.trackIndex)
-        assertEquals(0.25f, start.seekFraction, 1e-6f)
+        assertEquals(0f, start.seekFraction, 1e-6f)
         assertEquals(BellState.PLAYING, s.state)
     }
 
     /** 播放中捏起铃铛：停音频、回 `SELECTED`（不缩回）。 */
     @Test
-    fun 播放中捏起铃铛只暂停不缩回() {
+    fun 播放中提铃不缩回且重落同一条带从头起播() {
         val s = session()
         s.focus(nowMs = 0L)
-        s.placeBell(nowMs = 0L, bandIndex = 0, seekFraction = 0f)
+        s.placeBell(nowMs = 0L, bandIndex = 0)
         s.update(nowMs = PlaybackSession.ARM_DELAY_MS)
         assertEquals(BellState.PLAYING, s.state)
 
@@ -66,7 +65,12 @@ class PlaybackSessionTest {
         assertTrue(s.bellGrabbed)
         assertTrue(effects.contains(PlaybackEffect.StopAudio))
         // 手里拿着的时候不计缩回
-        assertTrue(s.update(nowMs = 5_000L + PlaybackSession.SHRINK_AFTER_MS * 2).isEmpty())
+        val later = 5_000L + PlaybackSession.SHRINK_AFTER_MS * 2
+        assertTrue(s.update(nowMs = later).isEmpty())
+        s.placeBell(later, bandIndex = 0)
+        val replay = s.update(later + PlaybackSession.ARM_DELAY_MS).filterIsInstance<PlaybackEffect.StartTrack>().single()
+        assertEquals(0, replay.trackIndex)
+        assertEquals(0f, replay.seekFraction, 1e-6f)
     }
 
     /**
@@ -78,7 +82,7 @@ class PlaybackSessionTest {
     fun 起播等待中捏起铃铛取消起播() {
         val s = session()
         s.focus(nowMs = 0L)
-        s.placeBell(nowMs = 0L, bandIndex = 1, seekFraction = 0f)
+        s.placeBell(nowMs = 0L, bandIndex = 1)
         assertEquals(BellState.ARMED, s.state)
 
         s.onBellGrabbed(nowMs = 100L)
@@ -92,7 +96,7 @@ class PlaybackSessionTest {
     fun 切歌等待中捏起铃铛取消切歌() {
         val s = session()
         s.focus(nowMs = 0L)
-        s.placeBell(nowMs = 0L, bandIndex = 0, seekFraction = 0f)
+        s.placeBell(nowMs = 0L, bandIndex = 0)
         s.update(nowMs = PlaybackSession.ARM_DELAY_MS)
         val switching = s.onTrackFinished(nowMs = 3_000L)
         assertTrue(switching.contains(PlaybackEffect.StopAudio))
@@ -109,7 +113,7 @@ class PlaybackSessionTest {
     fun 曲目播完到点后自动切歌并移动铃铛() {
         val s = session()
         s.focus(nowMs = 0L)
-        s.placeBell(nowMs = 0L, bandIndex = 0, seekFraction = 0f)
+        s.placeBell(nowMs = 0L, bandIndex = 0)
         s.update(nowMs = PlaybackSession.ARM_DELAY_MS)
         s.onTrackFinished(nowMs = 1_000L)
         val effects = s.update(nowMs = 1_000L + PlaybackSession.SWITCH_DELAY_MS)
@@ -125,7 +129,7 @@ class PlaybackSessionTest {
     fun 没吸到带时回到北极() {
         val s = session()
         s.focus(nowMs = 0L)
-        s.placeBell(nowMs = 0L, bandIndex = 1, seekFraction = 0f)
+        s.placeBell(nowMs = 0L, bandIndex = 1)
         val effects = s.onBellReleasedWithoutPlacement(nowMs = 500L)
         assertEquals(BellState.SELECTED, s.state)
         assertTrue(effects.contains(PlaybackEffect.BellToNorth))

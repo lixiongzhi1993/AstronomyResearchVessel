@@ -6,6 +6,8 @@ import com.spacetraveler.starmap.ChartCatalog
 import com.spacetraveler.starmap.SkyPositions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 从 APK 资产里读出 Cosmicflows-4 星系群表（**后台线程**）。
@@ -21,6 +23,10 @@ import kotlinx.coroutines.withContext
  */
 object ChartCatalogLoader {
 
+    // APK 内的群表、最近邻连线和位置索引只读。渲染实体和选择状态仍由各宿主构造。
+    private val loading = Mutex()
+    @Volatile private var ready: ChartCatalog? = null
+
     /** 星系群表在 APK 里的路径。 */
     const val GROUPS_ASSET: String = "starmap/cosmicflows4-groups.tsv"
 
@@ -30,7 +36,19 @@ object ChartCatalogLoader {
      * @param context 任意 Context（内部取 applicationContext，避免泄漏 Activity）
      * @return 解析好的星表；读不到或解析失败时为 `null`
      */
-    suspend fun load(context: Context): ChartCatalog? = withContext(Dispatchers.IO) {
+    suspend fun load(context: Context): ChartCatalog? {
+        ready?.let {
+            Log.i(TAG, "STARMAP: 复用星表 ${it.groups.size} 群")
+            return it
+        }
+        return loading.withLock {
+            ready ?: readCatalog(context.applicationContext)?.also {
+                if (it.groups.isNotEmpty() && it.positions !== SkyPositions.EMPTY) ready = it
+            }
+        }
+    }
+
+    private suspend fun readCatalog(context: Context): ChartCatalog? = withContext(Dispatchers.IO) {
         val startedAtNanos = System.nanoTime()
         val catalog =
             runCatching {

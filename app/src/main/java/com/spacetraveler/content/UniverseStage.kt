@@ -29,9 +29,11 @@ import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MaterialCullingMode
 import com.pico.spatial.core.ecs.resource.MeshResource
+import com.spacetraveler.window.render.WindowMeshTransfer
 import com.pico.spatial.core.ecs.resource.PrimitiveSphereTopology
 import com.pico.spatial.core.ecs.resource.SphereOption
 import com.pico.spatial.core.ecs.resource.TextureResource
+import com.spacetraveler.media.adapter.MediaStageTransition
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
@@ -220,10 +222,10 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
         LaunchedEffect(Unit) { probeControllerTracking() }
     }
 
-    // 预热网页引擎：`GeckoRuntime` 与**视频探测扩展**的安装都是秒级（模拟器冷启实测约 30 s），
+    // 宿主在 LaunchActivity 创建运行时，这里接着预热视频探测扩展（模拟器冷启实测约 30 s）。
     // 等到用户点开「多媒体浏览器」再装，第一个页面必然在扩展就绪前加载完 —— 内容脚本
     // 只对"加载时的文档"注入，那个页面就永远探测不到视频（2026-12-07 实测）。
-    // 舱内场景本来就有一二十秒的装配时间，顺手把这两件事做掉。
+    // 让扩展安装与舱内装配并行。
     LaunchedEffect(Unit) { BrowserEngineHost.prewarm(context) }
 
     // 预热行星表面着色器材质：真机**首次** `loadFromAssetBundle` 要 5 s 以上（native 等渲染线程
@@ -242,7 +244,9 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
     // 2026-10-31 起，场景里**只有组合几何舷窗**（注册表 → PortholeScene → PortholeVisual）。
     // 旧的矩形舷窗与它的"抓起来拖动"手势已随 `universe/Porthole.kt` 一起删除：
     // 舷窗的形状、位置、贴墙状态都归注册表管，不再有第二套实现。
-    val editor = remember(context) { PortholeEditorHost(context) }
+    val editor = remember(context) {
+        PortholeEditorHost(context).also { it.mediaReturn.restoring = mediaSky.occupied }
+    }
 
     // 调试通道的「收起默认窗口面板」需要容器的导航句柄（`panel hide/show`）。
     // 这里注入一次：Compose 的 CompositionLocal 只在组合侧拿得到，宿主对象拿不到。
@@ -294,14 +298,26 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
             val requested = editor.skyQuality.quality
             var pending: StageAssets? = null
             try {
-                withContext(Dispatchers.IO) { pending = prepareStageAssets(context, requested) }
+                pending = mediaSky.take { it.quality == requested && it.skyTexture.valid }
+                if (pending == null) {
+                    withContext(Dispatchers.IO) { pending = prepareStageAssets(context, requested) }
+                } else {
+                    Log.i(TAG, "MEDIA-RETURN: 复用银河带 ${requested.title} identity=${System.identityHashCode(pending?.skyTexture)}")
+                }
                 // 先释放大位图，再串行预取地球两图。不要在同一帧同步上传。
                 EarthDemTexture.pollTexture(context)
                 EarthAlbedoTexture.pollTexture(context)
+                val transferred = pending?.windowMeshes
+                editor.mediaReturn.meshes = transferred
                 assets = pending
                 pending = null
+                if (transferred != null) {
+                    // 已取用的网格已从表中移除。墙面变化、权限不足时不长期保留未认领的窗。
+                    kotlinx.coroutines.delay(15_000L)
+                    transferred.clear()
+                }
             } finally {
-                pending?.let { closeSkyTexture(it.skyTexture) }
+                pending?.let { releaseReturnAssets(it) }
             }
         }
     }
@@ -315,12 +331,37 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
     DisposableEffect(editor) {
         // 保留平板终端的跨容器调用，退出舱内时注销。
         editor.registerTabletTerminal()
+        // 在关闭来源 Stage 之前钉住原图。此时原场景仍是所有者，等真正拆场才移交。
+        var pinned: TextureResource? = null
+        val prepare: () -> Unit = {
+            val current = assets
+            if (current != null && current.quality == editor.skyQuality.quality) {
+                val texture = current.skyTexture
+                if (texture.valid && pinned !== texture) {
+                    runCatching { texture.toGlobal() }
+                        .onSuccess { pinned = texture }
+                        .onFailure { Log.w(TAG, "MEDIA-RETURN: 无法保留银河带，回舱重新加载", it) }
+                }
+            }
+        }
+        MediaStageTransition.beforeCabinClose = prepare
         onDispose {
+            if (MediaStageTransition.beforeCabinClose === prepare) MediaStageTransition.beforeCabinClose = null
             // `scene.starTexture` 是"当前那张"（换档时穹顶侧会跟着换成新的）。
             // 只有在它还是 null（content lambda 没跑过）时才用首帧那张兜底 ——
             // 这样不会把换档时**已经关掉的旧图**再关一次。
             opening?.release()
-            closeSkyTexture(scene.starTexture ?: assets?.skyTexture)
+            val current = assets
+            val texture = scene.starTexture ?: current?.skyTexture
+            if (current != null && texture != null && texture === pinned && texture === current.skyTexture && texture.valid) {
+                // 仅转交持久化资源和静态数据。新宿主重新报告画质、计算窗形并挂载实体。
+                val meshes = editor.mediaReturn.transferMeshes()
+                mediaSky.park(StageAssets(texture, current.catalog, current.deepSky, current.quality, meshes))
+                Log.i(TAG, "MEDIA-RETURN: 暂存银河带 identity=${System.identityHashCode(texture)}")
+            } else {
+                closeSkyTexture(texture)
+            }
+            current?.releaseUnusedMeshes()
             scene.release()
             editor.dispose()
         }
@@ -1152,7 +1193,12 @@ private class StageAssets(
      * 留成首帧的值会把"已生效档位"改回旧的。
      */
     var quality: SkyPanoramaQuality,
+    val windowMeshes: WindowMeshTransfer<MeshResource>? = null,
 ) {
+    fun releaseUnusedMeshes() {
+        windowMeshes?.clear()
+    }
+
     /**
      * 首帧的"已生效档位"是否已经报过一次。
      *
@@ -1162,6 +1208,16 @@ private class StageAssets(
      */
     var appliedQualityReported: Boolean = false
 }
+
+// 显存至多多保留当前档的一张图。低内存、切换画质或恢复失败时退回原加载路径。
+private val mediaSky = MediaReturnSlot(::releaseReturnAssets)
+
+private fun releaseReturnAssets(assets: StageAssets) {
+    assets.releaseUnusedMeshes()
+    closeSkyTexture(assets.skyTexture)
+}
+
+internal fun releaseMediaReturnSky() = mediaSky.clear()
 
 /**
  * 一次贴图加载的结果。
@@ -1248,13 +1304,19 @@ private inline fun loadSkyTextureWithFallback(
 private fun prepareStageAssets(context: Context, requested: SkyPanoramaQuality): StageAssets {
     // 数据来自 assets 里的真实星表（HYG v4.1，约 9200 颗 6.5 等内的星，
     // 见 docs/astronomy/）；读不到时降级为程序化星空，不会黑屏。
+    val start = System.nanoTime()
     val catalog = StarCatalog.load(context)
+    val starsReady = System.nanoTime()
+    com.spacetraveler.universe.adapter.prepareCentralGlarePixels()
+    val glareReady = System.nanoTime()
     if (catalog == null) {
         Log.w(TAG, "STAR-CATALOG: 星表加载失败，星空降级为程序化生成")
     }
     // 深空天体（星系 / 星云 / 星团 / 星系团）：飞行的"目标"。
     // 读不到只是少了这一层，星空与飞行照常。
     val deepSky = DeepSkyCatalog.load(context)
+    Log.i(TAG, "SKY-ASSETS: 星表=${(starsReady - start) / 1_000_000}ms " +
+        "光晕像素=${(glareReady - starsReady) / 1_000_000}ms 深空表=${(System.nanoTime() - glareReady) / 1_000_000}ms")
 
     // 银河带优先用真实观测全景（ESO / Brunier，CC BY 4.0，
     // 见 docs/architecture/ADR-0007-realistic-starfield.md 与

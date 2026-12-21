@@ -1,0 +1,8 @@
+         1797838842.307  7821  7821 W SpaceTraveler: BROWSER: GeckoRuntime 初始化失败 -> Failed to call observer method
+         1797838842.307  7821  7821 W SpaceTraveler: 	at org.mozilla.geckoview.GeckoRuntime.init(GeckoRuntime.java:512)
+         1797838842.307  7821  7821 W SpaceTraveler: 	at org.mozilla.geckoview.GeckoRuntime.create(GeckoRuntime.java:607)
+         1797838842.307  7821  7821 W SpaceTraveler: 	at com.spacetraveler.browser.adapter.BrowserEngineHost.ensureStarted(BrowserEngineHost.kt:44)
+         1797838842.307  7821  7821 W SpaceTraveler: 	at com.spacetraveler.browser.adapter.BrowserEngineHost.prewarm(BrowserEngineHost.kt:130)
+         1797838842.307  7821  7821 W SpaceTraveler: 	at com.spacetraveler.content.UniverseStageKt$UniverseStage$7.invokeSuspend(UniverseStage.kt:227)
+         1797838842.307  7821  7821 W SpaceTraveler: Caused by: java.lang.NullPointerException: Attempt to invoke virtual method 'boolean android.os.Handler.post(java.lang.Runnable)' on a null object reference
+         1797838842.307  7821  7821 W SpaceTraveler: 	at org.mozilla.geckoview.GeckoRuntime$LifecycleListener.onResume(GeckoRuntime.java:191)

@@ -304,7 +304,7 @@ class FlightInputState {
      * ## 不动什么
      *
      * 不动油门倍率（[setThrottle]）：那是操作台上独立的旋钮，全停不表示"关引擎"。
-     * 不动档位：全停不降档，档位只由档位状态机改（降档要走降档档位）。
+     * 输入层不动档位。显式全停由 FlightSession 在帧线程退出跃迁或超巡。
      */
     fun releaseAll() {
         pressedOperations.clear()

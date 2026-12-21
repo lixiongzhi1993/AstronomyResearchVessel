@@ -1,0 +1,6 @@
+Z01|清理唱片和重读性能开关|music dismiss;tablet hide;perf on;3;perf modules;perf off
+Z02|超巡全停后观察 12 秒|tier auto;planet 24 2;lever 0.64;3;status;tablet stop;2;status;10;status
+Z03|固定亚光速后二次对准地球|tier sublight;lever 0.5;porthole attach 1 front;nav face window;porthole force room;4;planet 45 2;tier sublight;lever 0.5;4;face window body 3;3;face window body 3;5;status;shot
+Z04|二次对准木星|planet 45 5;tier sublight;lever 0.5;5;face window body 6;4;face window body 6;6;status;shot
+Z05|二次对准土星|planet 45 6;tier sublight;lever 0.5;6;face window body 7;4;face window body 7;5;status;shot
+Z06|回到默认策略|porthole force auto;tier auto;tablet show;tablet settings;tablet status;status

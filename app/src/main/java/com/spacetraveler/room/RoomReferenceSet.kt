@@ -9,6 +9,10 @@ internal data class RoomReference(val id: UUID, val label: String, val geometry:
 
 internal object RoomReferenceSet {
     private val structural = setOf("WALL", "FLOOR", "CEILING")
+    /** 只有结构标签才可能成为定位参考。混合标签交给原流程判定主语义。 */
+    fun <T> couldBeStructural(labels: List<T>, name: (T) -> String): Boolean =
+        labels.any { name(it) in structural }
+
     fun select(samples: List<RoomReference>) =
         samples.filter { it.label in structural }.distinctBy { it.id }.take(96)
 

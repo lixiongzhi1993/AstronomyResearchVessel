@@ -7,12 +7,15 @@ import com.spacetraveler.avatar.HandFrame
 import com.spacetraveler.avatar.HandSide
 import com.spacetraveler.companion.CompanionTask as Task
 import com.spacetraveler.companion.CompanionTaskClock
+import com.spacetraveler.companion.CompanionAirspace
+import com.spacetraveler.companion.CompanionEscort
+import com.spacetraveler.room.RoomScan
+import com.spacetraveler.room.adapter.RoomMesh
 import com.spacetraveler.companion.CompanionClip
 import com.spacetraveler.companion.CompanionBubbleText
 import com.spacetraveler.companion.CompanionCommand
 import com.spacetraveler.companion.CompanionFrame
 import com.spacetraveler.companion.CompanionHandGesture
-import com.spacetraveler.companion.CompanionHandKind
 import com.spacetraveler.companion.CompanionHandTarget
 import com.spacetraveler.companion.CompanionHunger
 import com.spacetraveler.companion.CompanionMode
@@ -28,6 +31,7 @@ import com.spacetraveler.companion.CompanionUtterance
 import com.spacetraveler.companion.CompanionVoice
 import com.spacetraveler.companion.StarNectar
 import com.spacetraveler.interaction.FurnitureGrabPort
+import com.spacetraveler.interaction.GrabShell
 import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.placement.StoreDeployLayout
@@ -84,15 +88,15 @@ private const val TAG_BIRD = "SpaceTraveler"
  * | --- | --- |
  * | 饥饿值 100 / −3 每分钟 / 分档 | ✅ 纯函数 + 每帧衰减 |
  * | 指令「过来 / 去那边 / 来吃饭 / 安静」 | ✅ 文本解析 + 行为分支（去那边按注视落点） |
- * | 航点自发巡视 + 栖杆休息 | ✅ 房间最大地板取点（种子确定） |
+ * | 航点自发巡视 + 栖杆休息 | ✅ 分段变高度，房间网格绕行，星图桌和舱门栖停 |
  * | 天星花蜜：生成 / 吃 / 抽干只剩茎 | ✅ 200 点花蜜，吃完隐藏花瓣 + 花蕊 |
  * | 花 / 栖杆的召唤落点 | ✅ 浮空落在平板旁边、与平板同高（`placement/StoreDeployAnchor`）；无平板帧时才吸附水平面 |
- * | 玩家手势（掌心向上 / 食指） | ✅ 「过来」后 20 s 窗口内落手 / 绕指（`companion/CompanionHand.kt`） |
+ * | 玩家手势（手背 / 掌心 / 食指） | ✅ 「过来」后 20 s 窗口内落手 / 绕指（`companion/CompanionHand.kt`） |
  * | 叫声 / 振翅音效 | ✅ 程序化合成的六条素材（`tools/asset/make_companion_sounds.py`），两个空间音源：振翅挂鸟背、鸟鸣挂鸟头 |
  * | 气泡文本 | ✅ 只说**鸟自己的一句话**（`companion/CompanionUtterance`），每条必配一条鸟鸣；不回显玩家指令 |
  * | AI 通道 | ❌ 下一阶段（ADR-0032） |
  * | STT 语音输入 | ✅ 两条通道可切：默认 PICO PPS（`PpsSpeechInput`），备选系统 `SpeechRecognizer`（`SystemSpeechInput`；该机 Qualcomm 服务实测必失败）；`bird mic engine pps/system` 切换 |
- * | 栖杆玩家抓放 | ❌ 本轮自动放置，抓握接线是下一阶段 |
+ * | 栖杆玩家抓放 | 自锁抓握，松手保留预览位姿 |
  *
  * @param surfacesProvider 当前房间水平面（内容空间）；组合根每帧给最新一份
  */
@@ -105,7 +109,26 @@ class CompanionSystem private constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private val pilot = CompanionPilot(CompanionMode.OFF)
+    private val room = CompanionRoom(scope, CompanionAirspace())
+    private val pilot = CompanionPilot(CompanionMode.OFF).apply { airspace = room.space }
+    private var fixtureSeconds = 0f
+    private var lastRoamPoint: Vec3? = null
+    private var roamLeg = 0
+    private var visitingFixture = false
+    private var lastFixture: Vec3? = null
+
+    internal fun observeRoom(
+        scan: RoomScan?, meshes: List<RoomMesh>, table: FurnitureGrabPort, door: FurnitureGrabPort,
+        tablet: () -> GrabShell.Box?,
+    ) {
+        val space = room.space
+        space.room = scan
+        room.update(meshes, eyeM)
+        if (fixtureSeconds <= 0f) {
+            space.fixtures = listOfNotNull(table.shell, door.shell, tablet())
+            fixtureSeconds = .12f
+        }
+    }
 
     private var content: SpatialViewContent? = null
     private var bird: HummingbirdRig? = null
@@ -204,18 +227,8 @@ class CompanionSystem private constructor(
     /** 本帧可用的玩家手势（内容空间）；由组合根每帧喂进来，`null` = 这一帧没有有效手势。 */
     private var handTarget: CompanionHandTarget? = null
 
-    private val handWaitSeconds get() =
-        if (task == Task.COME_WAIT) (CompanionSpec.HAND_SEEK_TIMEOUT_SECONDS - taskSeconds).coerceAtLeast(0f) else 0f
-
-    /**
-     * 手势已经消失多久（秒）。
-     *
-     * 进入手势段后每帧按 `handTarget` 有没有来刷新；超过
-     * [CompanionSpec.HAND_RELEASE_SECONDS] 才算"玩家改变手势"（单帧抖动不算）。
-     */
-    private var handLostSeconds = 0f
-
-    /** 绕指相位（弧度）：只在 [Task.FINGER_ORBIT] 里累加，进入时归零。 */
+    private val handWaitSeconds get() = clock.handRemaining
+    private val escort = CompanionEscort()
     private var orbitRadians = 0f
 
     /**
@@ -378,6 +391,7 @@ class CompanionSystem private constructor(
         roamSeed = System.nanoTime()
         roamCountdown = CompanionSpec.ROAM_INTERVAL_MAX_SECONDS
         // 休息支架：已经在场就不搬（玩家自己抓放过的位置优先），没有才摆到平板旁边
+        clock.enter(Task.IDLE)
         if (perch == null) {
             val anchor =
                 perchAnchorM
@@ -396,11 +410,14 @@ class CompanionSystem private constructor(
      */
     fun dismiss(): CompanionOutcome {
         birdRequested = false
+        room.update(emptyList(), eyeM)
+        room.space.fixtures = emptyList()
+        fixtureSeconds = 0f
         clearPerch()
         pilot.request(CompanionMode.OFF)
         pilot.clearDestination()
         clock.enter(Task.IDLE)
-        handLostSeconds = 0f
+        escort.reset()
         bird?.setVisible(false)
         bubble?.hide()
         clearMessage()
@@ -498,7 +515,7 @@ class CompanionSystem private constructor(
     // ---- 两件道具的抓放（栖杆 / 花，需求 2026-12-11 第 5、8 条） -------------
     //
     // 抓握状态机与 3 s 计时全在 `tablet/CabinFurnitureGrab`；本类只提供三件事：
-    // ① 读当前位姿（给抓握判定与壳用）；② 拖动期间只写实体变换（预览）；③ 松手时吸附落位。
+    // ① 读当前位姿（给抓握判定与壳用）；② 拖动期间只写实体变换（预览）；③ 松手时提交位姿。
     // 单一写者仍是本类 —— 宿主的眼位、房间水平面、鸟的任务状态都只有这里拿得到。
 
     /** 栖杆底座（内容空间米）；`null` = 还没有栖杆。 */
@@ -531,35 +548,11 @@ class CompanionSystem private constructor(
         nectar?.moveTo(baseM)
     }
 
-    /**
-     * 栖杆落位：吸附到低于眼睛的水平面（拿不到面时按玩家放下的点落）。
-     *
-     * 需求第 5 条"玩家可以自锁定抓握放置到合适的位置"：放在桌上 / 地板上都行，
-     * 但**不许悬空** —— 吸附让杆脚贴面；鸟的栖位永远由 [PerchRig.perchPointM] 现算，
-     * 所以杆一挪，鸟下一段飞行就落在新杆上。
-     *
-     * @param baseM 玩家放下的杆底座中心（内容空间米）
-     * @param rotation 杆在内容空间中的朝向
-     * @return `true` = 真的落位了
-     */
+    /** 自锁抓握松手时直接提交预览位姿。花盆的贴面规则独立处理。 */
     fun placePerch(baseM: Vec3, rotation: FlightQuat): Boolean {
         val rig = perch ?: return false
-        val surfaces = placeableSurfaces()
-        val snapped =
-            CompanionRoam.snapBelowEye(
-                baseM,
-                eyeM,
-                surfaces,
-                CompanionSpec.PERCH_EDGE_MARGIN_M,
-            ) ?: CompanionRoam.snapBelowEye(baseM, eyeM, surfaces, marginM = 0f)
-        val landing = snapped ?: baseM
-        rig.moveTo(landing, rotation)
-        Log.i(
-            TAG_BIRD,
-            "BIRD: 栖杆落位 ${fmt(landing)} " +
-                "吸附=${if (snapped != null) "是" else "否（没有低于眼睛的水平面）"}",
-        )
-        // 鸟已经在杆上 / 空闲：跟到新栖位（需求："再抓起换位置鸟跟过去"）
+        rig.moveTo(baseM, rotation)
+        Log.i(TAG_BIRD, "BIRD: 栖杆落位 ${fmt(baseM)}")
         if (bird != null && (task == Task.IDLE || task == Task.PERCH_FLY || task == Task.PERCH_REST)) {
             perchedSinceSummon = true
             startPerchFlight()
@@ -650,13 +643,12 @@ class CompanionSystem private constructor(
                 if (bird == null) return "bird：还没召唤"
                 perchedSinceSummon = true
                 clock.enter(Task.COME_WAIT)
-                pilot.clearDestination()
-                pilot.request(CompanionMode.HOVER)
-                // 需求：飞到眼前悬停后等玩家做手势（落手 / 绕指），20 s 没有就自己去巡视
-                handLostSeconds = 0f
+                orbitRadians = 0f
+                // 需求：伴飞、落手、绕指共用 20 秒
+                escort.reset()
                 speak(CompanionUtterance.COME)
                 Log.i(TAG_BIRD, "BIRD: 指令=过来")
-                return "bird：过来（飞到眼前悬停，等手势 ${CompanionSpec.HAND_SEEK_TIMEOUT_SECONDS.toInt()} s）"
+                return "bird：过来（身边伴飞，等手势 ${CompanionSpec.HAND_SEEK_TIMEOUT_SECONDS.toInt()} s）"
             }
             CompanionCommand.Intent.GO_THERE -> {
                 if (bird == null) return "bird：还没召唤"
@@ -1001,6 +993,8 @@ class CompanionSystem private constructor(
         hands: List<HandFrame> = emptyList(),
     ) {
         this.eyeM = eyeM
+        room.space.eye = eyeM
+        fixtureSeconds -= dtSeconds
         this.forward = if (forward.lengthSquared() < 1e-6f) Vec3.FORWARD else forward.normalized()
         // 右优先、左退回：与舱内其它抓握同一条"主手"口径（`CabinFistKeys.grabHand`）
         handTarget =
@@ -1098,7 +1092,7 @@ class CompanionSystem private constructor(
             } ?: "无花"
         return "bird：在场=${visible} 位置=(${fmt(birdPosition)}) 任务=${task.designName} " +
             "饥饿=${hungerState.readout()} 静音剩=${quietSeconds.toInt()}s $flower 栖杆=${perch != null} " +
-            "手势=${handTarget?.kind?.name ?: "无"}" +
+            "网格=${room.space.mesh != null} 船内栖点=${room.space.landingSites().size} 手势=${handTarget?.kind?.name ?: "无"}" +
             (if (handWaitSeconds > 0f) "（等手势剩 ${handWaitSeconds.toInt()}s）" else "") +
             " ${voice.statusLine()} ${speech.statusLine()}"
     }
@@ -1135,10 +1129,8 @@ class CompanionSystem private constructor(
      */
     private fun advanceTask(frame: CompanionFrame, dtSeconds: Float) {
         when (task) {
-            Task.COME_WAIT -> {
-                if (!startHandTask() && handWaitSeconds <= 0f) startRoam()
-            }
-            Task.GO_THERE -> if (frame.settled) beginHold(3f)
+            Task.COME_WAIT, Task.HAND_PERCH, Task.FINGER_ORBIT -> advanceInteraction(dtSeconds)
+            Task.GO_THERE -> if (frame.settled) beginHold(3f) else if (taskSeconds > 10f) startRoam()
             Task.EAT_FLY -> when {
                 frame.settled -> {
                     clock.enter(Task.EATING)
@@ -1153,19 +1145,27 @@ class CompanionSystem private constructor(
                 }
             }
             Task.EATING -> if (taskSeconds >= CompanionSpec.FEED_SECONDS) finishEating()
-            Task.HAND_PERCH -> advanceHandPerch(frame, dtSeconds)
-            Task.FINGER_ORBIT -> advanceFingerOrbit(dtSeconds)
-            Task.ROAM_FLY -> if (frame.settled) beginHold(holdSecondsFor(roamIndex))
-            Task.GO_HOLD, Task.ROAM_HOLD -> if (taskSeconds >= currentHoldSeconds) {
-                roamCountdown = CompanionSpec.ROAM_INTERVAL_MIN_SECONDS
-                if (perch != null) startPerchFlight() else cancelTask()
+            Task.ROAM_FLY, Task.ROAM_HOLD -> {
+                // 用起飞时选定的落点复查支撑面，玩家走动不会拖着桌沿落点跑。
+                val chosen = lastRoamPoint ?: birdPosition
+                val moved = visitingFixture && room.space.landingSites(chosen).none { it.distanceTo(chosen) < .03f }
+                when {
+                    moved || task == Task.ROAM_FLY && taskSeconds > 9f -> finishRoam()
+                    task == Task.ROAM_FLY && frame.settled -> beginHold(holdSecondsFor(roamIndex))
+                    task == Task.ROAM_HOLD && taskSeconds >= currentHoldSeconds ->
+                        if (roamLeg < 3 && !visitingFixture) flyNextLeg() else finishRoam()
+                }
             }
+            Task.GO_HOLD -> if (taskSeconds >= currentHoldSeconds) finishRoam()
             Task.PERCH_FLY -> if (frame.settled) {
                 clock.enter(Task.PERCH_REST)
                 clearMessage()
+            } else if (taskSeconds >= 10f) {
+                // 被新家具挡住时允许下一轮巡视重新选路。
+                cancelTask()
+                pilot.clearDestination()
             }
             Task.PERCH_REST -> if (taskSeconds >= CompanionSpec.PERCH_REST_SECONDS) {
-                roamIndex += 1
                 roamCountdown = CompanionSpec.ROAM_INTERVAL_MIN_SECONDS +
                     (holdSecondsFor(roamIndex) * 3f)
                 clock.enter(Task.IDLE)
@@ -1191,102 +1191,30 @@ class CompanionSystem private constructor(
         if (roamCountdown <= 0f) startRoam()
     }
 
-    // ---- 玩家手势段 ---------------------------------------------------------
-
-    /**
-     * 按本帧手势起一段「落手 / 绕指」。
-     *
-     * @return 是否已经切进手势段（`false` = 这一帧没有手势，调用方继续原来的空闲逻辑）
-     */
-    private fun startHandTask(): Boolean {
-        val target = handTarget ?: return false
-        if (bird == null) return false
-        val next =
-            when (target.kind) {
-                CompanionHandKind.PALM_UP -> Task.HAND_PERCH
-                CompanionHandKind.INDEX_POINT -> Task.FINGER_ORBIT
-            }
-        clock.enter(next)
-        handLostSeconds = 0f
-        orbitRadians = 0f
-        pilot.clearDestination()
-        Log.i(
-            TAG_BIRD,
-            "BIRD: 手势=${target.kind.name} 起段 点=(${fmt(target.pointM)})",
-        )
-        return true
-    }
-
-    /**
-     * 停在手掌上：每帧把手的新位置当成目标点（手移动它就跟着移动）。
-     *
-     * @param frame 本帧位姿（判到位用）
-     * @param dtSeconds 帧间隔（秒）
-     */
-    private fun advanceHandPerch(frame: CompanionFrame, dtSeconds: Float) {
+    private fun advanceInteraction(dt: Float) {
         val target = handTarget
-        if (target == null || target.kind != CompanionHandKind.PALM_UP) {
-            handLostSeconds += dtSeconds
-            if (handLostSeconds >= CompanionSpec.HAND_RELEASE_SECONDS) {
-                endHandTask("手掌收了")
+        val previous = task
+        if (!clock.followHand(target?.kind, dt)) {
+            startRoam()
+            return
+        }
+        when (task) {
+            Task.COME_WAIT -> {
+                if (previous != task) escort.reset()
+                val point = escort.next(dt, eyeM, forward)
+                pilot.flyTo(point, landing = false, lookAtM = eyeM)
             }
-            return
-        }
-        handLostSeconds = 0f
-        if (taskSeconds >= CompanionSpec.HAND_HOLD_SECONDS) {
-            endHandTask("在手上停满 ${CompanionSpec.HAND_HOLD_SECONDS.toInt()} s")
-            return
-        }
-        // 每帧重下目标：落点跟手走，位移仍由飞行运动学积分（没有任何一处写坐标）
-        pilot.flyTo(
-            CompanionHandGesture.landPointM(target.pointM),
-            landing = true,
-            lookAtM = eyeM,
-        )
-    }
-
-    /**
-     * 绕着食指尖飞：相位每帧推进，目标点沿水平圆走，朝向盯住指尖。
-     *
-     * @param dtSeconds 帧间隔（秒）
-     */
-    private fun advanceFingerOrbit(dtSeconds: Float) {
-        val target = handTarget
-        if (target == null || target.kind != CompanionHandKind.INDEX_POINT) {
-            handLostSeconds += dtSeconds
-            if (handLostSeconds >= CompanionSpec.HAND_RELEASE_SECONDS) {
-                endHandTask("食指收了")
+            Task.HAND_PERCH -> if (target != null) {
+                pilot.flyTo(CompanionHandGesture.landPointM(target.pointM), landing = true, lookAtM = eyeM)
             }
-            return
+            Task.FINGER_ORBIT -> if (target != null) {
+                orbitRadians += CompanionHandGesture.FINGER_ORBIT_RATE_RAD_PER_S * dt
+                pilot.flyTo(CompanionHandGesture.orbitPointM(target.pointM, orbitRadians), false, target.pointM)
+            }
+            else -> Unit
         }
-        handLostSeconds = 0f
-        if (taskSeconds >= CompanionSpec.HAND_HOLD_SECONDS) {
-            endHandTask("绕指满 ${CompanionSpec.HAND_HOLD_SECONDS.toInt()} s")
-            return
-        }
-        orbitRadians += CompanionHandGesture.FINGER_ORBIT_RATE_RAD_PER_S * dtSeconds
-        pilot.flyTo(
-            CompanionHandGesture.orbitPointM(target.pointM, orbitRadians),
-            landing = false,
-            lookAtM = target.pointM,
-        )
     }
 
-    /**
-     * 结束手势段：去房间巡视一圈，巡视停留结束后由 `ROAM_HOLD` 送回栖杆
-     * （需求："飞轮蜂鸟起飞，在房间内四处飞一飞，最后回到休息处"）。
-     *
-     * @param reason 日志原因（人读，用于区分"手势收了"与"停满了"）
-     */
-    private fun endHandTask(reason: String) {
-        Log.i(TAG_BIRD, "BIRD: 结束手势段（$reason）")
-        cancelTask()
-        handLostSeconds = 0f
-        orbitRadians = 0f
-        startRoam()
-    }
-
-    /** 飞向花心并开始采蜜。 */
     private fun startEating(manual: Boolean): String {
         val rig = nectar ?: run {
             speak(CompanionUtterance.NO_FLOWER)
@@ -1339,31 +1267,38 @@ class CompanionSystem private constructor(
         if (perch != null) startPerchFlight() else pilot.request(CompanionMode.HOVER)
     }
 
-    /** 起一段自发巡视：飞向地面上的一个确定性航点。 */
+    /** 每次巡视尝试两个空中航点，最后找船内物体栖停。每次尝试均推进序号。 */
     private fun startRoam() {
-        val surfaces = surfacesProvider()
-        val floor = surfaces.filter { it.kind == HorizontalKind.FLOOR }.maxByOrNull { it.halfWidth * it.halfHeight }
-        val point =
-            CompanionRoam.waypoint(
-                seed = roamSeed,
-                index = roamIndex,
-                surface = floor,
-                eyeM = eyeM,
-                marginM = CompanionSpec.ROAM_EDGE_MARGIN_M,
-            )
-        if (point == null) {
-            roamCountdown = CompanionSpec.ROAM_INTERVAL_MAX_SECONDS
-            if (perch != null) startPerchFlight()
-            return
-        }
-        clock.enter(Task.ROAM_FLY)
-        // 巡视不落地：悬停在航点上方（需求写的是"悬停 / 降落等待 / 直接离开"三选一，
-        // 本轮统一取悬停 —— 落桌面需要逐面判断可栖性，留给下一阶段）
-        pilot.flyTo(point + Vec3.UP * CompanionSpec.WAYPOINT_HOVER_UP_M, landing = false, lookAtM = eyeM)
-        Log.i(TAG_BIRD, "BIRD: 巡视航点 #$roamIndex (${fmt(point)})")
+        roamLeg = 0
+        flyNextLeg()
     }
 
-    /** 飞回横杆并收翅。 */
+    private fun flyNextLeg() {
+        roamLeg++
+        roamIndex++
+        val space = room.space
+        val sites = space.landingSites()
+        val landing = if (roamLeg < 3) null else sites
+            .sortedBy { it == lastFixture }
+            .firstOrNull { it.distanceTo(eyeM) > .45f && space.via(birdPosition, it) != null }
+        val point = landing ?: CompanionRoam.flightPoint(roamSeed, roamIndex, birdPosition, lastRoamPoint, space)
+            ?: return finishRoam()
+        visitingFixture = landing != null
+        if (landing != null) lastFixture = landing
+        lastRoamPoint = point
+        clock.enter(Task.ROAM_FLY)
+        pilot.flyTo(point, landing = visitingFixture, lookAtM = if (visitingFixture) eyeM else point + (point - birdPosition))
+        Log.i(TAG_BIRD, "BIRD: 巡视航点 #$roamIndex (${fmt(point)}) 栖停=$visitingFixture 网格=${space.mesh != null}")
+    }
+
+    private fun finishRoam() {
+        roamCountdown = CompanionSpec.ROAM_INTERVAL_MIN_SECONDS
+        if (perch != null) startPerchFlight() else {
+            cancelTask()
+            pilot.clearDestination()
+        }
+    }
+
     private fun startPerchFlight() {
         val rig = perch ?: return
         clock.enter(Task.PERCH_FLY)

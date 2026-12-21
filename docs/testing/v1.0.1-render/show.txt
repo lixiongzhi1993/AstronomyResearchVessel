@@ -1,0 +1,4 @@
+S01|安静地球|restart;panel hide;tablet hide;9;porthole attach 1 front;porthole force room;planet 24 2;nav face window;face window body 3;6;status;shot
+S02|轨道环|planet 1 5;nav face window;face window body 6;5;status;shot
+S03|推进星尘|nav face window;tier auto;lever 0.62;9;status;shot;tablet stop;4;status
+S04|地球复位|planet 24 2;nav face window;face window body 3;tablet stop;5;status

@@ -15,7 +15,7 @@ class FlightAnnouncements {
     private var lastDigit = 11
     private var speechUntil = 0L
 
-    fun update(tierNow: ThrottleTier, warp: WarpTransit, nowMs: Long): String? {
+    fun update(tierNow: ThrottleTier, warp: WarpTransit, nowMs: Long, docked: Boolean = false): String? {
         val oldTier = tier
         tier = tierNow
         val id = warp.navigationTarget?.id
@@ -31,11 +31,13 @@ class FlightAnnouncements {
         val lead = warp.exitLeadSeconds
         val near = lead != null && lead in 0.0..3.6
         val cancelled = changed || end || (warned && !window && !near)
-        if (cancelled || start) {
+        if (cancelled || start || docked) {
             warned = false
             lastDigit = 11
             speechUntil = 0
         }
+        // 捕获先清空跃迁，自动驾驶可能在本帧稍后才停车。取消倒计时，等实际退档再报。
+        if (docked) return if (tierNow == ThrottleTier.SUBLIGHT) "slow" else "stop"
         if (start) {
             // 对齐 0.6s + 充能 3s。提示以 1.2 倍速播放后给三个读数留出间隔。
             speechUntil = nowMs + 1600

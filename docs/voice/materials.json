@@ -124,8 +124,8 @@
     },
     "hand": {
       "object": "飞轮蜂鸟",
-      "speech": "先叫我过来，再摊开手，掌心朝上哦！",
-      "fingerprint": "e656e9a117faee77736c1899ab9b3da2ee7e1ad816e92123e3c6d8d4aaedb272"
+      "speech": "叫我过来，摊平手，手心或手背朝上都行。",
+      "fingerprint": "392be20b58e75f5904c7774b6a3fa9f4fce9de091fce5e314247a8abe7430432"
     },
     "there": {
       "object": "飞轮蜂鸟",
@@ -146,6 +146,11 @@
       "object": "飞轮蜂鸟",
       "speech": "我能教你起飞、降落，还能教你怎么喂我！",
       "fingerprint": "15dd6946bda9e2ec0d5f8539206b525c01440731ffead32c20948f62d8494459"
+    },
+    "birdroam": {
+      "object": "飞轮蜂鸟",
+      "speech": "巡视时我也会在星图桌边或舱门顶上歇脚。",
+      "fingerprint": "63fe34701defbaa3dda7fc619b1f9b164b450a3b6b4aafc51a0c2b57881055cb"
     },
     "howmediaitema": {
       "object": "多媒体浏览器",
@@ -2152,6 +2157,106 @@
       "speech": "下次见，记得带一个新故事来。",
       "fingerprint": "6d8fef4b2f0b502f3a67d32c3600cbc5737ab98ddbb226da96a18b2e33248429"
     },
+    "chatvoyagecompany": {
+      "object": "蜂鸟日常对话",
+      "speech": "好呀，我们一起安静地看一会儿星星吧。",
+      "fingerprint": "946c9c9eda02c55683bc8e80ad7a3c48c9432db33fccc9d9ea348564378821b8"
+    },
+    "chatvoyagesunrise": {
+      "object": "蜂鸟日常对话",
+      "speech": "我想在舷窗边，等第一缕光爬上来。",
+      "fingerprint": "9839ce31410db0583767d238272225e17f5c05326d4ef17b53b76e1fe8e3af5c"
+    },
+    "chatvoyageview": {
+      "object": "蜂鸟日常对话",
+      "speech": "我喜欢看星星慢慢划过舷窗，像在跟我们道别。",
+      "fingerprint": "b94602a3ed1a93b25828b03c249653ddc56940668f06570d5bbec89d4a4fa8e6"
+    },
+    "chatvoyagetrip": {
+      "object": "蜂鸟日常对话",
+      "speech": "想和你去看一颗有光环的行星。",
+      "fingerprint": "83e0f1ba5047999f73aef85a8ab7a3917f2c96dccb1536c7159548f69e493302"
+    },
+    "chatvoyagewish": {
+      "object": "蜂鸟日常对话",
+      "speech": "我想许个愿，希望每次远航都能平安回家。",
+      "fingerprint": "6081892cb7a0e553b1967b201e6157cdc142e5128b18f135edcacf914195ad51"
+    },
+    "chatvoyagesilence": {
+      "object": "蜂鸟日常对话",
+      "speech": "听起来像给星星留了一点说话的空隙。",
+      "fingerprint": "0dc045de9ebfd81c7a8c27acd3d920dc049485847c5f2afea288e931d572004f"
+    },
+    "chatvoyagelisten": {
+      "object": "蜂鸟日常对话",
+      "speech": "我在听，你想从哪儿说起都可以。",
+      "fingerprint": "4eef25b006a1ac1ca136dbe9ecd79e9fcaef81a468a16c75bc4640dbd2c19a85"
+    },
+    "chatvoyagerough": {
+      "object": "蜂鸟日常对话",
+      "speech": "今天辛苦了。要不要先说说最难的那件事？",
+      "fingerprint": "da477844c754f6b44abe5d81b512b594e1e8a2cea2c88cbabb17e4554b4628cd"
+    },
+    "chatvoyagerest": {
+      "object": "蜂鸟日常对话",
+      "speech": "歇一会儿吧，下一站等你准备好再出发。",
+      "fingerprint": "08fbbc76afeb52d5e2111909d0e5f0d6ca95697feb9ad431efd340b7b0cb18ce"
+    },
+    "chatvoyagefocus": {
+      "object": "蜂鸟日常对话",
+      "speech": "先选一件小事，做完了再想下一件。",
+      "fingerprint": "2c82d98e49507dc198915f8244a1855a7f8e1a164f512876bdcf318ae7e71799"
+    },
+    "chatvoyageagain": {
+      "object": "蜂鸟日常对话",
+      "speech": "当然可以，慢慢来，我陪你再试一遍。",
+      "fingerprint": "7a326da43e8337f4963b548a4a9e249bcb4c737a42494849901dfb0ef2e41503"
+    },
+    "chatvoyagemilestone": {
+      "object": "蜂鸟日常对话",
+      "speech": "这一步走得真漂亮！给自己鼓个掌吧。",
+      "fingerprint": "da6fb376ae1006225f20fa102170631fc90ce9de9e886f2c753972aae2dcf723"
+    },
+    "chatvoyagepilots": {
+      "object": "蜂鸟日常对话",
+      "speech": "当然，今天你当船长，我做你的随行向导。",
+      "fingerprint": "465283bb41eeb8eb27717168b094cdf92b3db1a975d08aab2e9a71887af93aed"
+    },
+    "chatvoyagepair": {
+      "object": "蜂鸟日常对话",
+      "speech": "我会陪你聊天。要是朋友也在，可以轮流问我。",
+      "fingerprint": "4f787dc07728c35cb44e7b44fb8ea4101ea7ec5eaa9eff091a685a0fa9fca9a0"
+    },
+    "chatvoyagewings": {
+      "object": "蜂鸟日常对话",
+      "speech": "我用翅膀稳住身体，才能悬在你身边呀。",
+      "fingerprint": "8eb7b22b738a18bff2543ab89a59167849720f72cf14276a0046f65b7ef0d7c8"
+    },
+    "chatvoyagefeathers": {
+      "object": "蜂鸟日常对话",
+      "speech": "我想要一身蓝绿色，转个弯就闪一下光。",
+      "fingerprint": "da56d72d81878bfdedd336de7fcf15eda5da962aaad18ae030b9eef0d7f7fe2a"
+    },
+    "chatvoyagememory": {
+      "object": "蜂鸟日常对话",
+      "speech": "那就挑一颗星，记住我们今天看到它的样子。",
+      "fingerprint": "6ed285b8a83fef43e0fa0a2600f8519c9c3fd5c9d2b1b07dc8c4ee4111869d96"
+    },
+    "chatvoyagegoodnight": {
+      "object": "蜂鸟日常对话",
+      "speech": "晚安，愿你梦里的星星都闪着暖光。",
+      "fingerprint": "1b97cea046d34c66b51a79a7fe7472208dea44efcfb15e269b7ba3d3e32f72db"
+    },
+    "chatvoyagewelcome": {
+      "object": "蜂鸟日常对话",
+      "speech": "欢迎登船！今天想先看星星，还是听首歌？",
+      "fingerprint": "477109952efd2ff07cc7f1dd41b8524d63ee174fe84209ba637dd7d029e2d5cd"
+    },
+    "chatvoyagestorysky": {
+      "object": "蜂鸟日常对话",
+      "speech": "小星星迷路了，舷窗里的灯光送它回了家。",
+      "fingerprint": "221a0c1d0de44617595f522632a9a91cda1121adcd6b494f79ea675bf2546d99"
+    },
     "landing": {
       "object": "中央仪表台",
       "speech": "看中央仪表台，降落按钮变绿就能按啦！",
@@ -2509,8 +2614,8 @@
     },
     "howplaybackitemk": {
       "object": "唱片播放排查与进阶操作",
-      "speech": "同一条带上，离起点转过半圈就是一半。",
-      "fingerprint": "321bebb56beb7d448d3755f263c6ff2ffced491bd33b33f1a98a90a06a764d8c"
+      "speech": "捏住唱片水平拉，二十五厘米就是整首歌。",
+      "fingerprint": "7875124d93bb654ef9a05f5855896cc2d9f8bc6a8b13063c1757f676e72ee5a7"
     },
     "howplaybackiteml": {
       "object": "唱片播放排查与进阶操作",
@@ -2737,6 +2842,11 @@
       "speech": "有休息支架时，叫我的名字，说回去就行啦。",
       "fingerprint": "88114b95fc63c4685d8143bb488e2053f3465f9d873785f1f71923cfe8f91c7f"
     },
+    "perchmove": {
+      "object": "休息支架",
+      "speech": "握住栖杆三秒，拖到想放的位置再松手。",
+      "fingerprint": "3f192a55bd348cb021e162a875fa5dea6fd2d75ffa84a807863fe6d92aa3107a"
+    },
     "howpetitema": {
       "object": "蜂鸟互动和语音指令",
       "speech": "先叫我过来，再竖起食指。",
@@ -2749,8 +2859,8 @@
     },
     "howpetitemc": {
       "object": "蜂鸟互动和语音指令",
-      "speech": "等手势约二十秒后，我会去巡视。",
-      "fingerprint": "65ec6749cc94aba214a129165b2e75f9b4a670518f60d29e78e99c9b36f50567"
+      "speech": "叫我过来后，二十秒内可以随时切换手势。",
+      "fingerprint": "a4c205228be8ff98806c0f3354cf7666792a280338e735f1d9652a8f26ecd6ef"
     },
     "howpetitemd": {
       "object": "蜂鸟互动和语音指令",
@@ -2769,13 +2879,13 @@
     },
     "howpetitemg": {
       "object": "蜂鸟互动和语音指令",
-      "speech": "叫我过来后，掌心向上稳住一会儿。",
-      "fingerprint": "754c2a987ff4f050ec9cbe16b3e7ac0232f93825aaa03a36463f4e1ccfbf7508"
+      "speech": "叫我过来，再摊平手，手背朝上也行。",
+      "fingerprint": "9760da35e41dc407e791fb7ceb563541e8302433edb10fb35d05c1e7d9e1b00d"
     },
     "howpetitemh": {
       "object": "蜂鸟互动和语音指令",
-      "speech": "我会稍微靠右，给你留出正前方。",
-      "fingerprint": "d2bd28778be10b7d3e6b68786aba3889eb4584342fd5cde400a928eccb728d18"
+      "speech": "我会在你身边飞一飞，等你伸手。",
+      "fingerprint": "83c3da9850b966bdd29214083c3fb27c4040d73cc494055121d87c2357b80a8f"
     },
     "howpetitemi": {
       "object": "蜂鸟互动和语音指令",
@@ -4119,13 +4229,13 @@
     },
     "howpracticeitemio": {
       "object": "舱内分步练习和操作提示",
-      "speech": "把铃铛沿原来的条带挪半圈。",
-      "fingerprint": "54eec8ee02f24443afca23b16fd884a2affdb3ed640019e4ca5e1dee4091b03a"
+      "speech": "捏住播放中的球体，向右拉一小段再松手。",
+      "fingerprint": "2b82937bde3281c3528b42c0068ae9a8cf981c5dcf118784387bd24e9bab1e5e"
     },
     "howpracticeitemip": {
       "object": "舱内分步练习和操作提示",
-      "speech": "要留在同一首歌的带子上。",
-      "fingerprint": "1188761d9b1c8922dc366748286196904b61d900fd6cff108b54510b67788367"
+      "speech": "只算左右距离，拉到头就停，反向拉能退回来。",
+      "fingerprint": "546120b08cf20566aaaf0cd65a552598b6e2f29ab8d884cceb1e17fd116a9ff8"
     },
     "howpracticeitemiq": {
       "object": "舱内分步练习和操作提示",
@@ -5009,18 +5119,18 @@
     },
     "discseek": {
       "object": "天体唱片机",
-      "speech": "提起铃铛，沿同一条曲目带换个位置放下。",
-      "fingerprint": "12ed07e524c49c14dc4bd625014a206f86c489e29106bda5e3b410c07cc35306"
+      "speech": "播放时捏住唱片，右拉快进，左拉快退，松开续播。",
+      "fingerprint": "60fce33c0e7fa972690b29c9763ed9c339413b7c7a3a5e81d954528b9b02a61a"
     },
     "discstart": {
       "object": "天体唱片机",
-      "speech": "第一次落铃的位置就是这首歌的起点。",
-      "fingerprint": "e06137c5f87f7add04eb5a2e083139a54750088c22418d36616bcaa27ff1c6d1"
+      "speech": "放下铃铛就从头播，调进度要捏住唱片。",
+      "fingerprint": "57abb88d7c740dae0b8a43171fb4cbd5569da99c5d4bef848ae9f4f5d171da38"
     },
     "discgreen": {
       "object": "天体唱片机",
-      "speech": "浅绿色弧线越长，这首歌已经播得越多。",
-      "fingerprint": "060f6bf8e428bd2f167af36839a97c6ca4cf37dbf007f02e06286617ed8b22e7"
+      "speech": "绿带从铃铛下延伸，绕满一圈就播完了。",
+      "fingerprint": "0cef2f137ef2e44e1339609b77690c5e15d02d5bda01978e85a0ae9a02a56acf"
     },
     "discwait": {
       "object": "天体唱片机",
@@ -5039,8 +5149,8 @@
     },
     "discfreeze": {
       "object": "天体唱片机",
-      "speech": "拿着铃铛时，这张唱片才会暂停公转。",
-      "fingerprint": "1354153722843f95ff9f1a61e8fd71878578b8c0346ae43e6c8de6625e5593ea"
+      "speech": "拿起铃铛，或播放时捏住球体，公转就停了。",
+      "fingerprint": "99d5c49a16141bc936c005eb7551f850ee4ef51908587b958771d8fd96578db8"
     },
     "discspin": {
       "object": "天体唱片机",

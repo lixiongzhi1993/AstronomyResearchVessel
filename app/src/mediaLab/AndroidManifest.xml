@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <meta-data android:name="com.spacetraveler.diagnostics" android:value="true" />
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false">
+            <meta-data
+                android:name="com.spacetraveler.lab.MediaSeekProbe"
+                android:value="androidx.startup" />
+        </provider>
+    </application>
+</manifest>

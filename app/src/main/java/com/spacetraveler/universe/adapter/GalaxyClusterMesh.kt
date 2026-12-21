@@ -18,6 +18,33 @@ import com.spacetraveler.math.RadialProjection
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** 过站用原图集的成员星系。去掉旧的中央假核与雾片，以黄金角分开相邻的小星系。 */
+internal fun clusterPassField(id: String, members: Int): ClusterApproachShell {
+    val layout = GalaxyClusterApproachLayout
+    val shells = layout.shellsOf(id, members)
+    val galaxies = shells.filterNot { it.blurred }.flatMap { it.sprites }
+        .filterNot { it.isPoint || (it.x == 0f && it.y == 0f && it.z == 0f) }
+    val result = ArrayList<ClusterApproachSprite>()
+    // 中央 5° 内只放形态贴片，外围仍是点。保留成员原有的深度、颜色、倾角和形态。
+    val cone = kotlin.math.tan(Math.toRadians(layout.GALAXY_CONE_FULL_ANGLE_DEG / 2.0)).toFloat()
+    for ((i, sprite) in galaxies.withIndex()) {
+        val phi = i * 2.39996323 + sprite.rollDegrees * 0.0006
+        val depth = layout.eyeDistanceRadii - sprite.z
+        val offset = depth * cone * kotlin.math.sqrt((i + 0.56f) / galaxies.size) * 0.87f
+        result += sprite.copy(
+            x = offset * cos(phi).toFloat(), y = offset * sin(phi).toFloat(),
+            halfSize = layout.angularHalfSizeRadii(depth, 0.80f + 0.32f * sprite.rollDegrees / 360f),
+        )
+    }
+    for (shell in shells) for ((i, sprite) in shell.sprites.withIndex()) {
+        if (!sprite.isPoint || i % 3 != 0) continue
+        val r = hypot(sprite.x, sprite.y) * clusterRadialScale(sprite, 1f)
+        if (r < 0.105f) continue
+        result += sprite
+    }
+    return ClusterApproachShell(result, false)
+}
+
 /** 把团的三维分布按实际投影重新分层，避免放大后只往窗外加点。 */
 internal fun clusterDetailLayers(
     shells: List<ClusterApproachShell>,
@@ -79,6 +106,7 @@ fun createClusterApproachMeshModel(
     shell: ClusterApproachShell,
     clusterRadiusM: Float,
     lensStrength: Float = 0f,
+    memberScale: Float = 1f,
 ): MeshModel {
     require(clusterRadiusM > 0f) { "团半径必须为正，收到 $clusterRadiusM" }
     val sprites = shell.sprites
@@ -102,19 +130,24 @@ fun createClusterApproachMeshModel(
         val rawY = sprite.y * clusterRadiusM * radialScale
         // 成员贴片已按前方 5° 视锥采样，额外放大会把它们挤出中心。
         val lens = if (sprite.isPoint) RadialProjection.projectedScale(rawX, rawY, clusterRadiusM, lensStrength) else 1f
-        val centerX = rawX * lens
-        val centerY = rawY * lens
+        val spread = if (sprite.isPoint) lens else memberScale
+        val centerX = rawX * spread
+        val centerY = rawY * spread
         val oldDistance = layout.distanceFromEyeRadii(sprite.x, sprite.y, sprite.z)
         val newDistance = layout.distanceFromEyeRadii(sprite.x * radialScale, sprite.y * radialScale, z)
         val radius = hypot(centerX, centerY) / clusterRadiusM
         val halo = StructureApproachGeometry.haloWeight(radius)
         // 用稳定的随机转角在两种采样间分配光点。直接插值四边形大小和 UV 会在过渡带形成亮环。
         // 中心少量弥散光填补亚像素空隙，越往外越稀薄，远处全部使用完整的光晕格。
-        val diffuse = sprite.isPoint && sprite.rollDegrees >= 288f * (1f - halo)
+        val diffuse = memberScale == 1f && sprite.isPoint && sprite.rollDegrees >= 288f * (1f - halo)
         val halfSize = if (diffuse) {
             clusterRadiusM * (0.018f + 0.016f * halo)
         } else {
-            sprite.halfSize * clusterRadiusM * (newDistance / oldDistance)
+            val sizeScale = if (sprite.isPoint && memberScale > 1f) {
+                // 用距离反推终态张角，避免深层点从侧面投影成大方块。
+                memberScale * (layout.eyeDistanceRadii - z) / newDistance * 0.82f
+            } else memberScale
+            sprite.halfSize * clusterRadiusM * (newDistance / oldDistance) * sizeScale
         }
         // 非有限值（坏配方）直接跳过：写进网格会让整块 mesh 变成花屏
         if (!centerX.isFinite() || !centerY.isFinite() || !centerZ.isFinite() || !halfSize.isFinite()) {
@@ -151,7 +184,12 @@ fun createClusterApproachMeshModel(
         )
         repeat(VERTS_PER_SPRITE) { normals += Vector3(0f, 0f, 1f) }
 
-        val gain = if (diffuse) 0.18f / (1f + radius * 7f) else 1f
+        val gain = when {
+            diffuse -> 0.18f / (1f + radius * 7f)
+            memberScale == 1f -> 1f
+            sprite.isPoint -> 0.76f
+            else -> 1.65f
+        }
         val color = clusterSpriteColorOf(sprite, gain)
         repeat(VERTS_PER_SPRITE) { colors += color }
 
@@ -223,7 +261,7 @@ fun clusterApproachBoundingBox(clusterRadiusM: Float): BoundingBox {
 internal fun clusterSpriteColorOf(sprite: ClusterApproachSprite, gain: Float = 1f): Color4 =
     if (isDeepSkyTileColorBaked(sprite.tileIndex)) {
         val gray = encodedLuminance(sprite.red, sprite.green, sprite.blue)
-        Color4(gray, gray, gray, 1f)
+        Color4(gray * gain, gray * gain, gray * gain, 1f)
     } else {
         Color4(sprite.red * gain, sprite.green * gain, sprite.blue * gain, 1f)
     }

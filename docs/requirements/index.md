@@ -15,10 +15,14 @@
 
 | 主题 | 权威位置 | 状态 |
 | --- | --- | --- |
+| 2026-12-20 返航、恒星转向与启动反馈 | [返航记录](../changes/2026-12-20-warp-detail.md#主模拟器返航)、[BUG-0001](../bugs/BUG-0001-sky-body-pinned-in-view.md)、[BUG-0417](../bugs/BUG-0417-startup-window-mesh.md) | 地球和太阳航点已完成，开发人员手动转向未复现跟随。辅助模拟器启动 ANR 待查。 |
+| 2026-12-20 跃迁降档与星系近景 | [需求清单](notes-2026-12-20.md)、[复验](../changes/2026-12-20-warp-detail.md) | 过站红移、分档拉伸、团成员和近景采样。开发人员确认模拟器整体效果合格，真机观感待验。 |
+| 2026-12-20 开场选择与星系逼近 | [需求清单](notes-2026-12-20.md)、[模型设计](../design/galaxy-model-and-approach.md)、[成因与实测](../changes/2026-12-20-galaxy-approach.md) | 已实现。重启记住教程选择，群过站淡出，星系贴脸一次。真机观感待验。 |
+| 2026-12-20 驾驶组件误召回 | [BUG-0419](../bugs/BUG-0419-controls-walk-turn.md)、[回正判据](../architecture/ADR-0035-room-calibration.md#3-自动和手动校准) | 移动并转向只提前检查参考，确认视野重置后才自动召回。头显实测待验。 |
 | 2026-12-20 房间定位与舷窗恢复 | [需求清单](notes-2026-12-20.md)、[定位决策](../architecture/ADR-0035-room-calibration.md)、[座舱存档](../design/cockpit-systems.md#72-舱内物品位姿存档) | 已实现。模拟器已验证进程和整机重启，真实房间物理对齐待验。 |
 | 2026-12-20 星空透镜与跃迁预判 | [透镜修复](../bugs/BUG-0415-black-hole-lens.md)、[航程与星线](../changes/2026-12-20-warp-arrival-trails.md) | 已实现。终点前十秒继续飞行，双眼余光和触觉待验。 |
-| 2026-12-20 v1.0.0 验收 | [原包与辅助包报告](../handover/2026-12-20-v1.0.0-warp/report.md)、[交接](../handover/handoff-2026-12-20.md) | 已上传 GitHub。原包首装手部服务两项受阻，五项未测。 |
-| **2026-12-18 互动新手教程** | [需求清单](notes-2026-12-18.md#互动新手教程与舷窗三点吸附)、[流程](../design/core-experience.md#从新手教程开始)、[验收](../changes/2026-12-18-interactive-tutorial.md) | **已实现**。默认开启，逐件练习，正式存档和系统手眼设置保持不变。真机手势与遮挡待验。 |
+| 2026-12-20 v1.0.0 验收 | [原包与辅助包报告](../handover/2026-12-20-v1.0.0-warp/report.md)、[交接](../handover/handoff-2026-12-20.md) | 已上传 GitHub。原包 [R03、R05 眼手模式补测](../handover/2026-12-20-v1.0.0-warp/hand-recheck.md)通过，五项未测。 |
+| **2026-12-18 互动新手教程** | [需求清单](notes-2026-12-18.md#互动新手教程与舷窗三点吸附)、[流程](../design/core-experience.md#从新手教程开始)、[验收](../changes/2026-12-18-interactive-tutorial.md) | **已实现**。首次默认开启，后续记住选择，逐件练习，正式存档和系统手眼设置保持不变。真机手势与遮挡待验。 |
 | **2026-12-18 蜂鸟问答容量与开场讲解** | [语音与问答](../design/hummingbird-companion.md#开场讲解与可检索问答) | **已实现**。最多 3000 个答案 ID，开场脚本单独计数。 |
 | **2026-12-18 舷窗三点吸附与持窗扫描** | [吸附](../design/porthole-editor.md#61-判定)、[网格更新](../design/porthole-editor.md#601-持续环境检测)、[验收](../changes/2026-12-18-wall-support.md) | **已实现**。持窗时按秒更新，仅保护已贴窗覆盖的缺失区域 20 秒。网格到期保留原窗透视。真机帧率待验。 |
 | 行星系内的恒星光照方向 | [12 月 18 日清单](notes-2026-12-18.md#行星系光照与启动-anr-排查)、[向阳面判据](../design/universe-visuals.md#行星与卫星的向阳面)、[BUG-0409](../bugs/BUG-0409-planet-disc-lighting.md) | **已修复圆面光照滞后**。行星与卫星相位单测、模拟器火星对照通过，真机待验。 |

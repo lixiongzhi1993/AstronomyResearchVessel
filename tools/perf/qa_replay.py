@@ -15,6 +15,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("cases", type=Path)
 ap.add_argument("output", type=Path)
 ap.add_argument("--serial", required=True)
+ap.add_argument("--intro", action="store_true", help="Run the actual launch sequence and press Enter via TEST_INTRO")
 ap.add_argument("--adb", default="adb")
 ap.add_argument("--port", type=int, default=18766)
 a = ap.parse_args()
@@ -98,7 +99,7 @@ def start():
         "-n",
         pkg + "/.platform.LaunchActivity",
         "--ez",
-        pkg + ".extra.OPEN_STAGE",
+        pkg + (".extra.TEST_INTRO" if a.intro else ".extra.OPEN_STAGE"),
         "true",
     )
     time.sleep(13)

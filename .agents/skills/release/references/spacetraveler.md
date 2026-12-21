@@ -6,6 +6,10 @@
 
 准备好原包和独立模拟器，按[项目规则](../../../../.cursor/rules/hand-eye-first-priority.mdc)先做代码分析、首装权限与输入验证，记录结论后再跑 A 组等后续用例。辅助回放和真机结果分列。当前日志中 `HAND: 已排队` 和 `EYE-RAY: 已排队` 表示进入队列。按权限名逐一核对 `PERMISSION: request`、系统弹窗、`PERMISSION: result`、授权回读和有效采样。
 
+**模拟器先核对输入模式。** 在启动应用前、授权后和同进程恢复权限后分别执行 `adb -s <serial> shell getprop sys.pxr.trackingservice.gesturemode`。本机 PICO 模拟器 6.2.1.0 上，`1` 对应眼手模式，`0` 时曾观测到右手柄模式。若为手柄模式，在模拟器右下角选择 `Eye Gesture Mode`，确认宿主日志最近一次切换为 `EYE_HAND_TRACKING`，再从正常入口复测。其他版本或属性为空时直接核对界面与宿主日志，不写入系统属性。保留切换前的失败记录，见 [R03、R05 对照复测](../../../../docs/handover/2026-12-20-v1.0.0-warp/hand-recheck.md)。
+
+手眼权限都已授予时，若手柄已启动而手部为 `PENDING / DEVICE_NOT_SUPPORTED`，仍应先复核输入模式。手部返回 `SUPPORTED` 仅能证明服务就绪。真实手帧增长、捏合命中与误触需要另外验证。
+
 ## 注意事项表
 
 | 日期 | 注意事项 | 判据 / 规避 |

@@ -26,6 +26,9 @@ class SkyQuestionTest {
         }
         assertEquals("银河系", ask("当前是哪个星系"))
         assertEquals("银河系", ask("我们现在在哪个星系"))
+        assertEquals("太阳系", ask("我想知道咱们现在飞到哪儿了"))
+        assertEquals("银河系", ask("能告诉我我们身处哪个星系吗"))
+        assertEquals("太阳", ask("你知道我们面前是哪颗星球吗"))
         assertNull(ask("你在哪里"))
         assertNull(ask("怎么看最近的天体"))
         assertNull(ask("飞船前面是什么按钮"))

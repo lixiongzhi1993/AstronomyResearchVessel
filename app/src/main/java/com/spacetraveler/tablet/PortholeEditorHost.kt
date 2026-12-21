@@ -1067,6 +1067,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
 
     /** 已建好的编辑器场景（注册表 → 实体树）。 */
     private var scene: PortholeScene? = null
+    internal val mediaReturn = CabinMediaReturn { scene }
 
     /** 舷窗注册表（唯一写者）。 */
     private val registry = PortholeRegistry()
@@ -1924,15 +1925,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private var proceduralSkyFailedKey: String? = null
 
     /**
-     * 程序化天图的换底是否**已排进**闪光队列。
-     *
-     * 闪光要 0.3 s，而帧循环每帧都会检查"待换的天图就绪了吗"：
-     * 不记这个标记就会在等待期间每帧请求一次，把"背景切换被拒"刷满日志
-     * （实测 2 行/0.3 s）。被放弃时由 `onAbandoned` 复位。
-     */
-    private var proceduralSkySwapQueued: Boolean = false
-
-    /**
      * 天图「后台注册」的结果判据：换场景 / 换星系 / 改黑底时 [FrameDataGate.invalidate]，
      * 旧代际的结果回来后一律丢弃（否则会把上一颗星系的天绑到窗外，原则 2 的硬受伤）。
      *
@@ -2104,8 +2096,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     internal val launchModelsReady: Boolean
         get() = navSphereRig?.anchorModelReady() == true && (tabletShell != null || tabletShellFailed)
 
+    internal var stagingCabin = false
+
     internal val cabinPlaced: Boolean
         get() = flight != null && scene?.pendingBuildCount() == 0 && hudLaunchDefaultsApplied &&
+            // 已有存档但还没有房间基准时，空队列只是尚未开始恢复。沿用 LaunchScene 的黑场超时。
+            (portholeRestoreAttempted || scan?.waitingForReference != true || initialWindows?.records.isNullOrEmpty()) &&
             (HudInventoryItem.TABLET !in hudDeployedItems || (tabletAttached && tabletSlideToM == null)) &&
             (HudInventoryItem.COCKPIT_GEAR !in hudDeployedItems || cockpitRig != null) &&
             cabinLayout.restored
@@ -3382,7 +3378,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * ## 为什么是组合根唯一开关
      *
      * `gpu-dual-path.mdc` 与 ADR-0022 §3 都要求"两版共用接口、斜切只在组合根"。
-     * 三处建 `WarpApproachRig` / `GalaxyDepartureRig` 都把 [galaxyDiskUsesShader] 直接传下去，
+     * 离别盘面由组合根选择材质。逼近阶段使用预烘的远近两张云层，
      * 其它任何地方都不许再判断一次。
      *
      * ## 探测为什么要做一次真的加载
@@ -3472,8 +3468,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             budgetSeconds = WarpRedshiftCurtain.REBUILD_BUDGET_SECONDS,
         )
 
-    /** 遮罩是否已经建过实体（第一次进入疾驰档时建，之后只换网格）。 */
-    private var shearCurtainBuilt = false
+    /** 双片均可增量写入时，采样上限 30 Hz，合计仍受 8 ms 预算约束。 */
+    private val streamedCurtainGate = FrameBudgetGate(1f / 30f, WarpRedshiftCurtain.REBUILD_BUDGET_SECONDS)
 
     /**
      * 两片水幕的交替重建游标（前片/后片轮流，见 [advanceRedshiftCurtain]）。
@@ -5054,9 +5050,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             leftDown -> leftFrame
             else -> null
         }
+        val recordPinch = !placing && grabOwner.get() == null && downHand != null &&
+            musicBox?.canScrub(downHand.pinchPointM) == true
         if (placing && pinch) {
             claimedHandPinch = true
-        } else if (downHand != null && !claimedHandPinch && !cabinSword.suppressesPointer &&
+        } else if (!recordPinch && downHand != null && !claimedHandPinch && !cabinSword.suppressesPointer &&
             !immersiveGestureTracker.isHolding && grabOwner.get() == null && !hudHubGrab.grabbed && !navAnchorDrag.grabbed &&
             !cabinFistKeys.leftFist && !cabinFistKeys.rightFist && !egressPromptWasVisible
         ) {
@@ -5082,7 +5080,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     downHand.side, gaze.originM, gaze.direction, System.nanoTime() * NANOS_TO_SECONDS,
                 ))
         }
-        if (pinch && !cabinPinchHeld && !claimedHandPinch) {
+        if (pinch && !recordPinch && !cabinPinchHeld && !claimedHandPinch) {
             if (cabinSword.suppressesPointer) {
                 // 剑指互斥把这一次捏合压掉了（"同一次手势只允许一个语义"）。
                 // 玩家视角同样是"没反应"，所以必须单独计数，不能和"没判出捏合"混在一起。
@@ -6772,7 +6770,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             // 宏开关打开 = 旧沙盘**整块不建**（桌 / 点云 / 壳 / 瞄准圈 / 航点 / 控制台）：
             // 星表仍由 `starMapHost` 读（搜索 / 锁定 / 平板列表共用同一份宇宙），
             // 实体层换成沉浸式立方体星图
-            immersiveChartHost.attachContent(content)
+            immersiveChartHost.attachContent(content, staggerHidden = mediaReturn.restoring)
             spatialInput.register(immersiveChartHost.hudSurface)
             placeImmersiveAnchorIfNeeded()
         } else {
@@ -11403,7 +11401,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         }
         // A failed cold localization may open the UI with an empty placeholder scan.
         // Keep the original saved windows pending until we have located their room.
-        val waitingForReference = scan.source == "none://reference-unavailable"
+        val waitingForReference = scan.waitingForReference
         if (!waitingForReference && !portholeRestoreAttempted) restorePortholesIfNeeded()
         if (!waitingForReference && !DEBUG_MULTI_PORTHOLE_LAYOUT) {
             installDefaultPortholes(registry, surfaces, viewer.eyeM, viewer.forward)?.let { center ->
@@ -11751,7 +11749,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 // 场景下一帧读到的就是新值。演示布置的空中坐标系先灌进去。
                 detachedFrames =
                     cabinPortholeGrab.detachedFrames.apply { putAll(demo?.detachedFrames.orEmpty()) },
-            ).also { it.attach(registry) }
+            ).also {
+                it.returningMeshes = mediaReturn.meshes
+                it.attach(registry)
+            }
 
         scene = newScene
         newScene.setCaptureHidden(omniCapture.active)
@@ -16350,6 +16351,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * @return 解算出的呈现（调用方用来决定回执文案）
      */
     private fun applyChartPresentation(deployingNow: Boolean): ChartPresentation {
+        if (immersiveChartActive && HudInventoryItem.STAR_MAP in hudDeployedItems) {
+            immersiveChartHost.completePendingRig()
+        }
         val presentation =
             ChartPresentationPolicy.resolve(
                 immersiveAssembled = immersiveChartActive,
@@ -17673,7 +17677,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * @return 是否成功（或"本来就没有窗，已清空"）
      */
     private fun writePortholes(reason: String): Boolean {
-        if (roomCalibration.protected || scan?.source == "none://reference-unavailable") return false
+        if (roomCalibration.protected || scan?.waitingForReference == true) return false
         // 无论成功与否都清零计时：失败时下一轮再试（每秒一次），而不是每帧重试刷日志
         portholeSaveElapsedSeconds = 0f
         if (usingDemoRoom) {
@@ -18623,7 +18627,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         drainDebugCommands()
         // 分帧建窗（BUG-0049 修法 A）：`scene.sync` 只排队，这里每帧按预算建一扇。
         // 必须排在活跃度判定之前：新建的窗这一帧就能被判档，不会"先关一帧再开"。
-        val builtPortholes = perfTrace("ST/portholeBuild") { scene?.pumpPendingBuilds() } ?: 0
+        val builtPortholes = perfTrace("ST/portholeBuild") { scene?.pumpPendingBuilds(splitFace = stagingCabin) } ?: 0
         scene?.showManagedWindow(
             if (shell.route == TabletRoute.PortholeApp && shell.portholePage == PortholePage.LIST)
                 state?.selectedWindowId else null,
@@ -18643,6 +18647,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 挡不住它们后面的第二块重活）。稳态下这段判断的 elapsed 通常 < 30 ms，
         // 不会影响正常补层。
         val frameElapsedMs = (System.nanoTime() - frameStartNanos) / NANOS_PER_MILLISECOND
+        // 仅新游戏入口的全黑布置期。一旦建窗已经用完预算，交回主线程；
+        // 末扇完成的那一帧仍正常跑完首轮姿态、HUD 和舱内布局，揭幕不露空窗。
+        if (stagingCabin && builtPortholes > 0 && frameElapsedMs >= STARTUP_HEAVY_BUDGET_MS &&
+            (scene?.pendingBuildCount() ?: 0) > 0
+        ) return
         if (builtPortholes == 0 && frameElapsedMs < STARTUP_HEAVY_BUDGET_MS &&
             PerfModuleSwitches.enabled(PerfModule.SKY)
         ) {
@@ -18789,7 +18798,13 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             // 手势直接给本帧缓存的那一份采样（`sampleCabinHand` 一帧一次，见那里的注释）：
             // 分类成"落手 / 绕指"是蜂鸟自己的语义，放在 `CompanionSystem` 里，
             // 组合根不再多一条 import（HostBudgetTest 的 import 预算）
-            perfTrace("ST/companion") { bird.advance(deltaSeconds, pose.eyeM, pose.forward, sampleCabinHand()) }
+            perfTrace("ST/companion") {
+                if (bird.summoned) bird.observeRoom(
+                    scan, if (roomCalibration.protected || usingDemoRoom) emptyList() else roomMonitor.anchors,
+                    starMapTableGrab, portalFrameGrab,
+                ) { if (tabletParked) null else tabletGrab.stationaryShell() }
+                bird.advance(deltaSeconds, pose.eyeM, pose.forward, sampleCabinHand())
+            }
         }
         // 音乐盒手势：全息球 / 中心乐器 / 铃铛。真机走手部追踪；模拟器用 `cabin hand` 注入
         // （调试手只有握拳，所以三条都认握拳；铃铛另外保留设计的"捏取"语义）。
@@ -18805,6 +18820,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 pinching = available && !claimedHandPinch && cabinFistKeys.primaryPinch && hand?.side == cabinFistKeys.pinchSide,
                 handQuat = hand?.wrist?.rotation,
                 pinchStageM = hand?.pinchPointM,
+                viewForward = if (hand?.pinchPointM != null) baseViewerPose().forward else Vec3.FORWARD,
             )
             grabOwner.claim(box.activeGrabPartId())
         }
@@ -18994,7 +19010,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 预烘必须每帧都试：目标一旦锁定就知道要去哪个星系，不必等到抵达才开始烘
         perfTrace("ST/proceduralSky") {
             if (DEBUG_PROCEDURAL_SKY_DEMO) runProceduralSkyDemo()
-            prefetchProceduralSky(session)
+            session.warpTarget()?.let(::destinationGalaxyIdOf)?.takeIf { it != HomeGalaxy.ID }?.let {
+                requestMissingSky(GalaxySkyBakeOrder.entry(it))
+            }
             applyPendingProceduralSky()
             dumpRequestedSkyIfReady()
         }
@@ -19064,7 +19082,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     // 疾驰档（tier ≥ JUMP_SECTOR 且逼近相位不是 PERFORMANCE）改用"光束表"：
                     // 那一段窗外没有天球，光束是唯一内容，长度直接拉到能穿过整个窗
                     tier = session.tier(),
-                    shear = warpShearActive || session.warp.isWithinCaptureWindow,
+                    shear = session.warp.isInTransit && session.tier().isJump,
+                    stretchLevel = space?.skyLens?.stretch?.level,
                     // 休眠窗（视锥 + R 度外）不参与 40 Hz 轮转重烘；唤醒帧强制补一份
                     dormantWindowFlags = space?.dormantWindowFlags() ?: emptyList(),
                     // 外周窗（B 档）重烘降到 10 Hz：窗还看得见，但不需要 40 Hz 的条纹相位
@@ -19198,7 +19217,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 舷窗布置落盘（P3-C1）：变更后 1 s 内写一次。排在存档之后 —— 两者都是低优先级 IO，
         // 但布置变更更稀疏，先保证飞行存档的时序不受影响。
         perfTrace("ST/portholeSave") { persistPortholesIfDue(deltaSeconds) }
-        companion?.flightVoice?.update(session.tier(), session.warp)
         logTierTransition(session)
         logWarpState(session, deltaSeconds)
         // 全流程看门狗：某段停留超过正常上限时写一行 `FLOW … step=STALL`
@@ -22979,6 +22997,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private fun handleWarpExit(session: FlightSession) {
         // 先取空四条队列：都没有就直接返回，别去读状态（本帧可能只是刷新帧）
         val arrivals = session.drainArrivals()
+        companion?.flightVoice?.update(session.tier(), session.warp, docked = arrivals.isNotEmpty())
         val voidExits = session.drainVoidExits()
         val waypoints = session.drainWaypoints()
         val passedBy = session.drainPassedBy()
@@ -23125,7 +23144,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val proceduralGalaxyId =
             if (profile.usesProceduralBackdrop) location.galaxyId else null
         val previous = appliedSkyProfile
-        // 虚空档也有目的地。团外与团内共用黑底，但团成员必须在白闪下换入。
+        // 虚空档也有目的地。团外与团内共用黑底，团成员随过站淡出切入。
         val voidClusterId = location.clusterId.takeIf { profile == SkyProfile.VOID }
         if (profile == previous && proceduralGalaxyId == appliedProceduralGalaxyId &&
             (profile != SkyProfile.VOID || voidClusterId == appliedVoidClusterId)
@@ -23135,7 +23154,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         appliedProceduralGalaxyId = proceduralGalaxyId
         // 烘焙是秒级 CPU 活：请求要**在闪光之前**发出，那 0.3 s 也能白赚一段。
         // 程序化档走"进入点订单"（键含半径 / 高度桶），与天球跟随的基线是同一个点
-        proceduralGalaxyId?.let { GalaxySkyTextureCache.request(GalaxySkyBakeOrder.entry(it)) }
+        proceduralGalaxyId?.let { requestMissingSky(GalaxySkyBakeOrder.entry(it)) }
         // 非程序化档没有跟随：偏航必须当场复位，否则进虚空后银河带还歪着上一次的方位角
         if (!profile.usesProceduralBackdrop) {
             skyFollow.leave()
@@ -23201,6 +23220,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         )
         when {
             profile == SkyProfile.VOID -> {
+                pendingProceduralGalaxyId = null
                 space.replaceSkyTexture(sharedVoidSkyTexture())
                 space.showVoidGalaxies(galaxies)
             }
@@ -23223,7 +23243,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 } else if (bindProceduralSkyTexture(space, GalaxySkyBakeOrder.entry(proceduralGalaxyId))) {
                     pendingProceduralGalaxyId = null
                 } else {
-                    // 天图还在后台烘：先保留上一张（母星系档那张），等烘好再走一次闪光换过去。
+                    // 天图还在后台烘：先保留上一张（母星系档那张），等注册完成再换上，避免重复白闪。
                     // 绝不先换黑底再等图 —— 那等于让玩家看一眼"天空施工中"。
                     // 但**烘不出来**是另一回事：那时必须改黑底，否则窗外是上一颗星系的天（缺口 #22）。
                     pendingProceduralGalaxyId = proceduralGalaxyId
@@ -23658,7 +23678,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 alreadyAppliedProceduralGalaxyId = appliedProceduralGalaxyId,
                 clusterId = if (demoGalaxyId == null) clusterId else null,
             )
-        decision.prefetchGalaxyId?.let { GalaxySkyTextureCache.request(it) }
+        decision.prefetchGalaxyId?.let { id ->
+            val order = GalaxySkyBakeOrder.entry(id)
+            requestMissingSky(order)
+            // 离开上一片天后，利用飞往星系的航段提前注册。跟随天图仍独占它自己的注册窗口。
+            if (session.warp.isInTransit && !session.warp.overshot && clusterId == null &&
+                appliedSkyProfile?.usesProceduralBackdrop != true && proceduralSkyKey != order.key
+            ) ensureProceduralSkyRegistration(order)
+        }
 
         val approach = advanceWarpApproach(
             session, presentationId, destinationDirection, clusterId = clusterId,
@@ -23666,7 +23693,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             durationSeconds = duration,
         )
         decision.commitClusterId?.let { id ->
-            applySkyProfileOf(session, "团内白闪", location = WarpLocation(clusterId = id))
+            applySkyProfileOf(session, "团内交接", flashSwap = false, location = WarpLocation(clusterId = id))
         }
         if (demoGalaxyId == null && swapDue && !session.warp.overshot && presentationId == HomeGalaxy.ID) {
             applySkyProfileOf(session, "返航白闪", location = WarpLocation(galaxyId = HomeGalaxy.ID))
@@ -23718,7 +23745,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     frame = GalacticFrame(PROCEDURAL_SKY_POLE_TILT_DEGREES, PROCEDURAL_SKY_POLE_ROLL_DEGREES),
                     travelledLightYears = session.travelledLightYearsTotal,
                 )
-            GalaxySkyTextureCache.request(order)
+            if (proceduralSkyKey == order.key && proceduralSkyTexture != null) {
+                skyFollow.onBound(order.key)
+            } else {
+                requestMissingSky(order)
+            }
             Log.i(
                 TAG_EDITOR_HOST,
                 "SKY-FOLLOW: 开始跟随 星系=$trackedId 进入点键=${order.key} " +
@@ -23805,9 +23836,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * ## 为什么"进出"与"每帧"分开做
      *
      * 只有**跨过判据**那一帧才换剖面（`applySkyProfileOf` 内部还会判重，这里提前挡一次
-     * 是为了让日志只有一行、且不进白闪路径）；遮罩每帧更新**朝向**、按
-     * [WarpRedshiftCurtain.REBUILD_INTERVAL_SECONDS] 重建**几何**（档位会继续升，
-     * 破碎 / 泼洒 / 波速都要跟着变）。
+     * 是为了让日志只有一行、且不进白闪路径）；遮罩每帧更新**朝向**。固定壳就绪后，两片同相更新顶点色，
+     * 首建和回退仍按 [WarpRedshiftCurtain.REBUILD_INTERVAL_SECONDS] 交替提交。
      *
      * ## 退出时给什么（BUG-0105 修复）
      *
@@ -23833,8 +23863,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val flying = transit && !session.warp.isWithinCaptureWindow
         space?.skyLens?.advanceFlight(
             headingFrame.inSky(session.state.value).headingDirection(),
-            transit && session.state.value.velocity.forwardKmPerSecond > 0.0,
-            deltaSeconds,
+            // 过站会短时清零速度，但仍在跃迁。只有退出 TRANSIT 才收回星空拉伸。
+            transit,
+            exteriorTier, deltaSeconds,
         )
         val shearActive =
             WarpShearVision.isActive(
@@ -23846,7 +23877,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 而疾驰档（撤天球 / 直线光束）从 `JUMP_SECTOR` 起才值得换表现。
         // 两件事分开判：`JUMP_STELLAR` 只上颜色、不撤天球（见 [WarpRedshiftCurtain.isActive]）。
         val cruiseCurtain = shearActive || WarpRedshiftCurtain.isActive(session.tier(), flying, session.approachPhase)
-        val curtainTarget = if (cruiseCurtain) 1f else if (flying || approachDemo.galaxyId != null) arrivalCurtainStrength else 0f
+        val curtainTarget = WarpRedshiftCurtain.target(transit, cruiseCurtain, arrivalCurtainStrength, approachDemo.galaxyId != null)
         val curtainActive = curtainTarget > 0f
         val stepSeconds = if (deltaSeconds.isFinite() && deltaSeconds > 0f) deltaSeconds else 0f
         shearCurtainFade =
@@ -23866,7 +23897,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                         stepSeconds * currentShearCurtainTuning.scrollSpeedRadPerSecond,
                 )
         }
-        advanceRedshiftCurtain(session, stepSeconds, frameStartNanos)
+        advanceRedshiftCurtain(stepSeconds, frameStartNanos)
         if (shearActive == warpShearActive) return
         warpShearActive = shearActive
         if (shearActive) {
@@ -23880,6 +23911,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         Log.i(
             TAG_EDITOR_HOST,
             "WARP-SHEAR: ${if (shearActive) "进入" else "退出"} 档位=${tier.titleZh}" +
+                " 红移=${"%.2f".format(shearCurtainFade)}→$curtainTarget 拉伸=${space?.skyLens?.stretch?.level}" +
                 " 蓝移=#%06X".format(tuning.frontRgb) +
                 " 红移=#%06X".format(tuning.rearRgb) +
                 " β=%.4f".format(tuning.beta) +
@@ -23935,7 +23967,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     }
 
     /**
-     * 每帧推进红移 / 蓝移遮罩：朝向每帧写，几何按 [FrameBudgetGate] 放行、**两片交替**重建。
+     * 每帧推进红移 / 蓝移遮罩：朝向每帧写，首建交替分帧，稳定后同相更新顶点色。
      *
      * ## 朝向取哪一根轴
      *
@@ -23954,19 +23986,15 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * [FrameBudgetGate] 把下次到期时间设为 `max(最小间隔, 上次耗时 × 3)`：
      * 单次越贵，间隔越长，最坏情况也留给游戏 `≥ 2/3` 的帧时间。
      *
-     * ## 为什么两片交替
-     *
-     * 上载 ≈ 11.5 ms / 1000 顶点且只能主线程（KB 06 §7.4.1）。一次更新一片
-     * （≈ 440 顶点 ≈ 9 ms）比一次更新两片（≈ 17 ms）尖峰减半，且两片的几何
-     * 相差半帧相位，肉眼不可辨。
+     * 首建和回退路径逐片上传，避免全量提交的尖峰。动态路径同步两片相位。
      */
-    private fun advanceRedshiftCurtain(session: FlightSession, deltaSeconds: Float, frameStartNanos: Long) {
+    private fun advanceRedshiftCurtain(deltaSeconds: Float, frameStartNanos: Long) {
         val live = space ?: return
         if (shearCurtainFade <= 0f) {
-            if (shearCurtainBuilt) {
+            if (shearCurtainTurn.built) {
                 live.hideRedshiftCurtain()
-                shearCurtainBuilt = false
                 shearCurtainGate.reset()
+                streamedCurtainGate.reset()
                 shearCurtainTurn.reset()
             }
             return
@@ -23979,46 +24007,50 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 调试翻转：整体掉头 180°，让固定的舷窗看见"船尾那片红幕"（`shear curtain flip`）。
         // 几何本身左右对称，只改朝向就够，不必重建网格。
         val aim = if (shearCurtainFlipped) -forward else forward
-        shearCurtainGate.advance(deltaSeconds)
-        // 飞行、相位和眼位照常走。若本帧已超过 20 ms，稳定期沿用旧网格，至多让一帧。
+        val paired = shearCurtainTurn.rearBuilt && live.curtainStreamsReady
+        val gate = if (paired) streamedCurtainGate else shearCurtainGate
+        gate.advance(deltaSeconds)
         val frameBusy = System.nanoTime() - frameStartNanos >= 20L * NANOS_PER_MILLISECOND
-        if (shearCurtainBuilt && !shearCurtainGate.admitUpdate(frameBusy && shearCurtainFade >= 1f)) {
+        if (shearCurtainTurn.built && !gate.admitUpdate(frameBusy && shearCurtainFade >= 1f)) {
             perfTrace("ST/redshiftCurtainOrient") { live.orientRedshiftCurtain(aim) }
             return
         }
-        // 两片交替：上一次建的是前片 ⇒ 这一次建后片（反之亦然）。
-        // 首建（`shearCurtainBuilt == false`）走前片，后片由下面的 `rearPending` 在下一帧补齐。
-        // 方向由 [WarpRedshiftCurtain.HalfTurn] 决定 —— 2026-12-10 曾把方向写反，
-        // 后果是后片永远轮不到 + 闸门每帧被强制放行（见该类的注释）。
-        val rearSide = if (shearCurtainBuilt) shearCurtainTurn.next() else false
-        val geometry =
-            perfTrace("ST/redshiftCurtainBuild") {
+        // 分帧首建。两片固定壳都已装好后，同一时刻采样两侧，保留超预算退避。
+        val rearSide = shearCurtainTurn.next()
+        var uploadNanos = 0L
+        val rearPending = shearCurtainTurn.rearPending(rearSide)
+        repeat(if (paired) 2 else 1) {
+            val rear = shearCurtainTurn.next()
+            val geometry = perfTrace("ST/redshiftCurtainBuild") {
                 WarpRedshiftCurtain.buildHalfGeometry(
                     tuning = currentShearCurtainTuning,
                     phaseRadians = shearCurtainPhaseRadians,
                     fade = shearCurtainFade,
-                    rearSide = rearSide,
+                    rearSide = rear,
                 )
             }
-        val uploadStartNanos = System.nanoTime()
-        perfTrace("ST/redshiftCurtainUpload") { live.showRedshiftCurtainHalf(geometry, aim, rearSide) }
-        val costSeconds = (System.nanoTime() - uploadStartNanos) / 1_000_000_000f
+            val start = System.nanoTime()
+            val success = perfTrace("ST/redshiftCurtainUpload") { live.showRedshiftCurtainHalf(geometry, aim, rear) }
+            uploadNanos += System.nanoTime() - start
+            if (!success) {
+                gate.recordCost(uploadNanos / 1_000_000_000f)
+                return
+            }
+            shearCurtainTurn.record(rear)
+        }
+        val costSeconds = uploadNanos / 1_000_000_000f
         adaptiveFrame.noteCurtainUpload()
-        shearCurtainBuilt = true
-        // 后片还没建过 ⇒ 下一帧必须立刻建它（不受间隔限制），否则会一直只有半边水幕。
-        val rearPending = shearCurtainTurn.rearPending(rearSide)
-        shearCurtainTurn.record(rearSide)
-        shearCurtainGate.recordCost(costSeconds)
-        if (rearPending) shearCurtainGate.forceDue()
-        if (shearCurtainGate.isOverBudget()) {
+        gate.recordCost(costSeconds)
+        if (rearPending) gate.forceDue()
+        if (gate.isOverBudget()) {
             Log.w(
                 TAG_EDITOR_HOST,
                 "WARP-SHEAR: 遮罩单次上载 %.1f ms 超预算 %.1f ms（片=%s），间隔放到 %.2f s"
                     .format(
                         costSeconds * 1000f,
                         WarpRedshiftCurtain.REBUILD_BUDGET_SECONDS * 1000f,
-                        if (rearSide) "后" else "前",
-                        shearCurtainGate.requiredIntervalSeconds(),
+                        if (paired) "双" else if (rearSide) "后" else "前",
+                        gate.requiredIntervalSeconds(),
                     ),
             )
         }
@@ -24118,7 +24150,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 ?: WarpApproachRig(
                     content,
                     universeWorld = { space?.universeWorldRoot },
-                    useShaderDisk = galaxyDiskUsesShader,
                     deepSkyAtlasProvider = { sharedDeepSkyAtlasTexture(appContext) },
                 ).also { warpApproachRig = it }
         val clusterMemberCount = clusterId?.let { warpTargeting?.childrenOf(it)?.size ?: 0 }
@@ -24154,7 +24185,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             WarpSkyHandoff.approachHalfAngleDegrees(WarpSkyHandoff.approachProgress(session.warp.matchingSecondsLeft))
         }
         val haloHalfAngleDeg = WarpSkyHandoff.windowPointAngle(baseAngle, secondsLeft, durationSeconds)
-        logApproachStageTableIfChanged(galaxyId)
+        logApproachStageTableIfChanged(galaxyId, clusterId != null)
         val visual =
             rig.advance(
                 secondsLeft = secondsLeft,
@@ -24177,12 +24208,13 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         return visual
     }
 
-    private fun logApproachStageTableIfChanged(galaxyId: String) {
+    private fun logApproachStageTableIfChanged(galaxyId: String, cluster: Boolean) {
         if (approachStageTableLoggedGalaxyId == galaxyId) return
         approachStageTableLoggedGalaxyId = galaxyId
-        Log.i(TAG_EDITOR_HOST, "WARP-APPROACH: 段表=含换天（放大→白闪→换天） 目标=$galaxyId")
+        val stages = if (cluster) "团成员展开→淡出→换天" else "星系放大→白闪→换天"
+        Log.i(TAG_EDITOR_HOST, "WARP-APPROACH: 段表=$stages 目标=$galaxyId")
         FlightTrace.event(TraceChannel.GALAXY, TraceCounters.GALAXY_APPROACH) {
-            "跃迁逼近 目标=$galaxyId 段表=含换天"
+            "跃迁逼近 目标=$galaxyId 段表=$stages"
         }
     }
 
@@ -24509,7 +24541,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val galaxyId = approachDemo.galaxyId ?: return "WARP: 演示启动失败（没有可贴脸的星系）"
         val seconds = WarpApproachTimeline.WINDOW_SECONDS / approachDemo.speed
         if (StarMapTargets.isClusterId(galaxyId)) {
-            return "WARP: 星系团演示开始 目标=$galaxyId 主段=${seconds} s（光点 → 团成员展开至 150° → 白闪）"
+            return "WARP: 星系团演示开始 目标=$galaxyId 主段=${seconds} s（光点 → 团成员展开至 44° → 淡出）"
         }
         return "WARP: 逼近演示开始 星系=$galaxyId 倍率=${"%.2f".format(Locale.US, approachDemo.speed)} " +
             "时长=${"%.1f".format(Locale.US, seconds)} s（六段：立体光点 10→6 / 放大 6→3 / 回落曝光 3→2.4 / " +
@@ -25285,13 +25317,13 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         appliedProceduralGalaxyId = galaxyId
         appliedVoidClusterId = null
         warpSkyCommitRequestedGalaxyId = galaxyId
-        GalaxySkyTextureCache.request(galaxyId)
+        requestMissingSky(GalaxySkyBakeOrder.entry(galaxyId))
         val apply = {
             applySkyProfileNow(SkyProfile.PROCEDURAL, emptyList(), galaxyId)
         }
         val accepted = requestSkySwap(apply = apply)
         if (!accepted) {
-            // 闪光忙：先标 pending，等 applyPendingProceduralSky / 下一帧再闪
+            // 壳正在切换，立即应用当前剖面。未就绪的天图注册后直接换绑。
             pendingProceduralGalaxyId = galaxyId
             apply()
         }
@@ -25305,22 +25337,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         }
     }
 
-    /**
-     * 每帧把"该烘的天图"排进后台队列。
-     * 只要已经锁定了跃迁目标，就知道要进哪个星系 —— 于是可以在充能 / 跃迁的那几秒里
-     * 先把天图烘好，抵达时只剩一次 GPU 注册（亚帧级）。
-     *
-     * **只预烘、不改任何视觉状态**：当前窗外内容仍然由 [appliedSkyProfile] 决定。
-     * （[advanceWarpSkyHandoff] 也会预烘；本函数保留给未走交接机的路径，如演示开关。）
-     *
-     * @param session 飞行会话（只读锁定目标与所在层级）
-     */
-    private fun prefetchProceduralSky(session: FlightSession) {
-        val target = session.warpTarget() ?: return
-        val galaxyId = destinationGalaxyIdOf(target) ?: return
-        // 母星系有离线烘好的全景贴图，不必再烘
-        if (galaxyId == HomeGalaxy.ID) return
-        GalaxySkyTextureCache.request(galaxyId)
+    /** 位图被后台取走后，缓存会报告未命中。已绑定、待绑定或正在注册的同一张图都无需重烘。 */
+    private fun requestMissingSky(order: GalaxySkyBakeOrder) {
+        if (proceduralSkyKey == order.key || proceduralSkyRegisteredKey == order.key ||
+            proceduralSkyGate.inFlight == order.key
+        ) return
+        GalaxySkyTextureCache.request(order)
     }
 
     /**
@@ -25338,12 +25360,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             else -> null
         }
 
-    /**
-     * 程序化天图烘好后，在**盖满那一帧**把它换到窗外（每帧一次，空跑很便宜）。
-     *
-     * 为什么不直接换：新贴图首次绑定要上传，且"换一片天"本身是可见突变 ——
-     * 与画质切换共用同一条闪光路径（`requestSkySwap`），玩家看到的是过曝后的新天。
-     */
+    /** 抵达时已交接天空。迟到的贴图只更新材质，沿用星系内跟随的无闪光换绑方式。 */
     private fun applyPendingProceduralSky() {
         if (appliedSkyProfile?.usesProceduralBackdrop != true) return
         val galaxyId = pendingProceduralGalaxyId ?: return
@@ -25355,46 +25372,20 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             return
         }
         val order = GalaxySkyBakeOrder.entry(galaxyId)
-        // ① 烘好就**立刻**排队注册（0.8 s 在后台付）：不要等"闪光那一帧"才开始，
-        //    否则闪光只是一次 0.3 s 的白闪，换天还得再等 0.8 s。
-        ensureProceduralSkyRegistration(order)
+        // 若航程太短，抵达时仍可能没烘好。
+        if (proceduralSkyKey != order.key) ensureProceduralSkyRegistration(order)
         // ② 烘不出来 / 绑不上去：改黑底（失败可能发生在剖面应用**之后**，所以每帧判一次）
         if (proceduralSkyBackdropOf(order.key) == ProceduralSkyFallback.Backdrop.BLACK_SKY) {
             space?.let { dropProceduralSkyToBlack(it, galaxyId, "天图烘焙失败") }
             return
         }
-        // ③ 还没有**可绑**的（烘着 / 注册着）：保留旧底图。
-        //    "可绑"包括"已注册但还没换绑"——注册期间位图已被取走，`isReady` 会是 false。
-        val bindable = proceduralSkyRegisteredKey == order.key || GalaxySkyTextureCache.isReady(order.key)
-        if (!bindable) return
-        if (proceduralSkySwapQueued) return
-        val accepted =
-            requestSkySwap(
-                onAbandoned = { proceduralSkySwapQueued = false },
-            ) {
-                proceduralSkySwapQueued = false
-                // 闪光期间层级可能又变了（0.3 s 窗口内的第二次事件）：以**当前剖面**为准，
-                // 过期就什么都不做，绝不把旧星系的天绑回去
-                if (appliedSkyProfile?.usesProceduralBackdrop != true ||
-                    appliedProceduralGalaxyId != galaxyId
-                ) {
-                    pendingProceduralGalaxyId = null
-                    return@requestSkySwap
-                }
-                val live = space ?: return@requestSkySwap
-                if (bindProceduralSkyTexture(live, order)) {
-                    pendingProceduralGalaxyId = null
-                    Log.i(TAG_EDITOR_HOST, "GALAXY-SKY: 闪光期间已换上程序化天图 星系=$galaxyId")
-                } else {
-                    // 只有"还在后台注册"会走到这里：**不能**清 pending，否则天图永远绑不上。
-                    // 下一帧会再踢一次注册 / 再走一次闪光。
-                    Log.i(TAG_EDITOR_HOST, "GALAXY-SKY: 闪光时还没注册好，下一帧重试 星系=$galaxyId")
-                }
-            }
-        // 上一次切换还在走：下一帧再试（待换的图仍留在缓存里）
-        if (!accepted) return
-        proceduralSkySwapQueued = true
-        Log.i(TAG_EDITOR_HOST, "GALAXY-SKY: 天图就绪，等待闪光换底 星系=$galaxyId")
+        // CPU 位图就绪与 GPU 注册完成相隔数帧到数秒。前者无法直接绑定，不能触发闪光。
+        if (proceduralSkyRegisteredKey != order.key && proceduralSkyKey != order.key) return
+        val live = space ?: return
+        if (bindProceduralSkyTexture(live, order)) {
+            pendingProceduralGalaxyId = null
+            Log.i(TAG_EDITOR_HOST, "GALAXY-SKY: 已补齐程序化天图 星系=$galaxyId")
+        }
     }
 
     /**
@@ -26587,7 +26578,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         return WarpApproachRig(
             content,
             universeWorld = { space?.universeWorldRoot },
-            useShaderDisk = galaxyDiskUsesShader,
             deepSkyAtlasProvider = { sharedDeepSkyAtlasTexture(appContext) },
         ).also { warpApproachRig = it }
     }

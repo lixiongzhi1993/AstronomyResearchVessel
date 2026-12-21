@@ -52,10 +52,6 @@ class PlaybackSession(
     var bellGrabbed: Boolean = false
         private set
 
-    /** 玩家刚放下铃铛时的播放起点比例（0–1）。 */
-    var pendingSeekFraction: Float = 0f
-        private set
-
     /** 曲目顺序求解器（模式 / 折返方向都在里面）。 */
     val sequencer: TrackSequencer = sequencer
 
@@ -86,7 +82,12 @@ class PlaybackSession(
         state = BellState.SELECTED
         stateEnteredAtMs = nowMs
         bellGrabbed = false
-        pendingSeekFraction = 0f
+    }
+
+    /** 已有曲目的直接播放入口与落铃共用播放状态、手势和结束处理。 */
+    fun playNow(nowMs: Long, track: Int) {
+        focus(nowMs, track)
+        state = BellState.PLAYING
     }
 
     /** 铃铛被捏起：停止播放（若在播放）、取消待起播 / 待切歌，计时从头算。 */
@@ -124,20 +125,17 @@ class PlaybackSession(
      *
      * @param nowMs 当前时刻
      * @param bandIndex 命中的带（`null` = 没吸到任何带）
-     * @param seekFraction 铃底经度换算出的播放起点比例
      * @return 是否接受；接受时 `delayMs` 是需求要求的 2 秒延迟
      */
-    fun placeBell(nowMs: Long, bandIndex: Int?, seekFraction: Float): PlacementResult {
+    fun placeBell(nowMs: Long, bandIndex: Int?): PlacementResult {
         if (bandIndex == null) return PlacementResult.NotOnBand
         val trackIndex = PlaybackBell.trackIndexOfBand(bandIndex, trackCount) ?: return PlacementResult.NoTrackOnBand
-        val clampedSeek = seekFraction.coerceIn(0f, 1f)
         sequencer.jumpTo(trackIndex)
         currentTrack = trackIndex
-        pendingSeekFraction = clampedSeek
         bellGrabbed = false
         state = BellState.ARMED
         stateEnteredAtMs = nowMs
-        return PlacementResult.Accepted(trackIndex, clampedSeek, ARM_DELAY_MS)
+        return PlacementResult.Accepted(trackIndex, ARM_DELAY_MS)
     }
 
     /**
@@ -162,7 +160,7 @@ class PlaybackSession(
                 if (elapsed >= ARM_DELAY_MS) {
                     state = BellState.PLAYING
                     stateEnteredAtMs = nowMs
-                    listOf(PlaybackEffect.StartTrack(currentTrack, pendingSeekFraction))
+                    listOf(PlaybackEffect.StartTrack(currentTrack, 0f))
                 } else {
                     emptyList()
                 }
@@ -245,7 +243,7 @@ class PlaybackSession(
     /** 铃铛放置结果。 */    /** 铃铛放置结果。 */
     sealed interface PlacementResult {
         /** 放上了：`delayMs` 后开始播放。 */
-        data class Accepted(val trackIndex: Int, val seekFraction: Float, val delayMs: Long) : PlacementResult
+        data class Accepted(val trackIndex: Int, val delayMs: Long) : PlacementResult
 
         /** 没吸到任何纬度带。 */
         data object NotOnBand : PlacementResult
@@ -294,7 +292,7 @@ sealed interface PlaybackEffect {
      * 开始播放某首。
      *
      * @param trackIndex 曲目下标（0 起）
-     * @param seekFraction 从曲目的哪个比例开始（0 = 从头；由铃铛经度决定）
+     * @param seekFraction 从曲目的哪个比例开始（每次落铃从头播）
      */
     data class StartTrack(val trackIndex: Int, val seekFraction: Float) : PlaybackEffect
 

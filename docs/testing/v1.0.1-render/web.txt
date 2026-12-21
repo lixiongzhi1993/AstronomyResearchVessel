@@ -1,0 +1,5 @@
+W01|空白|restart;13;media open;6;media nav http://10.0.2.2:18925/blank.html;7;media browser state
+W02|文字|media nav http://10.0.2.2:18925/text.html;7;media browser state
+W03|海报|media nav http://10.0.2.2:18925/poster.html;7;media browser state
+W04|仅标签|media nav http://10.0.2.2:18925/lazy.html;8;media browser state;media webplay 180;5;media status;media back;7;media status
+W05|预加载|media nav http://10.0.2.2:18925/page.html;9;media browser state;media webplay 180;5;media status;media back;7;media status;media close;6;status

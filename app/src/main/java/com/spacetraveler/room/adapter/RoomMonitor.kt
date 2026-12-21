@@ -29,6 +29,7 @@ import kotlinx.coroutines.withContext
  * constitutes evidence that something disappeared. */
 internal class RoomMonitor {
     private var permissionAttempt: Int? = null
+    private var matchedMesh = false
     private var stable: StableRoom? = null
     private var published: RoomScan? = null
     private var tracked: StableObservations<MeshSample>? = null
@@ -79,8 +80,10 @@ internal class RoomMonitor {
             recoveryStarted = true
         }
         val raw = MeshTrackingManager.loadAllAnchors()
-        return withContext(Dispatchers.Default) {
-            val live = raw.mapNotNull { it.snapshot(RoomPose.Identity)?.let(::meshSample) }
+        val recovered = withContext(Dispatchers.Default) {
+            // 这里只做定位。重复 ID 需要保留原来的顺序与去重规则，完整房间扫描始终读全部网格。
+            val unique = raw.distinctBy { it.anchorUUID }.size == raw.size
+            val live = raw.mapNotNull { it.snapshot(RoomPose.Identity, structuralOnly = unique)?.let(::meshSample) }
             val result = consensus(live, baseline)
             val now = SystemClock.elapsedRealtime()
             if (now >= nextRecoveryLog) {
@@ -93,28 +96,14 @@ internal class RoomMonitor {
             }
             result
         }
-    }
-
-    private var lastPosition: Vec3? = null
-    private var lastForward: Vec3? = null
-    private var lastFrame = 0L
-
-    // The bundled tracking provider exposes poses, without a recenter callback.
-    // A jump only requests another observation. It never bypasses confirmation.
-    fun referenceJump(position: Vec3, forward: Vec3, now: Long): Boolean {
-        val p = lastPosition
-        val f = lastForward
-        val elapsed = now - lastFrame
-        lastPosition = position
-        lastForward = forward
-        lastFrame = now
-        return p != null && f != null && elapsed in 1L..150_000_000L &&
-            ((p - position).lengthSquared() > .20f * .20f || Vec3.dot(f, forward) < .94f)
+        matchedMesh = recovered != null
+        return recovered
     }
 
     /** Explicit rescan only. A recenter keeps all stable room-local observations. */
     fun invalidateStable() {
         recoveryStarted = false
+        matchedMesh = false
         stable = null
         published = null
         tracked = null
@@ -168,7 +157,8 @@ internal class RoomMonitor {
                 if (stable == null) {
                     previous = null
                     var first = emptyList<RoomMesh>()
-                    val outcome = loadRoomScan(context, viewer = viewer, mapping = frame) { first = it }
+                    val outcome = loadRoomScan(context, viewer = viewer, mapping = frame,
+                        meshAlreadyTracked = matchedMesh) { first = it }
                     if (stale()) continue
                     if (outcome.scan != null && stable == null) {
                         val baseline = references

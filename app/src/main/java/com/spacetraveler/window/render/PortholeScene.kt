@@ -1,5 +1,6 @@
 package com.spacetraveler.window.render
 
+import com.pico.spatial.core.ecs.resource.MeshResource
 import com.spacetraveler.platform.removeRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
@@ -69,6 +70,13 @@ class PortholeScene(
     }
 
     private val visuals = LinkedHashMap<Long, PortholeVisual>()
+    internal var returningMeshes: WindowMeshTransfer<MeshResource>? = null
+
+    /** 仅转交窗面和框的网格资源。实体、材质、门户与坐标均属于本场景。 */
+    internal fun transferMeshes(destination: WindowMeshTransfer<MeshResource>) {
+        for (visual in visuals.values) visual.transferMeshes(destination)
+    }
+
     internal fun updateStarlight(toStar: Vec3?, red: Float, green: Float, blue: Float, intensity: Float) {
         for (visual in visuals.values) visual.updateStarlight(toStar, red, green, blue, intensity)
     }
@@ -342,7 +350,7 @@ class PortholeScene(
     fun pendingBuildCount(): Int = pendingBuilds.size + pendingFirstUpdate.size
 
     /**
-     * 推进分帧建窗：一帧只做**一块**重活（建树 / 灌窗面），见 [pendingFirstUpdate]。
+     * 推进分帧建窗。进舱黑场按建树、窗面、窗框材质和网格分帧提交，普通编辑仍一次灌完。
      *
      * ## 两个阶段
      *
@@ -363,10 +371,32 @@ class PortholeScene(
      * @param budgetMs 本次最多占用多少毫秒（默认 [PORTHOLE_BUILD_BUDGET_MS]）
      * @return 本次做过的重活块数（0 = 两个队列都空）
      */
-    fun pumpPendingBuilds(budgetMs: Long = PORTHOLE_BUILD_BUDGET_MS): Int {
+    fun pumpPendingBuilds(budgetMs: Long = PORTHOLE_BUILD_BUDGET_MS, splitFace: Boolean = false): Int {
         if (pendingBuilds.isEmpty && pendingFirstUpdate.isEmpty) return 0
         val startNanos = System.nanoTime()
         // ① 阶段二：灌一扇窗的窗面内容，这一帧就到这里（它是更贵的一块）
+        if (splitFace) {
+            val next = pendingFirstUpdate.peek()
+            val visual = next?.let { visuals[it.id] }
+            if (next != null && visual != null && !visual.hasPreparedFace) {
+                runCatching { visual.update(next, frameOf(next), faceOnly = true) }
+                    .onFailure { Log.w(TAG_PORTHOLE_SCENE, "PORTHOLE-SCENE: 预建窗面失败 id=${next.id}", it) }
+                if (visual.hasPreparedFace) {
+                    logPumpBuild(1, "预建窗面", startNanos)
+                    return 1
+                }
+            }
+            if (next != null && visual != null && visual.hasPreparedFace) {
+                // 材质创建与网格上载都可能等待运行时。只在创建新材质且超预算时让出这一帧。
+                val prepared = runCatching { visual.prepareBandMaterial(next) }
+                    .onFailure { Log.w(TAG_PORTHOLE_SCENE, "PORTHOLE-SCENE: 预建窗框材质失败 id=${next.id}", it) }
+                    .getOrDefault(false)
+                if (prepared && (System.nanoTime() - startNanos) / NANOS_PER_MILLISECOND >= budgetMs) {
+                    logPumpBuild(1, "窗框材质", startNanos)
+                    return 1
+                }
+            }
+        }
         pendingFirstUpdate.poll()?.let { record ->
             val visual = visuals[record.id]
             if (visual == null) {
@@ -375,7 +405,7 @@ class PortholeScene(
             } else {
                 updateVisual(record, visual)
                 builtWindowCount++
-                logPumpBuild(1, "灌窗面", startNanos)
+                logPumpBuild(1, if (splitFace) "完成窗框" else "灌窗面", startNanos)
                 return 1
             }
         }
@@ -383,7 +413,7 @@ class PortholeScene(
         var staged = 0
         while (true) {
             val elapsedMs = (System.nanoTime() - startNanos) / NANOS_PER_MILLISECOND
-            if (staged > 0 && elapsedMs >= budgetMs) break
+            if (staged > 0 && (splitFace || elapsedMs >= budgetMs)) break
             val record = pendingBuilds.poll() ?: break
             if (ensureVisual(record) != null) {
                 pendingFirstUpdate.enqueue(listOf(record))
@@ -918,6 +948,8 @@ class PortholeScene(
             return existing
         }
         existing?.let {
+            visuals.remove(record.id)
+            hostByVisual.remove(record.id)
             it.destroy()
             removeUniverseWorld(record.id)
         }
@@ -930,6 +962,7 @@ class PortholeScene(
                 // 内存预算里最贵的部分（模拟器空闲内存本来就只有一百多 MB）
                 null
             }
+        world?.let { universeWorlds[record.id] = it }
         val visual =
             runCatching {
                     PortholeVisual.create(
@@ -941,15 +974,20 @@ class PortholeScene(
                     )
                 }
                 .onFailure {
+                    removeUniverseWorld(record.id)
                     Log.w(TAG_PORTHOLE_SCENE, "PORTHOLE-SCENE: 创建失败 id=${record.id} -> ${it.message}")
                 }
                 .getOrNull()
                 ?: return null
 
+        visual.returningMeshes = returningMeshes
+        if (returningMeshes != null) {
+            runCatching { visual.prepareBandMaterial(record) }
+                .onFailure { Log.w(TAG_PORTHOLE_SCENE, "回舱预建窗框材质失败，灌窗时重试 id=${record.id}", it) }
+        }
         visuals[record.id] = visual
         visual.setCaptureHidden(captureHidden)
         hostByVisual[record.id] = record.host
-        world?.let { universeWorlds[record.id] = it }
         Log.i(
             TAG_PORTHOLE_SCENE,
             "PORTHOLE-SCENE: 新建舷窗 id=${record.id} state=${record.state} " +

@@ -45,7 +45,26 @@ internal class CompanionTaskClock {
         private set
     var quietSeconds = 0f
 
+    private var lostSeconds = 0f
+    val interacting get() = phase == CompanionTask.COME_WAIT || phase == CompanionTask.HAND_PERCH ||
+        phase == CompanionTask.FINGER_ORBIT
+    val handRemaining get() =
+        if (interacting) (CompanionSpec.HAND_SEEK_TIMEOUT_SECONDS - seconds).coerceAtLeast(0f) else 0f
+
+    /** 三种手势阶段共用过来的时间。换手势立即响应，丢手只退出当前动作。 */
+    fun followHand(kind: CompanionHandKind?, dt: Float): Boolean {
+        if (handRemaining <= 0f) return false
+        lostSeconds = if (kind == null) lostSeconds + dt else 0f
+        phase = when (kind) {
+            CompanionHandKind.PALM_UP, CompanionHandKind.BACK_UP -> CompanionTask.HAND_PERCH
+            CompanionHandKind.INDEX_POINT -> CompanionTask.FINGER_ORBIT
+            null -> if (lostSeconds >= CompanionSpec.HAND_RELEASE_SECONDS) CompanionTask.COME_WAIT else phase
+        }
+        return true
+    }
+
     fun enter(next: CompanionTask) {
+        lostSeconds = 0f
         phase = next
         seconds = 0f
     }

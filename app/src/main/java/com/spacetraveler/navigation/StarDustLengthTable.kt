@@ -71,6 +71,16 @@ import com.spacetraveler.drive.ThrottleLever
  * 3. 概率和为 1（`±1e-5`）。
  */
 object StarDustLengthTable {
+    internal fun interpolatedLengthMeters(jump: Float, level: Int): Float {
+        val tiers = ThrottleTier.jumpTiers
+        val index = jump.coerceIn(0f, tiers.size.toFloat())
+        val lower = index.toInt()
+        val a = if (lower == 0) lengthMeters(ThrottleTier.SUPERCRUISE, level)
+            else shearLengthMeters(tiers[lower - 1], level)
+        if (lower == tiers.size) return a
+        return a + (shearLengthMeters(tiers[lower], level) - a) * (index - lower)
+    }
+
 
     /** 长度档数（需求指定 5 档）。 */
     const val LEVEL_COUNT = 5

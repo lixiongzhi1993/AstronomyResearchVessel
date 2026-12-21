@@ -1,0 +1,8 @@
+D01|直放短间隔片|media open;6;media source /sdcard/Android/data/com.spacetraveler/files/qa101seek_20261221/short.mp4;5;media status
+D02|暂停定位35%并恢复|media pause;2;media status;media seek 0.35;2;media status;media play;1;media status;1;media status;1;media status;1;media status
+D03|暂停定位50%并恢复|media pause;2;media status;media seek 0.5;2;media status;media play;1;media status;1;media status;1;media status;1;media status
+D04|在播定位60%|media seek 0.6;1;media status;1;media status;1;media status;media back;8;media status
+D05|直放原片|media source /sdcard/Android/data/com.spacetraveler/files/qa101seek_20261221/clip.mp4;5;media status
+D06|暂停定位35%并恢复|media pause;2;media status;media seek 0.35;2;media status;media play;1;media status;1;media status;1;media status;1;media status
+D07|暂停定位50%并恢复|media pause;2;media status;media seek 0.5;2;media status;media play;1;media status;1;media status;1;media status;1;media status
+D08|在播定位60%|media seek 0.6;1;media status;1;media status;1;media status;media back;8;media status;media close;12;status

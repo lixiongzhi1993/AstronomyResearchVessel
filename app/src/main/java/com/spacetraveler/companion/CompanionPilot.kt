@@ -39,11 +39,7 @@ data class CompanionFrame(
  * 位置、速度、偏航、眼位滞后值、模式、模式切换后的秒数 —— 都在这里，
  * **唯一写者**是本类；适配层只读 [CompanionFrame]（`modular-decoupling.mdc` §三）。
  *
- * ## 本轮没做的（写清楚，别让下一次误以为有）
- *
- * - `PERCH` 没有"可栖的固定锚点"（桌面 / 舱壁上的点），先停在待机位（可见，不消失）；
- * - `LEAD` 不认路，只往视线前方多带 0.45 m；
- * - 没有路径避障：舱壁、星图面板、平板都不绕（靠限速与 0.55 m 的近距离避免穿帮）。
+ * 外部目标可通过 [airspace] 绕过墙面、场景网格和舱内物体。途经绕行点时不收翅。
  *
  * @param initialMode 起始模式；默认 [CompanionMode.OFF]（不可见、停在待机位）
  */
@@ -81,6 +77,33 @@ class CompanionPilot(initialMode: CompanionMode = CompanionMode.OFF) {
      * 都只**设置一个点**，位移照样由 [CompanionFlight] 逐帧积分 —— 没有任何一处写坐标。
      */
     private var destinationM: Vec3? = null
+    internal var airspace: CompanionAirspace? = null
+    private var bend: Vec3? = null
+    private var plannedEnd: Vec3? = null
+    private var retrySeconds = 0f
+    private var waitingForRoute = false
+
+    private fun steer(space: CompanionAirspace, end: Vec3, dt: Float): CompanionMotion {
+        val from = motion.positionM
+        retrySeconds -= dt
+        val previous = plannedEnd
+        if (previous == null || end.distanceTo(previous) > .12f || retrySeconds <= 0f ||
+            bend?.distanceTo(from)?.let { it < .06f } == true) {
+            plannedEnd = end
+            val via = space.via(from, end)
+            waitingForRoute = via == null
+            bend = via?.takeUnless { it == end }
+            retrySeconds = .30f
+        }
+        if (waitingForRoute) return CompanionMotion.at(from)
+        val next = CompanionFlight.step(motion, bend ?: end, dt.coerceAtMost(.05f))
+        // 弹簧带有惯性，实际步进也要检查。玩家靠近或扫描更新时允许先脱离重叠。
+        if (!space.clear(from, next.positionM) && !space.blocked(from)) {
+            plannedEnd = null
+            return CompanionMotion.at(from)
+        }
+        return next
+    }
 
     /** 到位后是否该收翅栖停（落桌 / 落杆 / 落花）。 */
     private var destinationLanding: Boolean = false
@@ -106,10 +129,8 @@ class CompanionPilot(initialMode: CompanionMode = CompanionMode.OFF) {
         destinationLanding = landing
         destinationLookAtM = lookAtM
         summoned = true
-        if (mode != CompanionMode.LEAD) {
-            mode = CompanionMode.LEAD
-            modeSeconds = 0f
-        }
+        if (mode == CompanionMode.OFF) modeSeconds = 0f
+        mode = CompanionMode.LEAD
     }
 
     /** 清掉外部目标（回到按模式飞行）。 */
@@ -173,12 +194,13 @@ class CompanionPilot(initialMode: CompanionMode = CompanionMode.OFF) {
         val target = CompanionFlight.keepOutOfHead(rawTarget, eyeM)
         val nextMotion =
             if (dtSeconds > 0f) {
-                CompanionFlight.step(motion, target, dtSeconds)
+                airspace?.let { steer(it, target, dtSeconds) }
+                    ?: CompanionFlight.step(motion, target, dtSeconds)
             } else {
                 motion
             }
         motion = nextMotion
-        val settled = CompanionFlight.arrived(nextMotion, target)
+        val settled = CompanionFlight.arrived(nextMotion, target) && airspace?.blocked(target) != true
 
         // 朝向：看得见的时候看玩家；看不见的时候朝视线前方（下次淡入时不用先转 180°）。
         // 有外部目标时额外两条：飞行中看速度方向（"飞行方向与鸟的朝向对应"），
@@ -186,9 +208,9 @@ class CompanionPilot(initialMode: CompanionMode = CompanionMode.OFF) {
         val flying = nextMotion.velocityMps.length() >= CompanionSpec.HOVER_SPEED_THRESHOLD_MPS
         val desiredYaw =
             when {
-                destinationM != null && flying ->
+                flying && destinationM != null ->
                     CompanionFlight.yawLookingAt(nextMotion.positionM, nextMotion.positionM + nextMotion.velocityMps)
-                destinationM != null && settled ->
+                destinationM != null && (settled || !destinationLanding) ->
                     CompanionFlight.yawLookingAt(nextMotion.positionM, destinationLookAtM ?: eyeM)
                 isActive() ->
                     CompanionFlight.yawLookingAt(nextMotion.positionM, eyeM) +

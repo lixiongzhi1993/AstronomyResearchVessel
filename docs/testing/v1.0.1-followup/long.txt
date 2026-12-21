@@ -1,0 +1,6 @@
+Y01|网页接管|restart;12;media open;5;media nav http://127.0.0.1:18925/page.html;9;media browser state;media webplay 180;3;media status
+Y02|暂停定位35%并恢复|media pause;1;media seek 0.35;2;media status;media play;2;media status
+Y04|暂停定位50%并恢复|media pause;1;media seek 0.5;2;media status;media play;2;media status
+Q12|在播定位60%|media seek 0.6;2;media status;media pause;1;media status;media play;1;media status
+Q14|连拖和片尾重播|media seek 0.2;media seek 0.92;3;media status;media play;2;media status
+Q13|回舱|media back;8;media status;media close;12;status;tablet hide

@@ -1,0 +1,7 @@
+W01|保留太阳附近的飞船与窗|restart;15;status;porthole list;media open;14;media nav http://10.0.2.2:18925/page.html;9;media browser state
+W04|首次180度回舱|media webplay 180;6;media status;media back;16;media status;status;porthole list
+W05|原页再次180度回舱|media webplay 180;6;media status;media back;16;media status;status;porthole list
+W06|原页第三次180度回舱|media webplay 180;6;media status;media back;16;media status;status;porthole list
+W07|检查返回网页与关闭|media nav http://10.0.2.2:18925/text.html;8;media browser state;media close;4;status
+W09|回舱后放出星图并收起|hud item star_map;3;chart status;chart probe;chart select id cmb;chart expand;3;chart probe;chart reset;hud item star_map;2;status
+W10|太阳附近回舱实景|panel hide;tablet hide;5;status;porthole list;shot

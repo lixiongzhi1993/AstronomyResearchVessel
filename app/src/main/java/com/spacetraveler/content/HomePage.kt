@@ -14,6 +14,7 @@ import com.spacetraveler.EXTRA_OPEN_STAGE
 import com.spacetraveler.EXTRA_OPEN_SURFACE_STAGE
 import com.spacetraveler.EXTRA_SURFACE_STAGE_MIXED
 import com.spacetraveler.debug.DEBUG_FORCE_FIRST_LAUNCH
+import com.spacetraveler.flight.FlightSaveStore
 import com.spacetraveler.hud.HudLaunchDefaults
 import com.spacetraveler.platform.DiagnosticsGate
 import com.spacetraveler.surface.SmoothLanding
@@ -58,7 +59,10 @@ fun HomePage() {
         if (requested(EXTRA_OPEN_STAGE)) {
             HudLaunchDefaults.requestOnGameStart()
             null
-        } else LaunchScene()
+        } else {
+            val store = FlightSaveStore(context)
+            LaunchScene(store.startWithTutorial(), store::saveTutorialChoice)
+        }
     }
     // 仅调试包的自动化回放使用相同按钮回调。
     if (opening != null && requested("com.spacetraveler.extra.TEST_INTRO")) {

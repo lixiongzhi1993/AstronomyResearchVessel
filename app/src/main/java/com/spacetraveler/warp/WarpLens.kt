@@ -117,12 +117,24 @@ object WarpLens {
      *
      * @return 压缩后的点（米，透镜系）
      */
-    fun mapLocal(tier: ThrottleTier, point: Vec3): Vec3 {
-        val longitudinal = point.z * longitudinalScale(tier)
+    fun mapLocal(tier: ThrottleTier, point: Vec3): Vec3 = mapLocal(ratio(tier), point)
+
+    /** 与星空拉伸共用连续的档位，首次充能从原投影过渡。 */
+    internal fun visualRatio(level: Float): Float {
+        val tiers = ThrottleTier.jumpTiers
+        val step = level.coerceIn(0f, tiers.size.toFloat())
+        val lower = step.toInt()
+        val a = if (lower == 0) 1f else ratio(tiers[lower - 1])
+        if (lower == tiers.size) return a
+        return a + (ratio(tiers[lower]) - a) * (step - lower)
+    }
+
+    private fun mapLocal(ratio: Float, point: Vec3): Vec3 {
+        if (ratio == 1f) return point
+        val longitudinal = point.z * (1f - (1f - ratio) * LONGITUDINAL_WEIGHT)
         val transverse = sqrt(point.x * point.x + point.y * point.y)
         if (!(transverse > MINIMUM_TRANSVERSE_M)) return Vec3(0f, 0f, longitudinal)
-        val ratio = ratio(tier)
-        val wall = transverseWallRadiusM(tier, point.z)
+        val wall = wallRadius(ratio, point.z)
         val squash =
             if (wall > MINIMUM_WALL_RADIUS_M) {
                 val t = (transverse / wall).coerceIn(0f, 1f)
@@ -133,7 +145,8 @@ object WarpLens {
             }
         var mapped = transverse * squash
         if (wall > MINIMUM_WALL_RADIUS_M) {
-            mapped = min(mapped, wall * HUG_FRACTION)
+            val blend = ((1f - ratio) / (1f - RATIO.first())).coerceIn(0f, 1f)
+            mapped += (min(mapped, wall * HUG_FRACTION) - mapped) * blend
         }
         val scale = mapped / transverse
         return Vec3(point.x * scale, point.y * scale, longitudinal)
@@ -147,11 +160,12 @@ object WarpLens {
      * @param tier 当前档位（决定 `R`）
      * @param zM 透镜系纵向坐标（米，`+z` = 船头）
      */
-    fun transverseWallRadiusM(tier: ThrottleTier, zM: Float): Float {
+    fun transverseWallRadiusM(tier: ThrottleTier, zM: Float): Float = wallRadius(ratio(tier), zM)
+
+    private fun wallRadius(ratio: Float, zM: Float): Float {
         val normalized = zM / HALF_LENGTH_M
         if (!normalized.isFinite() || normalized >= 1f || normalized <= -1f) return 0f
-        val radius = radiusM(tier)
-        return radius * sqrt(1f - normalized * normalized)
+        return HALF_LENGTH_M * ratio * sqrt(1f - normalized * normalized)
     }
 
     /**
@@ -179,7 +193,10 @@ object WarpLens {
          * @param pointStageM 待映射点（米，Stage）
          * @return 映射后的点（米，Stage）；`forward` 退化时原样返回
          */
-        fun map(tier: ThrottleTier, eyeStageM: Vec3, pointStageM: Vec3): Vec3 {
+        fun map(tier: ThrottleTier, eyeStageM: Vec3, pointStageM: Vec3): Vec3 =
+            map(ratio(tier), eyeStageM, pointStageM)
+
+        internal fun map(ratio: Float, eyeStageM: Vec3, pointStageM: Vec3): Vec3 {
             val relative = pointStageM - eyeStageM
             val local =
                 Vec3(
@@ -187,7 +204,7 @@ object WarpLens {
                     Vec3.dot(relative, up),
                     Vec3.dot(relative, forward),
                 )
-            val mapped = mapLocal(tier, local)
+            val mapped = mapLocal(ratio, local)
             return eyeStageM + right * mapped.x + up * mapped.y + forward * mapped.z
         }
     }

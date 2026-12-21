@@ -59,10 +59,32 @@ internal class RoomCalibration {
     var applied = RoomPose.Identity
         private set
     private var first: RoomPose? = null
+    private var firstStage: RoomPose? = null
+    private var committedStage: RoomPose? = null
+    private var sampledStage: RoomPose? = null
+    private var resetAcrossSamples = false
     private var firstAt = 0L
     private var lastAt = 0L
     private var samples = 0
     private var source = ""
+
+    var nextCheck = 0L
+    private var lastPosition: Vec3? = null
+    private var lastForward: Vec3? = null
+    private var lastFrameNanos = 0L
+
+    /** Motion can advance an idle poll. It never starts a calibration or arms a controls recall. */
+    fun observeHead(position: Vec3, forward: Vec3, nanos: Long) {
+        val p = lastPosition
+        val f = lastForward
+        val dt = nanos - lastFrameNanos
+        lastPosition = position
+        lastForward = forward
+        lastFrameNanos = nanos
+        if (!pending && p != null && f != null && dt in 1L..150_000_000L &&
+            ((p - position).lengthSquared() > .20f * .20f || Vec3.dot(f, forward) < .94f)
+        ) nextCheck = 0L
+    }
 
     fun request(now: Long, recallControls: Boolean = false) {
         epoch++
@@ -75,6 +97,9 @@ internal class RoomCalibration {
 
     fun resetSamples() {
         first = null
+        firstStage = null
+        sampledStage = null
+        resetAcrossSamples = false
         samples = 0
     }
 
@@ -83,29 +108,52 @@ internal class RoomCalibration {
     fun drift(pose: RoomPose) = !applied.near(pose, .025f, 1f)
     fun meaningful(pose: RoomPose) = !applied.near(pose, .003f, .15f)
 
-    fun confirm(ticket: Long, now: Long, value: RoomPose?, from: String): Boolean {
+    // T_from_R is measured from the physical reference, independently of the player's head
+    // and of any compensating offset the SDK already applied to content.
+    fun stageChanged(stageFromRoom: RoomPose) = committedStage?.near(stageFromRoom, .025f, 1f) == false
+
+    fun confirm(
+        ticket: Long, now: Long, value: RoomPose?, from: String,
+        stageFromRoom: RoomPose? = value,
+    ): Boolean {
         if (ticket != epoch || !due(now)) return false
         lastAt = now
-        if (value == null || RoomPose.checked(value.p, value.q) == null) {
+        if (value == null || RoomPose.checked(value.p, value.q) == null ||
+            stageFromRoom == null || RoomPose.checked(stageFromRoom.p, stageFromRoom.q) == null
+        ) {
             resetSamples()
             return false
         }
-        if (source != from || first?.near(value, .012f, .6f) != true) {
+        // Centimetre-scale localization corrections should move the room root alone.
+        // Require the discontinuity on every sample, compared with the last committed frame.
+        val reset = committedStage?.near(stageFromRoom, .20f, 20f) == false
+        sampledStage = stageFromRoom
+        if (source != from || first?.near(value, .012f, .6f) != true ||
+            firstStage?.near(stageFromRoom, .012f, .6f) != true
+        ) {
             source = from
             first = value
+            firstStage = stageFromRoom
+            resetAcrossSamples = reset
             firstAt = now
             samples = 1
             return false
         }
+        resetAcrossSamples = resetAcrossSamples && reset
         samples++
         return samples >= 3 && now - firstAt >= 180L
     }
 
-    fun finish(pose: RoomPose? = null) {
+    /** Return a one-shot controls recall only after the scene accepted a stable calibration. */
+    fun finish(pose: RoomPose? = null): Boolean {
+        val accepted = pose != null && pending && samples >= 3
+        val recallNow = accepted && (recall || resetAcrossSamples)
+        if (accepted) committedStage = sampledStage
         if (pose != null && meaningful(pose)) applied = pose
         epoch++
         pending = false
         recall = false
         resetSamples()
+        return recallNow
     }
 }

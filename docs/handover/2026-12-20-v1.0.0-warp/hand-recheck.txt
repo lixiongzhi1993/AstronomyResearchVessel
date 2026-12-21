@@ -1,0 +1,107 @@
+2026-12-20   PICO Emulator 6.2.1.0   UTC+08:00
+APK SHA-256   4b2aec0314d383820a03459daa72c79ca52a721bb09b1d6dd5354756db998ad6
+
+[.tmp/warp3/release/QA100Stable-065724.out]
+06:58:30.142 INFO         | handleUICommand: invoke set tracking mode to EYE_HAND_TRACKING
+06:58:45.406 INFO         | handleUICommand: invoke set tracking mode to RIGHT_CONTROLLER_TRACKING
+[.tmp/warp3/release/QA100Stable-072147.out]
+07:22:21.418 INFO         | handleUICommand: invoke set tracking mode to EYE_HAND_TRACKING
+[.tmp/hand-source-1220/113418.out]
+11:35:10.041 INFO         | handleUICommand: invoke set tracking mode to EYE_HAND_TRACKING
+11:42:01.240 INFO         | handleUICommand: invoke set tracking mode to RIGHT_CONTROLLER_TRACKING
+[.tmp/hand-mode-1220/114631.out]
+11:47:47.697 INFO         | handleUICommand: invoke set tracking mode to EYE_HAND_TRACKING
+11:49:08.693 INFO         | handleUICommand: invoke set tracking mode to RIGHT_CONTROLLER_TRACKING
+11:53:24.422 INFO         | handleUICommand: invoke set tracking mode to EYE_HAND_TRACKING
+11:54:19.674 INFO         | slot_handleGuestCommand: SWITCH_TO_CONTROLLER_TRACKING
+11:54:19.678 INFO         | handleUICommand: invoke set tracking mode to RIGHT_CONTROLLER_TRACKING
+11:56:10.564 INFO         | handleUICommand: invoke set tracking mode to EYE_HAND_TRACKING
+12:01:42.352 INFO         | slot_handleGuestCommand: SWITCH_TO_CONTROLLER_TRACKING
+12:01:42.358 INFO         | handleUICommand: invoke set tracking mode to RIGHT_CONTROLLER_TRACKING
+12:02:25.321 INFO         | handleUICommand: invoke set tracking mode to EYE_HAND_TRACKING
+12:07:26.279 INFO         | handleUICommand: invoke set tracking mode to RIGHT_CONTROLLER_TRACKING
+12:09:07.173 INFO         | handleUICommand: invoke set tracking mode to EYE_HAND_TRACKING
+
+ctrl before = after    gesturemode=0    boot_id=2ba085c2-95c8-40ce-8c57-dffb62ea52c6
+eyeMode before = after    gesturemode=1    boot_id=2ba085c2-95c8-40ce-8c57-dffb62ea52c6
+
+[.tmp/hand-mode-1220/first-full.log]
+1797738858.020  1448  2153 E SPR-RuntimeWatchDog: SPATIAL RUNTIME WATCH_DOG Occur,kill self 1448!!!
+[.tmp/hand-mode-1220/deny-full.log]
+12-20 12:01:40.763  6801  7289 E SPR-RuntimeWatchDog: SPATIAL RUNTIME WATCH_DOG Occur,kill self 6801!!!
+
+[artifacts/release/v1.0.0-warp3/evidence/release/first-cabin.log + first-cabin-permissions.txt]
+PID=5681   valid_eye_logs=43/44   hud_eye=9
+com.picovr.permission.HAND_TRACKING: granted=true
+com.picovr.permission.EYE_TRACKING: granted=true
+1797721477.299  5681  5681 I SpaceTraveler: PERMISSION: result com.picovr.permission.SPATIAL_DATA granted retry=false
+1797721489.209  5681  5681 I SpaceTraveler: HAND: 手柄追踪 start=SUCCESS state=STARTED support=SUPPORTED
+1797721498.638  5681  5681 I SpaceTraveler: PERMISSION: result android.permission.RECORD_AUDIO denied retry=false
+1797721506.994  5681  5681 I SpaceTraveler: HAND: 手部追踪 start=PENDING support=DEVICE_NOT_SUPPORTED（等平台给数据）
+1797721507.306  5681  5681 I SpaceTraveler: PERMISSION: result com.picovr.permission.HAND_TRACKING granted retry=false
+1797721516.540  5681  5681 I SpaceTraveler: PERMISSION: result com.picovr.permission.EYE_TRACKING granted retry=false
+
+[artifacts/release/v1.0.0-warp3/evidence/release/restored.log + restored-permissions.txt]
+PID=6891   valid_eye_logs=39/40   hud_eye=9
+com.picovr.permission.HAND_TRACKING: granted=true
+com.picovr.permission.EYE_TRACKING: granted=true
+1797721724.009  6891  6891 I SpaceTraveler: HAND: 手柄追踪 start=SUCCESS state=STARTED support=SUPPORTED
+1797721737.663  6891  6891 I SpaceTraveler: PERMISSION: result android.permission.RECORD_AUDIO denied retry=false
+1797721747.013  6891  6891 I SpaceTraveler: PERMISSION: result com.picovr.permission.HAND_TRACKING denied retry=false
+1797721756.130  6891  6891 I SpaceTraveler: PERMISSION: result com.picovr.permission.EYE_TRACKING denied retry=false
+1797721791.060  6891  6891 I SpaceTraveler: HAND: 手部追踪 start=PENDING support=DEVICE_NOT_SUPPORTED（等平台给数据）
+
+[.tmp/hand-source-1220/first-cabin.log + first-cabin-permissions.txt]
+PID=6604   valid_eye_logs=41/42   hud_eye=9
+com.picovr.permission.HAND_TRACKING: granted=true
+com.picovr.permission.EYE_TRACKING: granted=true
+1797738026.411  6604  6604 I SpaceTraveler: PERMISSION: result com.picovr.permission.SPATIAL_DATA granted retry=false
+1797738031.463  6604  6604 I SpaceTraveler: HAND: 手柄追踪 start=PENDING state=PENDING support=DEVICE_NOT_SUPPORTED
+1797738039.125  6604  6604 I SpaceTraveler: PERMISSION: result android.permission.RECORD_AUDIO denied retry=false
+1797738047.164  6604  6604 I SpaceTraveler: PERMISSION: result com.picovr.permission.HAND_TRACKING granted retry=false
+1797738047.436  6604  6604 I SpaceTraveler: HAND: 手部追踪可用（26 关节）support=SUPPORTED
+1797738055.142  6604  6604 I SpaceTraveler: PERMISSION: result com.picovr.permission.EYE_TRACKING granted retry=false
+
+[.tmp/hand-mode-1220/first-cabin.log + first-cabin-permissions.txt]
+PID=8855   valid_eye_logs=12/13   hud_eye=3
+com.picovr.permission.HAND_TRACKING: granted=true
+com.picovr.permission.EYE_TRACKING: granted=true
+1797739190.813  8855  8855 I SpaceTraveler: PERMISSION: result com.picovr.permission.SPATIAL_DATA granted retry=false
+1797739201.215  8855  8855 I SpaceTraveler: HAND: 手柄追踪 start=PENDING state=PENDING support=DEVICE_NOT_SUPPORTED
+1797739208.966  8855  8855 I SpaceTraveler: PERMISSION: result android.permission.RECORD_AUDIO denied retry=false
+1797739219.476  8855  8855 I SpaceTraveler: PERMISSION: result com.picovr.permission.HAND_TRACKING granted retry=false
+1797739220.119  8855  8855 I SpaceTraveler: HAND: 手部追踪可用（26 关节）support=SUPPORTED
+1797739231.119  8855  8855 I SpaceTraveler: PERMISSION: result com.picovr.permission.EYE_TRACKING granted retry=false
+
+[.tmp/hand-mode-1220/denied.log + denied-permissions.txt]
+PID=11624   valid_eye_logs=0/0   hud_eye=0
+com.picovr.permission.HAND_TRACKING: granted=false
+com.picovr.permission.EYE_TRACKING: granted=false
+1797739443.760 11624 11624 I SpaceTraveler: HAND: 手柄追踪 start=PENDING state=PENDING support=DEVICE_NOT_SUPPORTED
+1797739561.729 11624 11624 I SpaceTraveler: PERMISSION: result android.permission.RECORD_AUDIO denied retry=false
+1797739573.515 11624 11624 I SpaceTraveler: PERMISSION: result com.picovr.permission.HAND_TRACKING denied retry=false
+1797739584.704 11624 11624 I SpaceTraveler: PERMISSION: result com.picovr.permission.EYE_TRACKING denied retry=false
+
+[.tmp/hand-mode-1220/restored.log + restored-permissions.txt]
+PID=11624   valid_eye_logs=43/44   hud_eye=9
+com.picovr.permission.HAND_TRACKING: granted=true
+com.picovr.permission.EYE_TRACKING: granted=true
+1797739443.760 11624 11624 I SpaceTraveler: HAND: 手柄追踪 start=PENDING state=PENDING support=DEVICE_NOT_SUPPORTED
+1797739561.729 11624 11624 I SpaceTraveler: PERMISSION: result android.permission.RECORD_AUDIO denied retry=false
+1797739573.515 11624 11624 I SpaceTraveler: PERMISSION: result com.picovr.permission.HAND_TRACKING denied retry=false
+1797739584.704 11624 11624 I SpaceTraveler: PERMISSION: result com.picovr.permission.EYE_TRACKING denied retry=false
+1797739596.842 11624 11624 I SpaceTraveler: HAND: 手部追踪可用（26 关节）support=SUPPORTED
+
+[.tmp/hand-mode-1220/ctrl.log + ctrl-permissions.txt]
+PID=13318   valid_eye_logs=11/12   hud_eye=6
+com.picovr.permission.HAND_TRACKING: granted=true
+com.picovr.permission.EYE_TRACKING: granted=true
+1797739706.817 13318 13318 I SpaceTraveler: HAND: 手柄追踪 start=SUCCESS state=STARTED support=SUPPORTED
+1797739706.891 13318 13318 I SpaceTraveler: HAND: 手部追踪 start=PENDING support=DEVICE_NOT_SUPPORTED（等平台给数据）
+
+[.tmp/hand-mode-1220/eyeMode.log + eyeMode-permissions.txt]
+PID=14061   valid_eye_logs=17/18   hud_eye=7
+com.picovr.permission.HAND_TRACKING: granted=true
+com.picovr.permission.EYE_TRACKING: granted=true
+1797739795.203 14061 14061 I SpaceTraveler: HAND: 手柄追踪 start=PENDING state=PENDING support=DEVICE_NOT_SUPPORTED
+1797739795.228 14061 14061 I SpaceTraveler: HAND: 手部追踪可用（26 关节）support=SUPPORTED

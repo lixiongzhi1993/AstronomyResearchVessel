@@ -1,0 +1,4 @@
+Q10|普通网页基线|media open;4;media nav http://127.0.0.1:18925/page_plain.html;12;media browser state
+Q11|含视频页静置|media nav http://127.0.0.1:18925/page.html;18;media browser state
+Q12|视频接管后在播放中调整进度|media webplay 180;3;media status;media seek 0.6;2;media status;media pause;1;media status;media play;2;media status
+Q13|退出沉浸并确认回舱|media immersive off;6;media status;media close;3;status;tablet hide

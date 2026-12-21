@@ -172,37 +172,47 @@
     send(message);
   }
 
+  // 一个绘制周期内只查询一次布局。后台页不扫描 DOM，恢复时立即重新探测。
+  let frame = null;
+  function scheduleReport() {
+    if (document.hidden || frame !== null) return;
+    frame = global.requestAnimationFrame(() => {
+      frame = null;
+      if (!document.hidden) report();
+    });
+  }
+
+  const observer = new MutationObserver(scheduleReport);
+
   function start() {
-    if (timer) return;
+    if (timer || document.hidden) return;
+    observe();
     report();
-    timer = global.setInterval(report, INTERVAL_MS);
+    timer = global.setInterval(scheduleReport, INTERVAL_MS);
   }
 
   function stop() {
-    if (!timer) return;
-    global.clearInterval(timer);
+    observer.disconnect();
+    if (frame !== null) global.cancelAnimationFrame(frame);
+    frame = null;
+    if (timer) global.clearInterval(timer);
     timer = 0;
   }
 
-  // 页面结构变化（SAP 站点换页、播放器插入）时立即重扫，不等下一个 800 ms。
-  const observer = new MutationObserver(() => report());
   const observe = () => {
-    if (!document.documentElement) return;
+    if (document.hidden || !document.documentElement) return;
     observer.observe(document.documentElement, { childList: true, subtree: true });
   };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", observe, { once: true });
-  } else {
-    observe();
   }
 
   // 全屏进入 / 退出会改变视口比例，必须马上重报一次。
-  document.addEventListener("fullscreenchange", () => report(), true);
-  global.addEventListener("resize", () => report(), { passive: true });
+  document.addEventListener("fullscreenchange", scheduleReport, true);
+  global.addEventListener("resize", scheduleReport, { passive: true });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
-      report();
       start();
     } else {
       stop();
@@ -213,14 +223,14 @@
   document.addEventListener(
     "playing",
     (event) => {
-      if (event.target && event.target.tagName === "VIDEO") report();
+      if (event.target && event.target.tagName === "VIDEO") scheduleReport();
     },
     true,
   );
   document.addEventListener(
     "pause",
     (event) => {
-      if (event.target && event.target.tagName === "VIDEO") report();
+      if (event.target && event.target.tagName === "VIDEO") scheduleReport();
     },
     true,
   );

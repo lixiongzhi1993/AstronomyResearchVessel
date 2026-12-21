@@ -47,6 +47,29 @@ class FlightAnnouncementsTest {
             (10 downTo 1).map { "digit$it" }, events.filterNot { it == "stop" })
     }
 
+    @Test fun capturedArrivalUsesSublightClipOnceEvenAfterWarpReset() {
+        warp.setTarget(target)
+        warp.begin(false)
+        read(ThrottleTier.JUMP_STELLAR)
+        repeat(10) { warp.tick(.1f, 0.0) }
+        read(ThrottleTier.JUMP_STELLAR)
+        warp.reset()
+        assertEquals("stop", voice.update(ThrottleTier.SUPERCRUISE, warp, now, docked = true))
+        assertNull(read())
+        now += 22750
+        assertEquals("slow", read(ThrottleTier.SUBLIGHT))
+        assertNull(read(ThrottleTier.SUBLIGHT))
+        assertEquals("up0", read())
+        assertEquals("up1", read(ThrottleTier.JUMP_STELLAR))
+        assertEquals("down0", read())
+        assertEquals("slow", read(ThrottleTier.SUBLIGHT))
+    }
+
+    @Test fun captureAndStopInSameFrameAnnounceOnlyOnce() {
+        read(ThrottleTier.JUMP_STELLAR)
+        assertEquals("slow", voice.update(ThrottleTier.SUBLIGHT, warp, now, docked = true))
+        assertNull(read(ThrottleTier.SUBLIGHT))
+    }
     @Test fun waypointAndAbort() {
         warp.setTarget(target)
         read()

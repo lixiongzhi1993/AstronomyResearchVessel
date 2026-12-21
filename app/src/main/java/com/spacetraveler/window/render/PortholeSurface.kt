@@ -1,6 +1,7 @@
 package com.spacetraveler.window.render
 
 import android.util.Log
+import com.spacetraveler.platform.perfTrace
 import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelEntity
@@ -45,6 +46,20 @@ class PortholeSurface private constructor(
     private val name: String,
 ) {
 
+    // 只在宿主拆场时让出网格。保存最近一次上传成功的局部几何，不以窗编号代替形状比对。
+    private var uploadedTriangles: List<*> = emptyList<Any>()
+    private var handedOff = false
+
+    internal fun transferTo(destination: WindowMeshTransfer<MeshResource>) {
+        if (handedOff || uploadedTriangles.isEmpty() || !mesh.valid) return
+        runCatching { mesh.toGlobal() }
+            .onSuccess {
+                destination.put(name, uploadedTriangles, mesh)
+                handedOff = true
+            }
+            .onFailure { Log.w(TAG_PORTHOLE_RENDER, "MEDIA-RETURN: 无法暂存网格 $name", it) }
+    }
+
     /** 当前网格的三角形数；0 表示几何为空、实体已隐藏。 */
     var triangleCount: Int = 0
         private set
@@ -55,7 +70,7 @@ class PortholeSurface private constructor(
      * @return true = 网格已更新或已隐藏；false = 替换失败（资源没换成功，画面保持原样）
      */
     fun update(triangles: List<PlaneTriangle>): Boolean =
-        replaceGeometry(triangles.size, if (triangles.isEmpty()) null else buildMeshModel(triangles) to boundingBoxOf(triangles))
+        replaceGeometry(triangles, if (triangles.isEmpty()) null else buildMeshModel(triangles) to boundingBoxOf(triangles))
 
     /**
      * 把网格换成**有厚度**的实体形状（窗框）。
@@ -67,18 +82,18 @@ class PortholeSurface private constructor(
      */
     fun updateSolid(triangles: List<MeshTriangle3>): Boolean =
         replaceGeometry(
-            triangles.size,
+            triangles,
             if (triangles.isEmpty()) null else buildSolidMeshModel(triangles) to boundingBoxOfSolid(triangles),
         )
 
     /**
      * 统一的原地换网格实现。
      *
-     * @param triangleCount 新几何的三角形数（0 表示几何为空）
+     * @param triangles 新几何的三角形
      * @param geometry 新网格模型与包围盒；为空表示几何为空，只隐藏实体
      */
     private fun replaceGeometry(
-        triangleCount: Int,
+        triangles: List<*>,
         geometry: Pair<MeshModel, BoundingBox>?,
     ): Boolean {
         val model = entity.components[ModelComponent::class.java] ?: return false
@@ -97,7 +112,8 @@ class PortholeSurface private constructor(
             return false
         }
         model.isVisible = true
-        this.triangleCount = triangleCount
+        uploadedTriangles = triangles.toList()
+        this.triangleCount = triangles.size
         return true
     }
 
@@ -143,12 +159,35 @@ class PortholeSurface private constructor(
      * 不能拿它当"编辑期清理"的手段（ADR-0006 R3）。
      */
     fun close() {
-        runCatching { mesh.close() }
-            .onFailure { Log.w(TAG_PORTHOLE_RENDER, "PORTHOLE-RENDER: $name 释放失败 -> ${it.message}") }
         runCatching { entity.destroy() }
+        if (!handedOff) {
+            runCatching { mesh.close() }
+                .onFailure { Log.w(TAG_PORTHOLE_RENDER, "PORTHOLE-RENDER: $name 释放失败 -> ${it.message}") }
+        }
     }
 
     companion object {
+        private fun attachSurface(
+            parent: com.pico.spatial.core.ecs.Entity,
+            name: String,
+            mesh: MeshResource,
+            material: Material,
+            localPositionM: Vector3,
+        ): ModelEntity? =
+            runCatching {
+                perfTrace("ST/windowEntity") {
+                    ModelEntity(mesh = mesh, material = material).also {
+                        it.setName(name)
+                        it.components[TransformComponent::class.java]?.setPosition(localPositionM)
+                        parent.addChild(it)
+                    }
+                }
+            }.onFailure { error ->
+                runCatching { mesh.close() }
+                Log.w(TAG_PORTHOLE_RENDER, "PORTHOLE-RENDER: $name 实体创建失败", error)
+            }.getOrNull()
+
+
 
         /**
          * 建一个网格槽并挂到 [parent] 下。
@@ -164,23 +203,25 @@ class PortholeSurface private constructor(
             triangles: List<PlaneTriangle>,
             material: Material,
             localPositionM: Vector3 = Vector3.ZERO,
+            returning: WindowMeshTransfer<MeshResource>? = null,
         ): PortholeSurface? {
             if (triangles.isEmpty()) return null
             val mesh =
-                runCatching {
-                        MeshResource.createWithMeshModel(
-                            buildMeshModel(triangles),
-                            boundingBoxOf(triangles),
-                            name,
-                        )
+                returning?.take(name, triangles) { it.valid }
+                    ?.also { Log.i(TAG_PORTHOLE_RENDER, "MEDIA-RETURN: 复用网格 $name") }
+                    ?: runCatching {
+                        val model = perfTrace("ST/windowModel") { buildMeshModel(triangles) }
+                        val bounds = perfTrace("ST/windowBounds") { boundingBoxOf(triangles) }
+                        perfTrace("ST/windowUpload") { MeshResource.createWithMeshModel(model, bounds, name) }
                     }
                     .onFailure { Log.w(TAG_PORTHOLE_RENDER, "PORTHOLE-RENDER: $name 建网格失败 -> ${it.message}") }
                     .getOrNull()
                     ?: return null
-            val entity = ModelEntity(mesh = mesh, material = material).apply { setName(name) }
-            entity.components[TransformComponent::class.java]?.setPosition(localPositionM)
-            parent.addChild(entity)
-            return PortholeSurface(entity, mesh, name).apply { this.triangleCount = triangles.size }
+            val entity = attachSurface(parent, name, mesh, material, localPositionM) ?: return null
+            return PortholeSurface(entity, mesh, name).apply {
+                this.triangleCount = triangles.size
+                uploadedTriangles = triangles.toList()
+            }
         }
 
         /**
@@ -197,29 +238,25 @@ class PortholeSurface private constructor(
             triangles: List<MeshTriangle3>,
             material: Material,
             localPositionM: Vector3 = Vector3.ZERO,
+            returning: WindowMeshTransfer<MeshResource>? = null,
         ): PortholeSurface? {
             if (triangles.isEmpty()) return null
             val mesh =
-                runCatching {
-                        MeshResource.createWithMeshModel(
-                            buildSolidMeshModel(triangles),
-                            boundingBoxOfSolid(triangles),
-                            name,
-                        )
+                returning?.take(name, triangles) { it.valid }
+                    ?.also { Log.i(TAG_PORTHOLE_RENDER, "MEDIA-RETURN: 复用网格 $name") }
+                    ?: runCatching {
+                        val model = perfTrace("ST/windowModel") { buildSolidMeshModel(triangles) }
+                        val bounds = perfTrace("ST/windowBounds") { boundingBoxOfSolid(triangles) }
+                        perfTrace("ST/windowUpload") { MeshResource.createWithMeshModel(model, bounds, name) }
                     }
                     .onFailure { Log.w(TAG_PORTHOLE_RENDER, "PORTHOLE-RENDER: $name 建实体网格失败 -> ${it.message}") }
                     .getOrNull()
                     ?: return null
-            val entity = try {
-                ModelEntity(mesh = mesh, material = material).apply { setName(name) }
-            } catch (error: IllegalArgumentException) {
-                runCatching { mesh.close() }
-                Log.w(TAG_PORTHOLE_RENDER, "PORTHOLE-RENDER: $name 实体创建失败 -> ${error.message}")
-                return null
+            val entity = attachSurface(parent, name, mesh, material, localPositionM) ?: return null
+            return PortholeSurface(entity, mesh, name).apply {
+                this.triangleCount = triangles.size
+                uploadedTriangles = triangles.toList()
             }
-            entity.components[TransformComponent::class.java]?.setPosition(localPositionM)
-            parent.addChild(entity)
-            return PortholeSurface(entity, mesh, name).apply { this.triangleCount = triangles.size }
         }
     }
 }

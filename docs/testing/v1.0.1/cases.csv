@@ -1,0 +1,207 @@
+﻿ID,类别,包,SHA256,前置或预期,实际,结论,本地证据（相对 artifacts/rc101 或报告目录）
+HE01,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,未预授权，手和眼分开请求,两项分别弹窗。手部 26 关节服务就绪，眼动 283/284，HUD 实际使用眼追,通过,release/first-cabin.log
+HE02,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,撤权冷启、拒绝后进舱,两项均未授权，HUD 回退头向,通过,release/denied.log
+HE03,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,同进程恢复授权,PID 10466，眼动 233/234，HUD 眼追恢复,通过,release/restored.log
+HE04,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,真实双手操作与视线协同,无佩戴者样本，无法量化误触、远近命中和疲劳,未测,hand-eye.md
+R01,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,独立空档安装并校验,安装哈希相同，系统报告 API 36，支持 arm64-v8a,通过,release/original-install.log
+R02,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,默认入口冷启可交互,am start 3179 ms，开场就绪约 6.78 s，首个教程点击执行成功,通过,release/cold-start.txt、first-cabin.log、skip-act.json
+R03,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,取消教程再启动,两次冷启均为 unchecked,通过,release/deniedscreen-ui.json、persistscreen-ui.json
+R04,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,拒绝录音仍可使用座舱,正常显示平板和舷窗，语音输入缺权限,通过,release/first-cabin-ui.json、first-cabin.log
+R05,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,空间扫描与首次建窗,首屏 1 扇，开场 ready=true,通过,release/first-cabin.log、first-cabin-ui.json
+R06,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,四边形新建并保存,由 1 扇变 2 扇，回到主屏,通过,release/make-ui.json、windowAfter-ui.json
+R07,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,冷启重读本次存档,恢复 2 扇，监测设置也保留,通过,release/afterMic-ui.json、after-restart.jsonl
+R08,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,驾驶台全停,显示已悬停、0 km/s、亚光速、杆位 50%,通过,release/flightBack-ui.json
+R09,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,帮助页往返,进入组件手势速查，成功返回主屏,通过,release/helpBack-ui.json、recordApp-ui.json
+R10,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,天体唱片列表与详情,地球 T5，已生成，列出曲名、时长与循环模式,通过,release/recordBack-ui.json
+R11,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,商店查看珍藏品,钢琴、琵琶、飞轮蜂鸟三张卡片可见,通过,release/shopBack-ui.json
+R12,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,按需授权读取本地视频,授权成功，媒体库 1 个样片，12 秒,通过,release/localDialog-ui.json、playSample-ui.json
+R13,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,本地平面视频播放到结束并退出,ENDED，1280×720，返回浏览页后可进入导航,通过,release/backMedia-ui.json、navApp-ui.json
+R14,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,火星锁定并保存，起航后退出再进导航,飞行中 SEEKING，目标火星，1 个航点,通过,release/checkMars-ui.json
+R15,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,火星飞越到达并清空运行状态,结束 1/1，跳过 0，抵达观测距离,通过,release/arrival3-ui.json、arrived.log
+R16,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,进入设置重新校准,位置正常，返回设置菜单,通过,release/manualResult-ui.json
+R17,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,性能开关开、采集、还原,2 段合计 12598 帧间隔，无缺样，最终关闭,通过,release/after-restart.jsonl、monitorOffCheck-ui.json
+R18,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,星图检索 1014、锁定星系群,首次查询仍在检索，等待结果后可锁定，向下滚动可保存首站,通过,release/pgcPending-ui.json、pgcLocked-ui.json、section1-ui.json
+R19A,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,自动跨团到达 PGC 1014,星系群、星系和行星系逐级到达，导航结束 1/1，跳过 0,通过,release/postPGC.log、jump-travel.log
+R20,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,退出跃迁的语音与实际速度档位一致,抵达先播 slow，仍在超巡 299.8 km/s，22.75 秒后受干扰降至亚光速并再次播 slow,失败,release/end.log
+R21,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,主场景无故障退出或 ANR,本轮仅发现主动停止记录，历史 BUG-0417 尚未排除,通过,release/exit.txt、events.txt
+R22,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,覆盖升级 v1.0.0 至 v1.0.1 保留舷窗,旧包建 2 扇，新包同存档 2 扇，签名兼容并核验安装哈希,通过,upgrade/previous-install.log、upgrade-install.log、postUpgrade-ui.json
+R23,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,升级前取消的新手教程仍为未勾选,v1.0.0 界面已取消，覆盖后首次启动为 checked，无法证明旧版本写入过偏好,失败,upgrade/unchecked-ui.json、postUpdateStart-ui.json
+R24,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,在升级后的新版取消教程再冷启,回读 unchecked,通过,upgrade/updatedunchecked-ui.json、verifyRestart-ui.json
+R25,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,正常入口完成手捏唱片、手背停鸟、驾驶抓杆、HUD 定位,正式包无合成手势通道，佩戴者操作待验,未测,hand-eye.md
+R26,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,普通入口全程地表起降、星图实体变换、商店交易、巡游、媒体接管,仅有辅助包的部分或全部证据,未测,参见辅助包各行
+R27,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,旧版同机位画质对照与头显双眼检查,原包截图能看见窗面和空间界面，遮挡和视角限制使细节不足，不能据此确认画质等同,未测,release/jump-cruise.png、jump-arrive.png
+R28,签名原包,Release,6cf958c136168e00c40baf02ada3b8faa7291f16431cbe08ad7e2f2ced7bb12f,真机权限、真机麦克风识别、双眼舒适度、帧时及热稳定性,本轮限定模拟器与代码评估,未测,hand-eye.md
+HE05,专项,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,眼追命中平板后两次直接捏合，长按不重复,首次检查头向回退，等待有效注视重测。显示、维持、收起、维持，每次只切换一次,通过,aux/edge.log、retry.log
+HE06,专项,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,眼追脱靶捏合不触发,偏转 85°，背板仍收起,通过,aux/retry.log
+HE07,专项,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,平台 GAZE_PINCH 的按下释放各两次,依次显示和收起，释放不重复。总注入 5 个，HUD 认领 4 个,通过,aux/retry.log、edges-retry.txt
+BIRD1,专项,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,房间网格、巡游差异和船内栖停,两个不同空中航点后，第三个目标栖停=true，位置与停留回读一致,通过,aux/patrol-evidence.log、patrol.log
+BIRD2,专项,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,遮挡空间中的实际飞行无穿模,网格就绪且逻辑单测覆盖避障，缺少逐段精确距离与真实房间观察,未测,aux/patrol-evidence.log、unit.csv
+A1,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,冷启空间可读且扫描有墙,READY，27 面墙，mesh-tracking，非演示,通过,aux/clean/responses.jsonl、log.txt → A1
+A2,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,重扫两次监听不增长,2 秒时仍在 SCANNING，随后 A5 已就绪。两次重建注册表监听均为 2，另见 X01,通过,aux/clean/responses.jsonl、log.txt → A2
+A3,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,演示跳过保存后恢复,演示保存明确跳过，重试后转真实房间,通过,aux/clean/responses.jsonl、log.txt → A3
+A5,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,重扫后应回到真实墙,READY，27 墙，重试令牌 2,通过,aux/clean/responses.jsonl、log.txt → A5
+B1,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,编辑器各页切换,经过编辑子页，最终显示复制真实窗,通过,aux/clean/responses.jsonl、log.txt → B1
+B2,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,叠加受限可撤销,叠加上限 6，撤销和重做各 1 步,通过,aux/clean/responses.jsonl、log.txt → B2
+B3,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,移窗换墙删除撤销,第 1 扇移到右墙，删除后撤销，2 扇落盘成功,通过,aux/clean/responses.jsonl、log.txt → B3
+C1,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,主页驾驶帮助返回,驾驶和帮助后返回 Home,通过,aux/clean/responses.jsonl、log.txt → C1
+C2,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,语言字号切换并保留英文,大字号 1.15，切回标准，N1 读回 English,通过,aux/clean/responses.jsonl、log.txt → C2
+C3,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,画质与视界切换,精细档 4K，切回标准，回读视界设置,通过,aux/clean/responses.jsonl、log.txt → C3
+D1,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,杆位与模式回中,切换滚转、平移、转向后杆位 0.500，摇杆角归零,通过,aux/clean/responses.jsonl、log.txt → D1
+D2,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,抓移松手与起落架,自锁定底座横向移动 0.05 m，起落架开关后恢复自动,通过,aux/clean/responses.jsonl、log.txt → D2
+D3,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,屏幕点击与平板刹停,仪表屏可读。平板偏航后停止，亚光速 0 km/s，杆位 0.50,通过,aux/clean/responses.jsonl、log.txt → D3
+D6,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,切换附着屏,附着屏最终读回驾驶,通过,aux/clean/responses.jsonl、log.txt → D6
+E1,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,HUD展收定位与指针,HUD 4/4，舱内物品清单为平板、星图、驾驶组件。实际边沿另验 HE05–07,通过,aux/clean/responses.jsonl、log.txt → E1
+E2,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,导航球锚点及瞄准,半径 5 m，锚点已显示，自动导航线与锚点隐藏命令完成,通过,aux/clean/responses.jsonl、log.txt → E2
+G1,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,星图旋转缩放与图层,平板导航未建实体沙盘，半径与朝向改变，但无法切图层。切成桌面模式后 W01 通过,阻塞,aux/clean/responses.jsonl、log.txt → G1
+G2,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,搜索收藏,检索 PGC 1014 后收藏计数 1,通过,aux/clean/responses.jsonl、log.txt → G2
+G6,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,选中背景并展开,展开到可观测宇宙，160 个可选星系团,通过,aux/clean/responses.jsonl、log.txt → G6
+G7,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,展开后确认同目标两次，核对站数,重复确认 PGC 5064336，航点仍为 1,通过,aux/clean/responses.jsonl、log.txt → G7
+G8,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,星图搜索与缩放,4 秒时仍在搜索。等待结果后 S06 确认锁定 PGC 1014,通过,aux/clean/responses.jsonl、log.txt → G8
+L1,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,购买限购与取放,首购成功，再购拒绝。收藏回执排队，日志确认地球已在库，卡从 1 变 0,通过,aux/clean/responses.jsonl、log.txt → L1
+L2,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,召唤对话和补给,首个回读仍未在场，花蜜放在平板旁，后续 L3 与 U03 复验,通过,aux/clean/responses.jsonl、log.txt → L2
+L3,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,过来后绕指、丢手伴飞、落手背、掌心、重入及超时,依次为绕指、等手势、手背、掌心、绕指，窗口到期进入巡视飞行,通过,aux/clean/responses.jsonl、log.txt → L3
+L4,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,栖杆升高 12 厘米并原位恢复,栖位 y 为 0.46、0.58、0.46 m，松手各等 1 秒，x 和 z 不变,通过,aux/clean/responses.jsonl、log.txt → L4
+L5,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,口语改写与日常问答、无唤醒词不执行,5 个口语变体分别命中 discseek、chatvoyagecompany、chatvoyagepair、perchmove、howpetitema，无唤醒词时忽略,通过,aux/clean/responses.jsonl、log.txt → L5
+M1,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,召唤与切换乐器,summoned=true，instrument 从 piano 变为 pipa,通过,aux/clean/responses.jsonl、log.txt → M1
+M2,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,天体制盘与收起,已存在地球唱片，拒绝重复制盘，未删除现有唱片来验证从零制作,阻塞,aux/clean/responses.jsonl、log.txt → M2
+M4,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,唱片试听和音效,按天体名播放返回找不到唱片。正式路径需按真实 ID 入轨，另列专项,阻塞,aux/clean/responses.jsonl、log.txt → M4
+M8,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,浏览器控制与影院,浏览器首页进度 100%，影院收起导航。首页没有在播视频，控制另测 Y 组,通过,aux/clean/responses.jsonl、log.txt → M8
+H1,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,目标与航线增删启动,移除地球后草稿剩火星 1 站，航线运行,通过,aux/clean/responses.jsonl、log.txt → H1
+H2,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,运行中锁定当前站，摇杆接管,运行中拒绝增删当前站，摇杆后运行=false,通过,aux/clean/responses.jsonl、log.txt → H2
+R3,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,摇杆切断,SEEKING 到运行=false,通过,aux/clean/responses.jsonl、log.txt → R3
+R4,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,平板切断,平板偏航后运行=false,通过,aux/clean/responses.jsonl、log.txt → R4
+R5,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,抓杆切断,抓住摇杆移动后运行=false,通过,aux/clean/responses.jsonl、log.txt → R5
+R6,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,全停切断,全停后运行=false,通过,aux/clean/responses.jsonl、log.txt → R6
+R19,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,推杆接管并保留手动杆位,接管后运行=false。S03 补读手动杆位 0.61，全停后 0.50,通过,aux/clean/responses.jsonl、log.txt → R19
+N0,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,保留航线与设置,火星、英文、1 扇舷窗保存成功,通过,aux/clean/responses.jsonl、log.txt → N0
+N1,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,调试冷启后读回语言和航线，飞行与布置按测试配置处理,录音权限窗使首轮超时。拒绝后同一 PID 读回英文、火星 1 站和 1 扇存档,通过,aux/resumed/responses.jsonl、log.txt → N1
+I1,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,分级与注视,读分级与注视，强制 C 后恢复自动,通过,aux/resumed/responses.jsonl、log.txt → I1
+I2,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,近行星与卫星,对准地球并定位月球 45°。原截图看不到行星，另验 Q01,通过,aux/resumed/responses.jsonl、log.txt → I2
+J1,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,气巨降落限制,气巨星 NO_TERRAIN，不能开始降落,通过,aux/resumed/responses.jsonl、log.txt → J1
+J2,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,地球高空姿态和取消,开始后取消成功,通过,aux/resumed/responses.jsonl、log.txt → J2
+J6,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,地球接近,100 m 进入 LEVEL，目标 5 m,通过,aux/resumed/responses.jsonl、log.txt → J6
+J9,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,降至 5 m 并停靠,DOCKED，5.000 m，锁存=true,通过,aux/resumed/responses.jsonl、log.txt → J9
+J11,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,停靠后限制,停靠后拒绝跃迁，停靠状态仍锁存,通过,aux/resumed/responses.jsonl、log.txt → J11
+K1,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,光滑球面模式拒绝出舱,球面模式明确返回已关闭出舱,通过,aux/resumed/responses.jsonl、log.txt → K1
+J12,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,起飞,进入 TAKEOFF,通过,aux/resumed/responses.jsonl、log.txt → J12
+J13,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,离地复核,首次只到 73.409 m，S10 等待至 100.000 m，IDLE，锁存=false,通过,aux/resumed/responses.jsonl、log.txt → J13
+D4,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,超巡和跃迁档覆盖解除,强制跃迁后已切回自动，立即回读仍在 JUMP_STELLAR，未证实自动降档,阻塞,aux/resumed/responses.jsonl、log.txt → D4
+H3,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,星系锁定加速与中止,在银河系内检索本星系无匹配，越界后复查见 H4、X07,阻塞,aux/resumed/responses.jsonl、log.txt → H3
+I3,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,星系逼近,逼近演示进入六阶段流程，重新采集截图。只判演示入口和运行,通过,aux/recovered/responses.jsonl、log.txt → I3
+I4,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,星系离开,银河系离别演示启动并停止，模型隐藏,通过,aux/recovered/responses.jsonl、log.txt → I4
+I5,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,天球切换与失败回退,手动令天图烘焙失败，触发黑底回退并继续运行,通过,aux/recovered/responses.jsonl、log.txt → I5
+H4,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,越界后重查,越界前在银河，越界后所在星系清空并能检索 Milky Way,通过,aux/recovered/responses.jsonl、log.txt → H4
+I6,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,黑洞和致密天体,回读黑洞、中子星和白矮星组合,通过,aux/recovered/responses.jsonl、log.txt → I6
+P1,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,资源和开关回读,读回资源统计、模块及降级开关,通过,aux/recovered/responses.jsonl、log.txt → P1
+S00,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,冷启等飞行就绪,冷启保留了跨团后的落点，亚光速 0，飞行已就绪,通过,aux/retest/responses.jsonl、log.txt → S00
+S01,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,放出驾驶组件,放出驾驶组件，自锁定底座横移 5 cm,通过,aux/retest/responses.jsonl、log.txt → S01
+S02,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,摇杆抓移接管,当时不在太阳系，添加火星失败，默认站已完成。X21 重建前置补验,阻塞,aux/retest/responses.jsonl、log.txt → S02
+S03,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,推杆接管回读,没有正在执行的航线，只能证实杆位读数。X22 另测,阻塞,aux/retest/responses.jsonl、log.txt → S03
+S04,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,HUD星图实体放出再搜索,星图放出，滑条回中并保留缩放。当前为沉浸模式,通过,aux/retest/responses.jsonl、log.txt → S04
+S06,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,完成搜索,等待 32 秒后成功选中并锁定星系群 PGC 1014,通过,aux/retest/responses.jsonl、log.txt → S06
+S07,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,星图与驾驶组件收起,星图与驾驶组件均读回收起,通过,aux/retest/responses.jsonl、log.txt → S07
+S08,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,收藏与蜂鸟,蜂鸟已在场，等手势。花蜜已放置，无收藏卡时拒绝收藏,通过,aux/retest/responses.jsonl、log.txt → S08
+S09,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,唱片未入轨时拒绝播放,真实地球 ID 2cfc7bf8，未在轨，拒绝播放，playing=-,通过,aux/retest/responses.jsonl、log.txt → S09
+S10,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,停靠起飞全程,地球降到 5 m 并锁存，起飞到 100 m，IDLE，锁存解除,通过,aux/retest/responses.jsonl、log.txt → S10
+S11,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,真实跨团航线,1 站草稿，首站 PGC 1014，开始运行,通过,aux/retest/responses.jsonl、log.txt → S11
+S12,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,等待最终落位,SEEKING 后 FINISHED，1/1，跳过 0，草稿清空。语音另判,通过,aux/retest/responses.jsonl、log.txt → S12
+S14,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,最终资源,资源读数有效，超巡按全停后仍为 299.8 km/s，另列 Z02,通过,aux/retest/responses.jsonl、log.txt → S14
+V10,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,显示平板后取用花蜜,首次口令回报场景没有花，延长加载后 V11 盛开，U03 在 25 秒后接受采蜜口令,阻塞,aux/control/responses.jsonl、log.txt → V10
+V11,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,关平板后复查,关平板后回读盛开，收起蜂鸟,通过,aux/control/responses.jsonl、log.txt → V11
+V12,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,未入轨唱片播放保护,未入轨的地球唱片被拒绝,通过,aux/control/responses.jsonl、log.txt → V12
+V14,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,从 PGC 1014 返航太阳系,当前 PGC 1014，锁定 Sol，约 520 万光年，SEEKING,通过,aux/control/responses.jsonl、log.txt → V14
+V15,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,返航落位与清单,返航 FINISHED，1/1，跳过 0，草稿清空，太阳系内能检索到地球,通过,aux/control/responses.jsonl、log.txt → V15
+V16,辅助回放,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,太阳系内连续飞越地球与太阳,先地球后太阳，进度从 1/2 到 2/2，FINISHED，跳过 0，草稿清空,通过,aux/control/responses.jsonl、log.txt → V16
+U00,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,无插桩冷启,普通 Perf 冷启，房间、飞行与资源可读,通过,aux/unmodified/responses.jsonl、log.txt → U00
+U01,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,轨道基线,轨道位置由前序飞行决定，资源读数可用，未作跨包 FPS 对比,通过,aux/unmodified/responses.jsonl、log.txt → U01
+U02,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,冷启抓复查,首次未就绪，第二次排队，后续两次回读亚光速 0 km/s,通过,aux/unmodified/responses.jsonl、log.txt → U02
+U03,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,花蜜加载与回读,等待 25 秒后花朵盛开，去花上采蜜，任务=去花,通过,aux/unmodified/responses.jsonl、log.txt → U03
+U04,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,收起后复查,蜂鸟收起，回读舱内状态正常,通过,aux/unmodified/responses.jsonl、log.txt → U04
+U05,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,退出星图后首屏,有有效截图，但本段前序为蜂鸟测试，不能证明退出星图的瞬间,阻塞,aux/unmodified/responses.jsonl、log.txt → U05
+X01,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,重新获取房间并等待完成,初始、重扫 1、重扫 2 均为 READY 27 面墙，令牌递增,通过,aux/supplement/responses.jsonl、log.txt → X01
+X02,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,平板切到星图后挂载实体,当前为沉浸模式，桌面实体未创建。W01 切换模式后验证,阻塞,aux/supplement/responses.jsonl、log.txt → X02
+X20,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,重建太阳系接管前置,太阳系内可找到火星，启动驾驶组件,通过,aux/supplement/responses.jsonl、log.txt → X20
+X21,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,摇杆抓移接管,航线运行时拒绝删除火星，抓杆移动后由运行转停止,通过,aux/supplement/responses.jsonl、log.txt → X21
+X22,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,推杆接管回读,推杆接管保留 0.61，全停后 0.50 但超巡仍有 299.8 km/s,失败,aux/supplement/responses.jsonl、log.txt → X22
+X03,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,超巡与亚光速全停,按停前已自动降为亚光速，16.1 km/s 到 0，超巡另验 Z02,通过,aux/supplement/responses.jsonl、log.txt → X03
+X04,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,房间侧地球,对准地球夹角 0.06°，该截图未显示期望细节，另验 Q01,阻塞,aux/supplement/responses.jsonl、log.txt → X04
+X05,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,木星正面,移动时截图未见完整木星，另验 Z04,阻塞,aux/supplement/responses.jsonl、log.txt → X05
+X06,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,土星与环,指令排队，实际夹角 40.71°。土星环未证实,阻塞,aux/supplement/responses.jsonl、log.txt → X06
+X07,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,出界后星系可检索和中止,越界后可锁定银河并加速，中止接近被拒绝，回读当时为 IDLE,阻塞,aux/supplement/responses.jsonl、log.txt → X07
+X08,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,冷启读取唱片存档,冷启后能读到地球唱片并完成上轨，见 M10,通过,aux/supplement/responses.jsonl、log.txt → X08
+Z01,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,清理唱片和重读性能开关,性能切片开启，累计 151 帧后关闭。只验开关功能，不补入 Probe 采样,通过,aux/fixed/responses.jsonl、log.txt → Z01
+Z02,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,超巡全停后观察 12 秒,全停后 2 秒及 12 秒仍为超巡 299.8 km/s，另见驾驶页按钮复现,失败,aux/fixed/responses.jsonl、log.txt → Z02
+Z03,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,固定亚光速后二次对准地球,重复对准未能显示完整地球，换经纬度重测 Q01,阻塞,aux/fixed/responses.jsonl、log.txt → Z03
+Z04,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,二次对准木星,固定亚光速可见木星条带。重复对准未更新，角度未独立确认,通过,aux/fixed/responses.jsonl、log.txt → Z04
+Z05,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,二次对准土星,可见土星盘面，环与遮挡仍缺可靠证据,阻塞,aux/fixed/responses.jsonl、log.txt → Z05
+Z06,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,回到默认策略,恢复自动档位、自动窗面和设置页,通过,aux/fixed/responses.jsonl、log.txt → Z06
+W01,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,桌面星图冷重载,设置改为桌面模式后冷启，锚点已建，图层隐藏和显示可切换，半径 652 kly，朝向已变,通过,aux/desktop/responses.jsonl、log.txt → W01
+W02,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,白昼地表与大窗,地球海拔 1800 km，对准回读 0°，窗口有地表纹理,通过,aux/desktop/responses.jsonl、log.txt → W02
+W03,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,地球近景复验,没有取得期望的地球盘面，复测见 Q01,阻塞,aux/desktop/responses.jsonl、log.txt → W03
+W04,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,土星 10 度视角检查,土星有盘面与条带，环和遮挡无可靠角度证据,阻塞,aux/desktop/responses.jsonl、log.txt → W04
+W05,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,恢复档位与设置,设置已恢复沉浸式，见 aux/restoredChoice-ui.json,通过,aux/desktop/responses.jsonl、log.txt → W05
+Y01,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,从本地网页识别视频,本地页面识别 1 个可接管视频，进入 180° 后实际 PLAYING，1280×720。GPU 子进程崩溃单列,通过,aux/video/responses.jsonl、log.txt → Y01
+Y02,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,暂停 seek 续播、沉浸控制和关闭,暂停定位显示 4.2 秒，续播一秒后仅 0.8 秒。捏合显示控制条，音量可调。退出需先关闭沉浸,失败,aux/video/responses.jsonl、log.txt → Y02
+Y04,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,暂停后确认 6 秒定位再播放,仍处于同一沉浸播放器，暂停定位读数 6 秒，续播 2 秒后仅 2 秒,失败,aux/verify/responses.jsonl、log.txt → Y04
+Y05,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,固定地球坐标白昼,仍在沉浸播放器，摆位未执行，已改用 Q01,阻塞,aux/verify/responses.jsonl、log.txt → Y05
+Y06,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,原机位切到晨昏线,仍在沉浸播放器，光照设置未执行，已改用 Q02,阻塞,aux/verify/responses.jsonl、log.txt → Y06
+Y07,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,恢复光照并以超巡进入驾驶页,仍在沉浸播放器，驾驶页未打开，已改用 Q03,阻塞,aux/verify/responses.jsonl、log.txt → Y07
+Q04,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,明确退出沉浸再关闭媒体,先退出沉浸，播放器回到窗口态，再关闭并回读飞行状态,通过,aux/recheck/responses.jsonl、log.txt → Q04
+Q00,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,离开沉浸播放器后重新进入舱内,冷启进入舱内，前窗可用,通过,aux/recheck/responses.jsonl、log.txt → Q00
+Q01,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,固定坐标白昼,北纬 20°、东经 110°，高度 38000 km，太阳高度 60°，实际夹角 0°。可见云层、陆地、海洋,通过,aux/recheck/responses.jsonl、log.txt → Q01
+Q02,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,原机位切到晨昏线,同坐标太阳高度调至 0°，截图明暗变化，重复写入姿态未单独确认,通过,aux/recheck/responses.jsonl、log.txt → Q02
+Q03,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,恢复光照并以超巡进入驾驶页,首次打开驾驶界面后已因地球干扰降档，改用远离木星的对照，见 STOP2,通过,aux/recheck/responses.jsonl、log.txt → Q03
+Q10,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,普通网页基线,本地纯文字页静置 12 秒未见进程崩溃,通过,aux/isolate/responses.jsonl、log.txt → Q10
+Q11,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,含视频页静置,未发起接管前即发生 :gpu SIGSEGV。与首次同栈,失败,aux/isolate/responses.jsonl、log.txt → Q11
+Q12,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,视频接管后在播放中调整进度,重新进入 PLAYING。进度设为 60%，2 秒后仍为 1.2 秒，未从目标继续,失败,aux/isolate/responses.jsonl、log.txt → Q12
+Q13,辅助回放,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,退出沉浸并确认回舱,显式退出沉浸，回读窗口播放，关闭后首次检查飞行尚未就绪，随后日志 ROOM-SCAN 为 READY 且平板回 Home,通过,aux/isolate/responses.jsonl、log.txt → Q13
+STOP1,专项,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,亚光速驾驶页点击全停,操作前约 19 km/s，后为已悬停 0 km/s、杆位 50%,通过,aux/uiFullStop-ui.json、stopped-ui.json
+STOP2,专项,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,超巡驾驶页点击全停,无天体干扰，杆位从 58% 回到 50%，12 秒后仍显示航行中 0.0010 c，调试回读 299.8 km/s,失败,aux/cruiseStop-ui.json、cruiseResult-ui.json、cruise-end.log
+M10,专项,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,抓取实体唱片上轨，横拉 25 cm，边界、松手续播和切歌,球心铃底锁定，进度 0、12%、50%、100% 与边界吻合。40% 松开后增至 40.65%，满进度松开切歌,通过,aux/orbit.log、pinch.log、extra.jsonl
+M11,专项,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,绿带固定在铃下，自转方向与进度一致,同一曲目起点 1.5707964，0 到 50% 自转 302° 到 122°，100% 回 302°。未验证双眼观感,通过,aux/extra.jsonl、turn-50.png
+GPU1,专项,Perf,a7fdd838e780e3923e3993c70cffee610cbbe0bc4fa47d87ee3fa0ec7c1d03c6,媒体接管不崩溃,首轮 :gpu 发生 SIGSEGV，系统重拉服务，主进程仍可播放,失败,aux/native-repeat.txt、video/log.txt
+T00,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,开局与预热，采集完整窗口,998 个相邻帧间隔，P99 为 183.333 ms,通过,aux/profile/log.txt、probe-stats.csv
+T01,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,初始地球轨道，采集完整窗口,1045 个相邻帧间隔，P99 为 50.0 ms,通过,aux/profile/log.txt、probe-stats.csv
+T02,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,轨道资源读数，采集完整窗口,7 个相邻帧间隔，P99 为 33.333 ms,通过,aux/profile/log.txt、probe-stats.csv
+T03,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,平板首次挂载，采集完整窗口,162 个相邻帧间隔，P99 为 100.0 ms,通过,aux/profile/log.txt、probe-stats.csv
+T04,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,平板常驻，采集完整窗口,645 个相邻帧间隔，P99 为 50.0 ms,通过,aux/profile/log.txt、probe-stats.csv
+T05,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,沉浸星图展开，采集完整窗口,166 个相邻帧间隔，P99 为 50.0 ms,通过,aux/profile/log.txt、probe-stats.csv
+T06,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,星图常驻，采集完整窗口,780 个相邻帧间隔，P99 为 50.0 ms,通过,aux/profile/log.txt、probe-stats.csv
+T07,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,缩放与检索，采集完整窗口,283 个相邻帧间隔，P99 为 83.333 ms,通过,aux/profile/log.txt、probe-stats.csv
+T08,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,退出星图，采集完整窗口,226 个相邻帧间隔，P99 为 66.667 ms,通过,aux/profile/log.txt、probe-stats.csv
+T09,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,恢复后基线，采集完整窗口,575 个相邻帧间隔，P99 为 66.667 ms,通过,aux/profile/log.txt、probe-stats.csv
+T10,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,HUD关切换，采集完整窗口,105 个相邻帧间隔，P99 为 50.0 ms,通过,aux/profile/log.txt、probe-stats.csv
+T11,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,HUD关，采集完整窗口,573 个相邻帧间隔，P99 为 66.667 ms,通过,aux/profile/log.txt、probe-stats.csv
+T12,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,HUD开切换，采集完整窗口,87 个相邻帧间隔，P99 为 66.667 ms,通过,aux/profile/log.txt、probe-stats.csv
+T13,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,HUD开，采集完整窗口,533 个相邻帧间隔，P99 为 66.667 ms,通过,aux/profile/log.txt、probe-stats.csv
+T14,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,天空关切换，采集完整窗口,94 个相邻帧间隔，P99 为 66.667 ms,通过,aux/profile/log.txt、probe-stats.csv
+T15,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,天空关，采集完整窗口,596 个相邻帧间隔，P99 为 66.667 ms,通过,aux/profile/log.txt、probe-stats.csv
+T16,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,天空开切换，采集完整窗口,102 个相邻帧间隔，P99 为 50.0 ms,通过,aux/profile/log.txt、probe-stats.csv
+T17,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,天空开，采集完整窗口,650 个相邻帧间隔，P99 为 50.0 ms,通过,aux/profile/log.txt、probe-stats.csv
+T18,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,天体关切换，采集完整窗口,108 个相邻帧间隔，P99 为 50.0 ms,通过,aux/profile/log.txt、probe-stats.csv
+T19,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,天体关，采集完整窗口,647 个相邻帧间隔，P99 为 50.0 ms,通过,aux/profile/log.txt、probe-stats.csv
+T20,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,天体开切换，采集完整窗口,111 个相邻帧间隔，P99 为 50.0 ms,通过,aux/profile/log.txt、probe-stats.csv
+T21,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,天体开，采集完整窗口,644 个相邻帧间隔，P99 为 50.0 ms,通过,aux/profile/log.txt、probe-stats.csv
+T22,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,降落准备，采集完整窗口,106 个相邻帧间隔，P99 为 66.667 ms,通过,aux/profile/log.txt、probe-stats.csv
+T23,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,进近降落，采集完整窗口,778 个相邻帧间隔，P99 为 66.667 ms,通过,aux/profile/log.txt、probe-stats.csv
+T24,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,停靠，采集完整窗口,658 个相邻帧间隔，P99 为 66.667 ms,通过,aux/profile/log.txt、probe-stats.csv
+T25,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,起飞，采集完整窗口,369 个相邻帧间隔，P99 为 66.667 ms,通过,aux/profile/log.txt、probe-stats.csv
+T26,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,远航准备，采集完整窗口,1226 个相邻帧间隔，P99 为 166.667 ms,通过,aux/profile/log.txt、probe-stats.csv
+T27,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,自动导航离场，采集完整窗口,256 个相邻帧间隔，P99 为 133.333 ms,通过,aux/profile/log.txt、probe-stats.csv
+T28,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,跃迁与到达，采集完整窗口,8880 个相邻帧间隔，P99 为 66.667 ms,通过,aux/profile/log.txt、probe-stats.csv
+T29,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,到站后，采集完整窗口,648 个相邻帧间隔，P99 为 50.0 ms,通过,aux/profile/log.txt、probe-stats.csv
+T30,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,采样结束，采集完整窗口,9 个相邻帧间隔，P99 为 33.333 ms,通过,aux/profile/log.txt、probe-stats.csv
+T31,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,停船稳态长样本，采集完整窗口,2823 个相邻帧间隔，P99 为 66.667 ms,通过,aux/profile/log.txt、probe-stats.csv
+S05,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,星图已放出稳态，采集完整窗口,744 个相邻帧间隔，P99 为 50.0 ms,通过,aux/retest/log.txt、probe-stats.csv
+S13,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,到达后稳态，采集完整窗口,734 个相邻帧间隔，P99 为 66.667 ms,通过,aux/retest/log.txt、probe-stats.csv
+V00,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,现有落点状态，采集完整窗口,146 个相邻帧间隔，P99 为 66.667 ms,通过,aux/control/log.txt、probe-stats.csv
+V01,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,调试切片关，采集完整窗口,655 个相邻帧间隔，P99 为 66.667 ms,通过,aux/control/log.txt、probe-stats.csv
+V02,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,调试切片开，采集完整窗口,缺少 begin 标记，排除该窗口，另验 Z01,阻塞,aux/control/log.txt、probe-stats.csv
+V03,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,切片开，采集完整窗口,732 个相邻帧间隔，P99 为 50.0 ms,通过,aux/control/log.txt、probe-stats.csv
+V04,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,切片关切换，采集完整窗口,152 个相邻帧间隔，P99 为 50.0 ms,通过,aux/control/log.txt、probe-stats.csv
+V05,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,切片关，采集完整窗口,733 个相邻帧间隔，P99 为 50.0 ms,通过,aux/control/log.txt、probe-stats.csv
+V06,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,舷窗 C 档切换，采集完整窗口,151 个相邻帧间隔，P99 为 50.0 ms,通过,aux/control/log.txt、probe-stats.csv
+V07,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,C 档对照，采集完整窗口,765 个相邻帧间隔，P99 为 50.0 ms,通过,aux/control/log.txt、probe-stats.csv
+V08,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,恢复，采集完整窗口,150 个相邻帧间隔，P99 为 50.0 ms,通过,aux/control/log.txt、probe-stats.csv
+V09,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,恢复后，采集完整窗口,712 个相邻帧间隔，P99 为 66.667 ms,通过,aux/control/log.txt、probe-stats.csv
+V13,统计窗口,Probe,2f87074d4254e94ab1b600b1d61a03fbc70261d8a1f4d073764a36d94530f279,收尾，采集完整窗口,4 个相邻帧间隔，P99 为 33.333 ms,通过,aux/control/log.txt、probe-stats.csv

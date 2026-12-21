@@ -543,6 +543,16 @@ private fun exitImmersive(
                 }
                 .onFailure { Log.w(TAG, "MEDIA-IMMERSIVE: 恢复窗口失败 -> ${it.message}") }
                 .getOrDefault(false)
+        // 部分模拟器在切换 Stage 时直接销毁最小化窗口。只有明确回网页时，
+        // 在舱内/地表成功恢复后按原 tag 重开，仍复用 BrowserWindowOwner 的会话。
+        if (!restored && settled &&
+            com.spacetraveler.browser.adapter.BrowserWindowOwner.state.snapshot.mode ==
+                com.spacetraveler.browser.BrowserMode.WEB
+        ) {
+            runCatching { handle.openWindowContainer(MediaPanelSpec.WINDOW_ID, MediaPanelSpec.WINDOW_TAG) }
+                .onSuccess { Log.i(TAG, "MEDIA-IMMERSIVE: 已请求重新挂接网页窗口") }
+                .onFailure { Log.w(TAG, "MEDIA-IMMERSIVE: 重挂网页窗口失败", it) }
+        }
         Log.i(
             TAG,
             "MEDIA-IMMERSIVE: 已退出沉浸（$reason）舱内Stage回来=$settled 窗口恢复=$restored " +

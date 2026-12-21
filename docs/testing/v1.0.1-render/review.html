@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpaceTraveler · 舷窗画面对照</title>
+<style>
+:root{color-scheme:dark;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif;background:#0b111d;color:#eaf0fc}
+body{max-width:1440px;margin:auto;padding:clamp(18px,4vw,64px)}
+header,nav,figcaption{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+small{color:#83ddcc;letter-spacing:.15em;font-weight:650}h1{font-size:clamp(24px,3vw,38px);margin:.12em 0}
+p{color:#adbbd1;margin:8px 0 20px}button{font:inherit;font-weight:600;padding:.45em 1em;border:1px solid #4d6079;color:#dce6f5;background:transparent;border-radius:8px;cursor:pointer}
+button[aria-pressed=true]{background:#a7ebdf;color:#102632;border-color:transparent}
+button:hover{border-color:#a7ebdf}nav div{display:flex;gap:8px;flex-wrap:wrap}nav{margin:24px 0 20px}
+section{display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,2vw,30px)}
+figure{margin:0;min-width:0}figcaption{color:#98aac4;margin-bottom:10px;font-size:14px}
+strong{color:#eaf0fc;font-size:18px}a{color:#84d9d1}figure a{display:block;overflow:hidden;position:relative;border-radius:12px;aspect-ratio:1.88;background:#161e2e;outline:1px solid #314057}
+img{display:block;position:absolute;width:var(--scale);left:var(--x);top:var(--y)}
+.full figure a{aspect-ratio:2064/2208}.full img{position:static;width:100%}
+aside{border-left:3px solid #77cbbf;padding:0 16px;margin-top:24px}
+footer{font-size:14px;margin-top:30px;padding-top:13px;border-top:1px solid #324056;color:#9dacbe}
+@media(max-width:840px){section{grid-template-columns:1fr}}
+</style>
+<header><div><small>SPACETRAVELER　/　QA101Perf</small><h1>舷窗画面对照</h1></div><a href="README.md">复测记录</a></header>
+<p>2026-12-21　·　同一台模拟器，单个前舷窗。点图可查看 2064 × 2208 原始截图。</p>
+<nav><div><button aria-pressed="true">前窗方向</button><button aria-pressed="false">红移改前与改后</button><button aria-pressed="false">地球近景</button><button aria-pressed="false">轨道与星尘</button></div>
+<label><input type="checkbox"> 显示完整房间</label></nav>
+<section></section>
+<aside aria-live="polite"></aside>
+<footer>仅显示本地连拍筛选的原图。窗口位置随模拟器重启后的房间锚点变化。飞行中星点、距离和相位随时间变化，静帧只能用来检查形状、颜色与遮挡。双眼舒适度和运动连续性需在头显上复核。</footer>
+<script>
+const scenes = [
+  [["normal/N03","正常前窗 · 船头蓝移","常态"],["fullFinal/B05","测试前窗 · 船尾红移","翻转 180°"],
+   "两张都朝着飞行方向。左图为常态，右图用调试指令翻转了遮罩，便于在同一扇窗检查船尾红移。测试结束后已恢复前蓝后红。"],
+  [["base3/B05","改前 · 船尾方向","星系群跃迁"],["proof/B05","改后 · 船尾方向","星系群跃迁"],
+   "两组都用调试指令把遮罩翻转 180°，让前窗能看到船尾的红移。观察星线在红色区域中的可见度、中心细星和边缘覆盖。"],
+  [["base3/B02","改前 · 地球","半角 24°"],["proof/B02","改后 · 地球","半角 24°"],
+   "地球方向，半角 24°。观察夜侧、云层与星线。两组的房间锚点与天体相位不同，不能逐像素对齐。"],
+  [["showcase/S02","改后 · 木星方向","行星系超巡"],["showcase/S03","改后 · 加速","杆位 0.62"],
+   "两张均为本轮实现。左图检查经过木星的轨道线，右图检查推进中的星尘拖尾。保留原来的细分、密度和纹理。"]
+];
+const buttons = document.querySelectorAll("nav button");
+function choose(i) {
+  buttons.forEach((button,j)=>button.setAttribute("aria-pressed",String(i===j)));
+  const container=document.querySelector("section");
+  container.replaceChildren();
+  for(const [source,label,view] of scenes[i].slice(0,2)){
+    const old=source.startsWith("base3/");
+    const figure=document.createElement("figure");
+    const caption=document.createElement("figcaption");
+    const title=document.createElement("strong");
+    title.textContent=label;
+    caption.append(title,view);
+    const link=document.createElement("a");
+    link.href="../../../artifacts/opt121/"+source+".png";
+    link.target="_blank";
+    link.rel="noopener";
+    const img=new Image();
+    img.alt=label+" · "+view;
+    const width=old?970:840, x=old?725:777, y=old?477:796;
+    img.style.setProperty("--scale",206400/width+"%");
+    img.style.setProperty("--x",-100*x/width+"%");
+    img.style.setProperty("--y",-188*y/width+"%");
+    img.onerror=()=>{link.textContent="未找到本地截图 "+source+".png"};
+    img.src=link.href;
+    link.append(img);
+    figure.append(caption,link);
+    container.append(figure);
+  }
+  document.querySelector("aside").textContent=scenes[i][2];
+}
+const tabs=["#normal","#warp","#earth","#orbit"];
+buttons.forEach((button,index)=>button.onclick=()=>{location.hash=tabs[index]});
+function renderTab(){choose(Math.max(0,tabs.indexOf(location.hash)))}
+window.addEventListener("hashchange",renderTab);
+document.querySelector("input").onchange=e=>document.body.classList.toggle("full",e.target.checked);
+renderTab();
+</script>
+</html>

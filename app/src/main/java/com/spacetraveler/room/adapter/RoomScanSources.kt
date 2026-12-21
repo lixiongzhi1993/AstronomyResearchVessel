@@ -77,6 +77,7 @@ internal suspend fun loadRoomScan(
     context: Context, source: RoomSource = RoomSource.MESH,
     viewer: () -> Vec3 = { Vec3.ZERO },
     mapping: RoomPose,
+    meshAlreadyTracked: Boolean = false,
     onMesh: (List<RoomMesh>) -> Unit = {},
 ): RoomScanOutcome {
     if (!awaitSpatialDataPermission(context)) {
@@ -87,7 +88,7 @@ internal suspend fun loadRoomScan(
     val scan =
         supplementHorizontals(
             when (source) {
-                RoomSource.MESH -> meshRoomScan(viewer, mapping, onMesh)
+                RoomSource.MESH -> meshRoomScan(viewer, mapping, meshAlreadyTracked, onMesh)
                 RoomSource.SENSE -> senseRoomScan(viewer, mapping)
             }, mapping,
         )
@@ -217,16 +218,22 @@ private suspend fun supplementHorizontals(scan: RoomScan, mapping: RoomPose): Ro
  * 轮询逻辑与 [senseRoomScan] 同因：模拟器的环境系统**按需加载场景**，
  * `start()` 后立刻取必然是 0 个网格。
  */
-private suspend fun meshRoomScan(viewer: () -> Vec3, mapping: RoomPose, onMesh: (List<RoomMesh>) -> Unit): RoomScan {
+private suspend fun meshRoomScan(viewer: () -> Vec3, mapping: RoomPose, meshAlreadyTracked: Boolean, onMesh: (List<RoomMesh>) -> Unit): RoomScan {
     MeshTrackingManager.start()
     // 平面检测同时开：它比网格晚出好几秒（实测网格 ~2 s、平面 ~7 s），
     // 串行等会白白多花一段时间。这里只是 start()，真正的读取在补齐天花板时才做。
     PlaneTrackingManager.start()
     var waitedMs = 0L
     var anchors: List<RoomMesh> = emptyList()
+    // 校准已经从当前 Stage 读到了匹配的网格，再按确认后的变换取一次最新数据。
+    // 未就绪时仍按原间隔轮询，禁止拿上一个 Stage 的顶点或坐标代替现场扫描。
+    var immediate = meshAlreadyTracked
     while (waitedMs < SENSE_TIMEOUT_MS) {
-        delay(SENSE_POLL_INTERVAL_MS)
-        waitedMs += SENSE_POLL_INTERVAL_MS
+        if (!immediate) {
+            delay(SENSE_POLL_INTERVAL_MS)
+            waitedMs += SENSE_POLL_INTERVAL_MS
+        }
+        immediate = false
         val raw = MeshTrackingManager.loadAllAnchors()
         anchors = withContext(Dispatchers.Default) { raw.mapNotNull { it.snapshot(mapping) } }
         if (anchors.isNotEmpty()) break

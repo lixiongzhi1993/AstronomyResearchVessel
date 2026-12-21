@@ -1,0 +1,6 @@
+N01|启动与确认常态|restart;panel hide;tablet hide;9;porthole list;porthole attach 1 front;porthole force room;shear curtain normal;status
+N02|远看地球|planet 4 2;nav face window;face window body 3;tablet stop;8;status;shot
+N03|前窗常态蓝移|porthole force auto;route clear;target lock 星系群 PGC 1014;route start;28;shear curtain normal;status;shot
+N04|保持正常朝向|8;status;shot;route status
+N05|到达星系群|finish;route status;status;6;status
+N06|返回太阳系后停留|route clear;target lock Sol;route start;4;route status;finish;route status;status;12;status

@@ -1,0 +1,8 @@
+W01|空白|restart;13;media open;14;media nav http://10.0.2.2:18925/blank.html;7;media browser state
+W02|文字|media nav http://10.0.2.2:18925/text.html;7;media browser state
+W03|海报|media nav http://10.0.2.2:18925/poster.html;7;media browser state
+W04|仅标签|media nav http://10.0.2.2:18925/lazy.html;8;media browser state;media webplay 180;5;media status;media back;13;media status
+W05|预加载|media nav http://10.0.2.2:18925/page.html;9;media browser state;media webplay 180;5;media status;media back;13;media status;media close;6;status
+W06|独立冷启预载页|restart;14;media open;14;media nav http://10.0.2.2:18925/page.html;12;media browser state;media webplay 180;6;media status;media back;13;media status
+W07|返回后打开文字页|media nav http://10.0.2.2:18925/text.html;9;media browser state;media close;6;status
+W08|内置播放器直放|restart;12;media open;10;media source http://10.0.2.2:18925/clip.mp4;5;media status;media pause;1;media seek 0.50;2;media status;media play;2;media status;media back;12;media status;media close;6;status

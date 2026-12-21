@@ -18,6 +18,28 @@ import kotlin.math.tan
  * 所以边界正确性只能靠这里钉住。
  */
 class WarpApproachTimelineTest {
+    @Test
+    fun clusterOpensOnceWithoutGalaxyFlashAndKeepsTheSkyCommit() {
+        for (duration in listOf(5.0, 7.5, 10.0)) {
+            var previous = 0f
+            for (step in 0..1000) {
+                val left = duration * (1000 - step) / 1000
+                val field = WarpApproachTimeline.visualAt(left, true, durationSeconds = duration, cluster = true)
+                val galaxy = WarpApproachTimeline.visualAt(left, true, durationSeconds = duration)
+                assertEquals(galaxy.skySwapDue, field.skySwapDue)
+                assertEquals(0f, field.flashCover, 0f)
+                assertEquals(1f, field.modelStretch, 0f)
+                val angle = WarpApproachTimeline.halfAngleForScale(field.modelScale)
+                assertTrue(angle in (previous - 0.001f)..22.001f)
+                previous = angle
+                if (field.skySwapDue) {
+                    assertFalse(field.modelVisible)
+                    assertEquals(0f, field.modelExposure, 1e-5f)
+                }
+            }
+        }
+    }
+
 
     // ---- ① 分段判据 ----
 

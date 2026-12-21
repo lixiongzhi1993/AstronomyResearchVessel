@@ -15,7 +15,15 @@ object StructureApproachGeometry {
     const val LAYER_COUNT = 4
     private const val NEAR_LAYER_M = 32f
 
-    /** 第 0 层在天球上，后续补点的深度按等比数列向船靠近。 */
+    /**
+     * 天球半径只提供角度基准。平面若与球相切，除中心外的像素全在球外，换天后会被裁掉。
+     * 半角 75°、盘面留边 1.02 时，四角距眼约为中心距离的 5.48 倍。将整套几何等比内移，
+     * 为角点和纵深留裕量。小半径场景沿用参考眼距下限，防止模型进入近舱。
+     */
+    fun approachPlaneM(skyRadiusM: Float): Float =
+        (skyRadiusM * 0.16f).coerceAtLeast(REFERENCE_DISTANCE_M).coerceAtMost(skyRadiusM)
+
+    /** 第 0 层在远平面，后续补点的深度按等比数列向船靠近。 */
     fun layerDistanceM(skyRadiusM: Float, layer: Int): Float {
         if (layer <= 0 || layer >= LAYER_COUNT || skyRadiusM <= NEAR_LAYER_M) return skyRadiusM
         return skyRadiusM * (NEAR_LAYER_M / skyRadiusM).pow(layer.toFloat() / (LAYER_COUNT - 1))

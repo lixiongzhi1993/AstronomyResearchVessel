@@ -21,6 +21,9 @@ import kotlin.math.PI
  * | 其余 | 空闲自转 `idleRadPerSecond` |
  */
 object PlaybackSpin {
+    fun atProgress(originRad: Float, progress: Float): Float =
+        wrap(originRad + PlayheadMath.fillSweepRad(progress))
+
 
     /** 一周（弧度）。 */
     private const val TWO_PI: Float = (2.0 * PI).toFloat()
@@ -62,7 +65,7 @@ object PlaybackSpin {
                 // 只有"真的在响"才用音频坐标；播放器空转时位置恒为 0，
                 // 拿它驱动自转会把天体贴死在 0°（2026-12-11「无自转」的真因形态）
                 if (audioPlaying && audioFraction != null) {
-                    return wrap(originRad + audioFraction.coerceIn(0f, 1f) * TWO_PI)
+                    return atProgress(originRad, audioFraction)
                 }
             }
             else -> Unit

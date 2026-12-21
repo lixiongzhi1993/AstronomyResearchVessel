@@ -185,6 +185,7 @@ class StarDustRig(seed: Long = DEFAULT_SEED) {
         shear: Boolean = false,
         dormantWindowFlags: List<Boolean> = emptyList(),
         peripheralWindowFlags: List<Boolean> = emptyList(),
+        stretchLevel: Float? = null,
     ) {
         val poseChanged = windowsPoseChanged(windows, eyeStageM)
         syncWindowTracking(windows)
@@ -214,6 +215,7 @@ class StarDustRig(seed: Long = DEFAULT_SEED) {
             apertures = apertures,
             tier = tier,
             shear = shear,
+            stretchLevel = stretchLevel,
         )
 
         if (deltaSeconds > 0f && deltaSeconds.isFinite()) {

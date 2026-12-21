@@ -115,6 +115,7 @@ class TabletGrab(
         fistHeld: Boolean,
         ownerPartId: String? = null,
     ): Step {
+        latestPlate = plate
         val handM = handM?.let { raw -> handAdjust?.invoke(GrabCatalog.tablet.id, raw) ?: raw }
         if (!fistHeld) {
             isHolding = false
@@ -203,6 +204,10 @@ class TabletGrab(
      * 可视化层（`grab volume on`）只读它：重算一遍会让"画的"与"判的"分成两条实现。
      */
     private var lastShell: GrabShell.Box? = null
+
+    // 没有握拳时也保留板位，供舱内其他物体按需取碰撞盒。
+    private var latestPlate: Pose? = null
+    internal fun stationaryShell(): GrabShell.Box? = if (isHolding) null else latestPlate?.let(::shellOf)
 
     /**
      * 影子仲裁候选（`docs/design/interaction-arbitration.md` §8 P0）。
@@ -297,6 +302,7 @@ class TabletGrab(
 
     /** 放过这次抓握（例如平板被收起 / 场景重建）：只清状态，不动任何实体。 */
     fun cancel() {
+        latestPlate = null
         isHolding = false
         offsetM = Vec3.ZERO
         startHandQuat = null

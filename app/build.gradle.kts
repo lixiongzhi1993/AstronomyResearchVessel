@@ -139,8 +139,8 @@ android {
         applicationId = "com.spacetraveler"
         minSdk = 35
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.0.0"
+        versionCode = 13
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -267,6 +267,16 @@ dependencies {
     // 不引 `GeckoView` 控件路径 —— 本项目 UI 是 PICO Spatial UI，没有 androidx viewinterop，
     // 控件塞不进来；走 `GeckoDisplay.surfaceChanged(SurfaceInfo)` 这条官方"无控件"入口。
     implementation(libs.geckoview)
+
+    // 显式启用的播放器对照实验，不进入常规 Perf、Debug 或 Release。
+    if (providers.gradleProperty("mediaLab").orNull == "true") {
+        add("perfImplementation", "androidx.media3:media3-exoplayer:1.5.1")
+        add("perfImplementation", "androidx.startup:startup-runtime:1.1.1")
+        android.sourceSets.getByName("perf").apply {
+            java.srcDir("src/mediaLab/java")
+            manifest.srcFile("src/mediaLab/AndroidManifest.xml")
+        }
+    }
     // 网络磁盘（SMB2/3）：播放 NAS / Windows 共享上的视频。见 `libs.versions.toml` 的许可证说明。
     implementation(libs.smbj)
     // 平台语音识别（PPS Speech Pack）：宠物蜂鸟「啾啾」的 STT 主路径。

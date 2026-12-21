@@ -1,0 +1,8 @@
+B01|冷启动|restart;panel hide;tablet hide;12;porthole list;porthole side;status
+B02|固定视野|porthole attach 1 front;porthole force room;planet 24 2;nav face window;face window body 3;6;status;shot
+B03|木星附近推进|nav face window;planet 1 5;tier auto;lever 0.62;22;status;tablet stop;3
+B04|自动驾驶|porthole force auto;route clear;target lock 星系群 PGC 1014;route start;28;status;route status
+B05|跃迁红移|shear curtain flip;5;shot;14;status;shear curtain normal
+B06|抵达与落位|finish;route status;status;8;status
+B07|返回太阳系|route clear;target lock Sol;route start;4;route status;finish;route status;status;6;status
+B08|还原相同起点|planet 24 2;nav face window;face window body 3;tablet stop;4;status

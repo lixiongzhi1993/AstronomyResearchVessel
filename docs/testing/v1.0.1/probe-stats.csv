@@ -1,0 +1,65 @@
+﻿case,n,seconds,mean_Hz,low1,low01,p50_ms,p95_ms,p99_ms,max_ms,gt20,pct_gt20,gt50,gt100,prev_mean,prev_p95,prev_max,gt20_body_gt20,gt20_gap_gt20,gt20_largest_slice,gt50_body_gt20,gt50_gap_gt20,gt50_brief_body_long_gap,gt50_body_ge_half,gt50_lead,worst1_lead
+T00,998,28.467,35.059,1.195,,16.667,33.333,183.333,2533.333,138,13.828,27,17,4.937,7.056,1651.991,12,96,starAnimation=5 updateHud=3 skyLayers=2 mixed=1,9,24,18,5,前帧体≤20ms=18 starAnimation=3 updateHud=2 skyLayers=2 混合或未细分=1 portholeBuild=1,前帧体≤20ms=6 portholeBuild=1 混合或未细分=1 starAnimation=1 skyLayers=1
+T01,1045,20.067,52.076,18.857,15.0,16.667,33.333,50.0,66.667,134,12.823,2,0,2.835,5.97,15.874,0,84,,0,2,2,0,前帧体≤20ms=2,前帧体≤20ms=11
+T02,7,0.133,52.5,,,16.667,33.333,33.333,33.333,1,14.286,0,0,2.616,4.345,4.345,0,1,,0,0,0,0,,
+T03,162,3.367,48.119,10.0,,16.667,50.0,100.0,100.0,25,15.432,2,0,2.301,5.022,6.892,0,21,,0,2,2,0,前帧体≤20ms=2,前帧体≤20ms=2
+T04,645,12.067,53.453,20.0,,16.667,33.333,50.0,50.0,69,10.698,0,0,2.361,4.826,10.574,0,43,,0,0,0,0,,前帧体≤20ms=7
+T05,166,3.25,51.077,17.143,,16.667,33.333,50.0,66.667,23,13.855,1,0,2.912,6.198,31.368,3,13,starMap=3,0,1,1,0,前帧体≤20ms=1,前帧体≤20ms=1 starMap=1
+T06,780,15.083,51.713,18.462,,16.667,33.333,50.0,66.667,105,13.462,2,0,2.409,5.116,37.268,1,73,mixed=1,0,2,2,0,前帧体≤20ms=2,前帧体≤20ms=7 混合或未细分=1
+T07,283,6.3,44.921,12.0,,16.667,33.333,83.333,83.333,74,26.148,5,0,2.424,5.101,10.789,0,56,,0,5,5,0,前帧体≤20ms=5,前帧体≤20ms=3
+T08,226,5.4,41.852,10.588,,16.667,50.0,66.667,133.333,75,33.186,3,1,2.82,6.176,22.362,2,57,mixed=1 updateHud=1,1,3,2,0,前帧体≤20ms=2 混合或未细分=1,前帧体≤20ms=2 混合或未细分=1
+T09,575,12.067,47.652,14.4,,16.667,33.333,66.667,83.333,115,20.0,7,0,2.538,5.489,15.551,0,85,,0,7,7,0,前帧体≤20ms=7,前帧体≤20ms=6
+T10,105,2.067,50.806,17.143,,16.667,33.333,50.0,66.667,15,14.286,1,0,1.633,3.516,5.055,0,10,,0,1,1,0,前帧体≤20ms=1,前帧体≤20ms=2
+T11,573,12.017,47.684,14.4,,16.667,33.333,66.667,83.333,117,20.419,11,0,1.874,4.158,12.049,0,79,,0,11,11,0,前帧体≤20ms=11,前帧体≤20ms=6
+T12,87,2.133,40.781,,,16.667,50.0,66.667,66.667,30,34.483,4,0,2.974,5.214,46.35,1,24,mixed=1,1,3,3,1,前帧体≤20ms=3 混合或未细分=1,
+T13,533,12.083,44.11,12.857,,16.667,33.333,66.667,100.0,153,28.705,9,0,2.549,5.635,20.286,1,109,updateHud=1,0,9,9,0,前帧体≤20ms=9,前帧体≤20ms=6
+T14,94,2.133,44.063,,,16.667,50.0,66.667,66.667,27,28.723,1,0,2.096,5.084,8.605,0,24,,0,1,1,0,前帧体≤20ms=1,
+T15,596,12.05,49.461,15.0,,16.667,33.333,66.667,66.667,102,17.114,7,0,2.064,4.565,10.831,0,76,,0,7,7,0,前帧体≤20ms=7,前帧体≤20ms=6
+T16,102,2.083,48.96,15.0,,16.667,33.333,50.0,83.333,17,16.667,1,0,2.069,4.714,7.732,0,9,,0,1,1,0,前帧体≤20ms=1,前帧体≤20ms=2
+T17,650,12.05,53.942,16.8,,16.667,33.333,50.0,83.333,61,9.385,3,0,2.052,4.614,15.614,0,42,,0,3,3,0,前帧体≤20ms=3,前帧体≤20ms=7
+T18,108,2.083,51.84,17.143,,16.667,33.333,50.0,66.667,13,12.037,1,0,1.821,3.98,8.553,0,8,,0,1,1,0,前帧体≤20ms=1,前帧体≤20ms=2
+T19,647,12.05,53.693,18.261,,16.667,33.333,50.0,66.667,60,9.274,2,0,1.821,3.472,15.085,0,39,,0,2,2,0,前帧体≤20ms=2,前帧体≤20ms=7
+T20,111,2.083,53.28,20.0,,16.667,33.333,50.0,50.0,12,10.811,0,0,1.984,3.963,8.76,0,9,,0,0,0,0,,前帧体≤20ms=2
+T21,644,12.067,53.37,18.261,,16.667,33.333,50.0,66.667,64,9.938,2,0,2.049,4.322,13.486,0,47,,0,2,2,0,前帧体≤20ms=2,前帧体≤20ms=7
+T22,106,3.3,32.121,3.077,,16.667,50.0,66.667,583.333,48,45.283,2,1,7.816,8.924,459.489,3,40,cruiseOrbitRings=2 skyProxy=1,1,2,1,1,skyProxy=1 前帧体≤20ms=1,skyProxy=1 前帧体≤20ms=1
+T23,778,20.45,38.044,10.213,,16.667,50.0,66.667,183.333,359,46.144,14,2,3.394,6.242,158.117,3,298,skyProxy=2 mixed=1,2,14,12,1,前帧体≤20ms=12 skyProxy=2,前帧体≤20ms=7 skyProxy=1
+T24,658,15.067,43.673,14.483,,16.667,50.0,66.667,83.333,194,29.483,9,0,4.141,10.699,63.573,7,139,skyProxy=7,1,8,8,1,前帧体≤20ms=8 skyProxy=1,前帧体≤20ms=6 skyProxy=1
+T25,369,9.917,37.21,13.333,,33.333,50.0,66.667,83.333,187,50.678,6,0,7.311,16.731,23.252,5,120,skyProxy=5,1,6,5,0,前帧体≤20ms=5 skyProxy=1,前帧体≤20ms=4
+T26,1226,38.05,32.221,1.579,0.553,16.667,50.0,166.667,2333.333,390,31.811,58,19,5.494,9.599,1239.426,18,318,updateHud=5 skyLayers=3 portholeBuild=2 skyProxy=1,12,54,46,9,前帧体≤20ms=46 updateHud=3 skyLayers=3 portholeBuild=2 skyProxy=1 cruiseOrbitRings=1 grabVolume=1 cruiseLight=1,前帧体≤20ms=8 skyLayers=2 portholeBuild=1 skyProxy=1 updateHud=1
+T27,256,10.2,25.098,7.2,,33.333,83.333,133.333,150.0,193,75.391,40,4,20.065,54.836,128.694,79,94,skyProxy=26 starDustUpload=13 handleWarpExit=11 updateNavSphere=10,27,25,13,19,前帧体≤20ms=13 skyProxy=9 handleWarpExit=7 starDustUpload=5 updateNavSphere=2 cruiseProximity=2 updateHud=1 混合或未细分=1,skyProxy=2 handleWarpExit=1
+T28,8880,206.583,42.985,9.519,3.673,16.667,50.0,66.667,500.0,2585,29.11,169,20,5.514,12.825,493.724,161,1573,cruiseOrbitRings=60 warpShear=38 starDustUpload=21 skyImpostorSwap=13,57,129,111,49,前帧体≤20ms=112 cruiseOrbitRings=24 warpShear=9 starDustUpload=4 advanceSession=4 preloadBodies=3 skyProxy=2 skyImpostorSwap=2 galaxyDeparture=2 updateHud=2 warpSkyHandoff=1 skyBackdrop=1 混合或未细分=1 starAnimation=1 handleWarpExit=1,前帧体≤20ms=40 cruiseOrbitRings=24 warpShear=6 advanceSession=3 preloadBodies=2 galaxyDeparture=2 updateHud=2 starDustUpload=2 skyProxy=2 handleWarpExit=1 warpSkyHandoff=1 skyBackdrop=1 混合或未细分=1 skyImpostorSwap=1 starAnimation=1
+T29,648,15.067,43.009,15.0,,16.667,50.0,50.0,100.0,208,32.099,4,0,3.931,8.984,15.468,0,151,,0,4,4,0,前帧体≤20ms=4,前帧体≤20ms=7
+T30,9,0.217,41.538,,,16.667,33.333,33.333,33.333,4,44.444,0,0,3.654,6.388,6.388,0,3,,0,0,0,0,,
+T31,2823,65.15,43.331,13.81,10.0,16.667,50.0,66.667,100.0,871,30.854,50,0,2.607,5.873,26.319,3,650,starDustUpload=2 starAnimation=1,0,49,49,0,前帧体≤20ms=50,前帧体≤20ms=29
+S00,765,25.667,29.805,0.986,,16.667,50.0,233.333,2450.0,154,20.131,36,18,6.473,8.609,1463.358,6,122,mixed=2 updateHud=2 portholeBuild=1 starAnimation=1,5,35,31,4,前帧体≤20ms=31 updateHud=2 混合或未细分=1 portholeBuild=1 starAnimation=1,前帧体≤20ms=5 portholeBuild=1 混合或未细分=1 updateHud=1
+S01,105,2.283,45.985,15.0,,16.667,50.0,66.667,66.667,24,22.857,2,0,4.512,9.292,32.389,1,15,cockpit=1,1,2,1,0,cockpit=1 前帧体≤20ms=1,cockpit=1 前帧体≤20ms=1
+S02,83,2.4,34.583,,,33.333,50.0,83.333,83.333,48,57.831,2,0,8.001,21.849,29.428,6,33,mixed=2 updateNavSphere=1 flightSave=1 starAnimation=1,0,2,2,0,前帧体≤20ms=2,
+S03,189,4.35,43.448,13.333,,16.667,50.0,66.667,83.333,58,30.688,2,0,4.265,9.181,28.822,2,41,starAnimation=2,0,2,2,0,前帧体≤20ms=2,前帧体≤20ms=2
+S04,284,6.333,44.842,9.474,,16.667,33.333,66.667,166.667,70,24.648,6,1,4.701,7.791,153.263,4,40,starMap=4,2,4,4,2,前帧体≤20ms=4 starMap=2,前帧体≤20ms=2 starMap=1
+S05,744,15.05,49.435,16.552,,16.667,33.333,50.0,66.667,136,18.28,5,0,3.195,6.324,13.79,0,75,,0,5,5,0,前帧体≤20ms=5,前帧体≤20ms=8
+S06,1570,35.35,44.413,12.0,5.714,16.667,50.0,66.667,266.667,435,27.707,21,1,3.328,6.477,253.644,8,302,starMap=6 starAnimation=1 mixed=1,5,18,16,5,前帧体≤20ms=16 starMap=4 混合或未细分=1,前帧体≤20ms=14 混合或未细分=1 starMap=1
+S07,141,3.217,43.834,15.0,,16.667,33.333,66.667,66.667,45,31.915,3,0,3.102,6.34,10.005,0,32,,0,3,3,0,前帧体≤20ms=3,前帧体≤20ms=2
+S08,150,7.967,18.828,0.96,,33.333,100.0,366.667,1716.667,109,72.667,17,6,16.912,29.398,1590.492,9,90,mixed=4 companion=3 starAnimation=2,6,14,11,4,前帧体≤20ms=11 混合或未细分=2 starAnimation=2 companion=2,混合或未细分=1 前帧体≤20ms=1
+S09,319,8.617,37.021,2.667,,16.667,50.0,66.667,1300.0,104,32.602,4,1,6.702,5.984,1267.249,2,74,starAnimation=1 mixed=1,1,4,3,1,前帧体≤20ms=3 混合或未细分=1,前帧体≤20ms=3 混合或未细分=1
+S10,1785,49.15,36.317,9.31,3.529,16.667,50.0,66.667,433.333,884,49.524,47,2,5.197,12.297,420.871,23,709,skyProxy=18 cruiseOrbitRings=3 updateHud=1 cruiseProximity=1,7,41,40,7,前帧体≤20ms=40 skyProxy=3 cruiseOrbitRings=3 updateHud=1,前帧体≤20ms=11 skyProxy=3 cruiseOrbitRings=3 updateHud=1
+S11,1396,40.383,34.569,1.453,0.465,16.667,50.0,83.333,2233.333,360,25.788,38,11,6.019,12.659,1412.127,30,245,skyProxy=10 mixed=6 updateHud=4 updateNavSphere=3,15,29,23,13,前帧体≤20ms=23 skyProxy=5 updateHud=3 skyLayers=2 混合或未细分=2 portholeBuild=1 cruiseOrbitRings=1 updateNavSphere=1,前帧体≤20ms=8 skyProxy=2 cruiseOrbitRings=1 portholeBuild=1 updateHud=1 skyLayers=1
+S12,8352,211.5,39.489,9.214,3.699,16.667,50.0,66.667,500.0,3239,38.781,193,18,5.677,14.207,304.266,186,2196,cruiseOrbitRings=56 warpShear=33 skyProxy=19 starDustUpload=19,58,152,135,46,前帧体≤20ms=135 cruiseOrbitRings=25 warpShear=11 starDustUpload=5 starAnimation=3 skyProxy=2 galaxyDeparture=2 混合或未细分=1 handleWarpExit=1 warpSkyHandoff=1 preloadBodies=1 skyLayers=1 advanceSession=1 skyOrientation=1 windowCull=1 sound=1 approachOrbitRings=1,前帧体≤20ms=50 cruiseOrbitRings=11 warpShear=5 starDustUpload=3 galaxyDeparture=2 skyProxy=2 sound=1 preloadBodies=1 skyOrientation=1 skyLayers=1 windowCull=1 warpSkyHandoff=1 混合或未细分=1 advanceSession=1 starAnimation=1 handleWarpExit=1 approachOrbitRings=1
+S13,734,20.05,36.608,12.973,,16.667,50.0,66.667,100.0,362,49.319,19,0,4.454,10.499,24.629,2,287,skyImpostorSwap=1 starDustUpload=1,0,19,19,0,前帧体≤20ms=19,前帧体≤20ms=8
+S14,5,0.15,33.333,,,33.333,33.333,33.333,33.333,4,80.0,0,0,3.992,6.638,6.638,0,2,,0,0,0,0,,
+V00,146,3.283,44.467,15.0,,16.667,33.333,66.667,66.667,42,28.767,2,0,2.762,5.979,25.556,1,31,mixed=1,0,2,2,0,前帧体≤20ms=2,前帧体≤20ms=2
+V01,655,15.017,43.618,14.0,,16.667,33.333,66.667,83.333,210,32.061,9,0,2.497,5.527,16.91,0,152,,0,9,9,0,前帧体≤20ms=9,前帧体≤20ms=7
+V03,732,15.05,48.638,15.0,,16.667,33.333,50.0,83.333,141,19.262,6,0,2.117,4.344,12.804,0,95,,0,5,5,0,前帧体≤20ms=6,前帧体≤20ms=8
+V04,152,3.083,49.297,20.0,,16.667,33.333,50.0,50.0,29,19.079,0,0,2.19,5.147,7.772,0,22,,0,0,0,0,,前帧体≤20ms=2
+V05,733,15.067,48.65,17.143,,16.667,33.333,50.0,66.667,147,20.055,4,0,2.259,5.328,10.886,0,97,,0,4,4,0,前帧体≤20ms=4,前帧体≤20ms=8
+V06,151,3.1,48.71,17.143,,16.667,33.333,50.0,66.667,30,19.868,1,0,2.394,5.181,11.596,0,18,,0,1,1,0,前帧体≤20ms=1,前帧体≤20ms=2
+V07,765,15.067,50.774,17.143,,16.667,33.333,50.0,66.667,117,15.294,4,0,2.242,5.279,11.82,0,66,,0,4,4,0,前帧体≤20ms=4,前帧体≤20ms=8
+V08,150,3.1,48.387,17.143,,16.667,33.333,50.0,66.667,29,19.333,1,0,2.347,5.366,17.473,0,17,,0,1,1,0,前帧体≤20ms=1,前帧体≤20ms=2
+V09,712,15.083,47.204,14.545,,16.667,33.333,66.667,83.333,156,21.91,10,0,2.285,4.773,14.406,0,96,,0,10,10,0,前帧体≤20ms=10,前帧体≤20ms=8
+V10,316,11.267,28.047,1.765,,33.333,66.667,100.0,1016.667,161,50.949,19,3,5.365,10.489,455.181,8,130,starAnimation=4 mixed=3 companion=1,6,14,13,6,前帧体≤20ms=13 starAnimation=3 混合或未细分=2 companion=1,前帧体≤20ms=2 混合或未细分=1 starAnimation=1
+V11,90,2.283,39.416,,,16.667,50.0,66.667,66.667,38,42.222,3,0,2.668,4.844,12.131,0,31,,0,3,3,0,前帧体≤20ms=3,
+V12,409,9.85,41.523,6.0,,16.667,50.0,66.667,566.667,124,30.318,5,1,3.833,5.39,528.214,2,85,mixed=1 renderTiers=1,2,4,3,2,前帧体≤20ms=3 混合或未细分=1 renderTiers=1,前帧体≤20ms=3 混合或未细分=1 renderTiers=1
+V13,4,0.083,48.0,,,16.667,33.333,33.333,33.333,1,25.0,0,0,1.664,2.052,2.052,0,0,,0,0,0,0,,
+V14,110,3.317,33.166,13.333,,33.333,50.0,66.667,83.333,68,61.818,3,0,8.051,18.614,35.727,3,44,updateHud=1 mixed=1 advanceSession=1,0,3,3,0,前帧体≤20ms=3,前帧体≤20ms=2
+V15,3874,110.817,34.959,6.744,2.4,33.333,50.0,83.333,550.0,1991,51.394,137,17,5.916,12.817,385.788,65,1540,warpShear=12 skyImpostorSwap=10 starDustUpload=10 advanceSession=6,29,122,108,22,前帧体≤20ms=108 warpShear=7 starDustUpload=4 approachOrbitRings=4 skyImpostorSwap=4 starAnimation=2 warpSkyHandoff=2 混合或未细分=2 preloadBodies=1 galaxyDeparture=1 advanceSession=1 handleWarpExit=1,前帧体≤20ms=24 approachOrbitRings=2 skyImpostorSwap=2 starDustUpload=2 starAnimation=2 混合或未细分=1 preloadBodies=1 handleWarpExit=1 galaxyDeparture=1 warpShear=1 advanceSession=1 warpSkyHandoff=1
+V16,5010,143.167,34.994,11.127,6.102,33.333,50.0,66.667,350.0,2774,55.369,135,3,7.985,21.987,98.547,319,1823,cruiseOrbitRings=236 skyImpostorSwap=32 starDustUpload=26 cruiseProximity=7,40,115,95,21,前帧体≤20ms=95 cruiseOrbitRings=27 starDustUpload=3 skyImpostorSwap=3 skyProxy=3 混合或未细分=2 cruiseProximity=2,前帧体≤20ms=37 cruiseOrbitRings=8 skyProxy=2 starDustUpload=2 混合或未细分=1 skyImpostorSwap=1
+所有标记窗口,55521,1376.2,40.344,6.043,1.236,16.667,50.0,66.667,2533.333,18559,33.427,1177,146,4.857,12.317,1651.991,976,12901,cruiseOrbitRings=360 skyProxy=99 starDustUpload=96 warpShear=83,289,1005,885,219,前帧体≤20ms=888 cruiseOrbitRings=81 skyProxy=30 warpShear=27 starDustUpload=21 混合或未细分=20 starAnimation=15 updateHud=14 handleWarpExit=10 skyImpostorSwap=9 skyLayers=8 advanceSession=6 starMap=6 portholeBuild=5 galaxyDeparture=5 preloadBodies=5 approachOrbitRings=5 cruiseProximity=4 warpSkyHandoff=4 updateNavSphere=3 companion=3 grabVolume=1 cruiseLight=1 skyBackdrop=1 cockpit=1 skyOrientation=1 windowCull=1 sound=1 renderTiers=1,前帧体≤20ms=378 cruiseOrbitRings=30 skyProxy=26 混合或未细分=16 starDustUpload=14 updateHud=12 handleWarpExit=10 starAnimation=10 warpShear=10 skyLayers=7 portholeBuild=5 galaxyDeparture=5 advanceSession=5 preloadBodies=4 skyImpostorSwap=4 approachOrbitRings=3 warpSkyHandoff=3 starMap=2 companion=2 updateNavSphere=2 cruiseProximity=2 sound=1 skyOrientation=1 windowCull=1 cruiseLight=1 skyBackdrop=1 grabVolume=1

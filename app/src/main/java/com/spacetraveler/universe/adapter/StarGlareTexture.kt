@@ -2,6 +2,7 @@ package com.spacetraveler.universe.adapter
 
 import android.graphics.Bitmap
 import android.util.Log
+import com.spacetraveler.platform.perfTrace
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.spacetraveler.universe.StarGlareOptics
 import kotlin.math.exp
@@ -58,8 +59,14 @@ internal fun centralGlareIntensityAt(dx: Float, dy: Float): Float {
 fun createStarGlareTexture(sizePx: Int = STAR_GLARE_TEXTURE_SIZE_PX): TextureResource =
     createGlareTexture(sizePx, central = false)
 
-private fun createGlareTexture(sizePx: Int, central: Boolean): TextureResource {
-    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+// 固定的中央恒星晕圈只保留一份像素（144 KiB），不在后台触碰场景与 SDK 资源。
+private val centralPixels by lazy { glarePixels(CENTRAL_GLARE_SIZE_PX, central = true) }
+
+internal fun prepareCentralGlarePixels() {
+    centralPixels
+}
+
+internal fun glarePixels(sizePx: Int, central: Boolean): IntArray {
     val pixels = IntArray(sizePx * sizePx)
     val center = (sizePx - 1) * 0.5f
     val invCenter = 1f / center
@@ -80,11 +87,20 @@ private fun createGlareTexture(sizePx: Int, central: Boolean): TextureResource {
             pixels[y * sizePx + x] = (0xFF shl 24) or (level shl 16) or (level shl 8) or level
         }
     }
-    bitmap.setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
+    return pixels
+}
 
-    val texture = TextureResource.create(bitmap)
-    // create 之后位图数据已经上传到 GPU，留着只是白占内存
-    bitmap.recycle()
+private fun createGlareTexture(sizePx: Int, central: Boolean): TextureResource {
+    val pixels = perfTrace("ST/glarePixels") {
+        if (central && sizePx == CENTRAL_GLARE_SIZE_PX) centralPixels else glarePixels(sizePx, central)
+    }
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val texture = try {
+        bitmap.setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
+        perfTrace("ST/glareTexture") { TextureResource.create(bitmap) }
+    } finally {
+        bitmap.recycle()
+    }
     Log.i(TAG_STAR_GLARE, "STAR-GLARE: 晕圈贴图 ${sizePx}x${sizePx} 已创建")
     return texture
 }

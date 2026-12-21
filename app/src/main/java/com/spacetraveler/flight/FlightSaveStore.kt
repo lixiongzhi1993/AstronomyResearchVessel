@@ -64,10 +64,21 @@ class FlightSaveStore(context: Context) {
             .getOrDefault(false)
     }
 
-    /** 清掉存档（调试 `save clear` 用）：下次启动回默认开局。 */
+    /** 开场先于航行存档加载。独立键允许尚未进舱的玩家保存选择，也不会覆盖正式航行进度。 */
+    fun startWithTutorial(): Boolean =
+        runCatching { preferences?.getBoolean(KEY_TUTORIAL, true) ?: true }
+            .onFailure { Log.w(TAG, "FLIGHT-SAVE: 读取教程选择失败 -> ${it.message}") }
+            .getOrDefault(true)
+
+    fun saveTutorialChoice(enabled: Boolean) {
+        runCatching { preferences?.edit()?.putBoolean(KEY_TUTORIAL, enabled)?.apply() }
+            .onFailure { Log.w(TAG, "FLIGHT-SAVE: 保存教程选择失败 -> ${it.message}") }
+    }
+
+    /** 调试清档同时重置航行进度和开场选择。 */
     fun clear() {
         val prefs = preferences ?: return
-        runCatching { prefs.edit().remove(KEY_SAVE).commit() }
+        runCatching { prefs.edit().remove(KEY_SAVE).remove(KEY_TUTORIAL).commit() }
             .onFailure { Log.w(TAG, "FLIGHT-SAVE: 清除失败 -> ${it.message}") }
         Log.i(TAG, "FLIGHT-SAVE: 已清除飞行存档，下次启动回默认开局")
     }
@@ -78,6 +89,7 @@ class FlightSaveStore(context: Context) {
 
         /** 单槽位键（多槽位时改成 `slot.<n>`）。 */
         const val KEY_SAVE = "flight.save"
+        const val KEY_TUTORIAL = "launch.startWithTutorial"
 
         const val TAG = "SpaceTraveler"
     }

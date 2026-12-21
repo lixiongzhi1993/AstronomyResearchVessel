@@ -12,11 +12,7 @@ import com.spacetraveler.room.HorizontalSurface
  * 2. **能不能落**：一个世界点是否真的贴在某个水平面上（花是否"放平整了"的判据）；
  * 3. **去哪逛**：航点由种子决定、落在面内、离开眼睛一段距离（`waypoint`）。
  *
- * ## 为什么不用射线
- *
- * 房间扫描给的是 `HorizontalSurface`（有中心、半宽、半深、法线），不是三角网格。
- * 对它做射线求交等于"先解析地求平面交点、再判断是否落在面内"，两步都已在
- * `RoomScan` 的语义里 —— 再引一层平台射线反而把可测的几何变成不可测的适配层。
+ * 巡视时另用 [CompanionAirspace] 检查实际三角网格、墙和船内物体。
  *
  * 坐标系一律 **Stage**，长度米。
  */
@@ -191,6 +187,32 @@ object CompanionRoam {
                     surface.rightAxis * (x * usableHalfWidth) +
                     surface.upAxis * (y * usableHalfDepth)
             if (point.distanceTo(eyeM) >= CompanionSpec.ROAM_MIN_EYE_DISTANCE_M) return point
+        }
+        return null
+    }
+
+    /** 不同地板、不同高度轮换。缺少地板时在眼位附近尝试短航段。 */
+    internal fun flightPoint(
+        seed: Long, index: Int, from: Vec3, previous: Vec3?, space: CompanionAirspace,
+    ): Vec3? {
+        val floors = space.room?.horizontalSurfaces.orEmpty().filter { it.kind == com.spacetraveler.room.HorizontalKind.FLOOR }
+        val eye = space.eye
+        repeat(10) { attempt ->
+            val n = index * 11 + attempt
+            val phase = mix(seed + n * GOLDEN_STEP_L)
+            val height = unitFrom(phase)
+            val candidate = if (floors.isEmpty()) {
+                val angle = unitFrom(mix(phase)) * 6.2831855f
+                eye + Vec3(kotlin.math.cos(angle), height * .8f - .45f, kotlin.math.sin(angle)) * 1.15f
+            } else {
+                val surface = floors[n.mod(floors.size)]
+                val base = waypoint(seed, n, surface, eye) ?: return@repeat
+                val high = (eye.y + .25f - base.y).coerceIn(.65f, 2.1f)
+                base + Vec3.UP * (.42f + height * (high - .42f))
+            }
+            if (candidate.distanceTo(eye) !in .8f..4.5f || candidate.distanceTo(from) < .68f ||
+                (previous != null && candidate.distanceTo(previous) < .7f)) return@repeat
+            if (space.via(from, candidate) != null) return candidate
         }
         return null
     }

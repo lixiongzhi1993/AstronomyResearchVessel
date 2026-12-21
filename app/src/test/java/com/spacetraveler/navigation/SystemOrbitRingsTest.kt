@@ -403,6 +403,8 @@ class SystemOrbitRingsTest {
         val gate = OrbitRingRefreshGate()
         assertTrue("第一帧必须建", gate.shouldRefresh(opening, null, 8))
         assertEquals("记了 8 条", 8, gate.drawnRingCount)
+        assertTrue("原地增环立即刷新", gate.shouldRefresh(opening, null, 9, 1L))
+        assertTrue("原地删环不受最小帧间隔限制", gate.shouldRefresh(opening, null, 8, 2L))
 
         val tinyMove = SystemCruiseState(opening.xAu + 1e-9, opening.yAu, opening.zAu)
         assertTrue("1 km 量级的位移不该重建", !gate.shouldRefresh(tinyMove, null, 8))

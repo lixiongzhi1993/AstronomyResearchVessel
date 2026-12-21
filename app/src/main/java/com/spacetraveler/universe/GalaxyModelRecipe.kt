@@ -61,12 +61,20 @@ object GalaxyModelRecipe {
         val shape = shapeOf(galaxyId)
         val random = DeterministicRandom(seed xor SHAPE_STREAM_SALT)
         val layout = GalaxyArmLayout.randomFor(shape, random)
-        return GalaxyFactory.build(
+        val recipe = GalaxyFactory.build(
             shape = shape,
             layout = layout,
             seed = seed,
             random = random,
             armScale = ARM_SCALE,
+        )
+        if (recipe.armCount == 0) return recipe
+        // 臂数多、螺距角过小时，倾斜投影会让连续亮脊看起来像同心环。
+        // 只限制程序化配方的缠绕程度，星点、尘带、远近视图共用修正后的参数。
+        val pitch = recipe.armPitchDegrees + 1.9 * (recipe.armCount - 2)
+        return recipe.copy(
+            armPitchDegrees = pitch,
+            armPitchDriftDegrees = recipe.armPitchDriftDegrees.coerceAtLeast(15.0 - pitch),
         )
     }
 

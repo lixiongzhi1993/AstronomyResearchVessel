@@ -1,0 +1,9 @@
+--------- beginning of main
+         1797824853.442  1030  1030 I MediaLab: prepared duration=12000 video=Format(1, null, null, video/avc, avc1.42C01F, -1, null, [1280, 720, 24.0, ColorInfo(Unset color space, Unset color range, Unset color transfer, false, 8bit Luma, 8bit Chroma)], [-1, -1])
+         1797824858.536  1030  1030 I MediaLab: PREVIOUS_SYNC originMs=1500 targetMs=4200 firstUs=0 renderWaitMs=182 positionMs=0
+         1797824863.113  1030  1030 I MediaLab: PREVIOUS_SYNC originMs=1500 targetMs=6000 firstUs=0 renderWaitMs=230 positionMs=0
+         1797824867.692  1030  1030 I MediaLab: PREVIOUS_SYNC originMs=1500 targetMs=7200 firstUs=0 renderWaitMs=189 positionMs=0
+         1797824872.246  1030  1030 I MediaLab: EXACT originMs=1500 targetMs=4200 firstUs=4208333 renderWaitMs=683 positionMs=4200
+         1797824876.777  1030  1030 I MediaLab: EXACT originMs=1500 targetMs=6000 firstUs=6000000 renderWaitMs=876 positionMs=6000
+         1797824881.326  1030  1030 I MediaLab: EXACT originMs=1500 targetMs=7200 firstUs=7208333 renderWaitMs=1123 positionMs=7200
+         1797824881.348  1030  1030 I MediaLab: done

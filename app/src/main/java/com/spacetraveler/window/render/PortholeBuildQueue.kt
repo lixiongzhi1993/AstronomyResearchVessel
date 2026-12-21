@@ -51,6 +51,8 @@ class PortholeBuildQueue {
      *
      * @return 下一扇窗的最新记录；队列空时 `null`
      */
+    internal fun peek(): PortholeRecord? = pending.values.firstOrNull()
+
     fun poll(): PortholeRecord? {
         val first = pending.entries.firstOrNull() ?: return null
         pending.remove(first.key)

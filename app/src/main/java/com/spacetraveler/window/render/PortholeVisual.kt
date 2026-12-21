@@ -1,6 +1,7 @@
 package com.spacetraveler.window.render
 
 import com.spacetraveler.platform.addRoomEntity
+import com.spacetraveler.platform.perfTrace
 import android.util.Log
 import com.pico.spatial.core.annotation.ExperimentalSpatialApi
 import com.pico.spatial.core.container.SpatialViewContent
@@ -91,6 +92,13 @@ class PortholeVisual private constructor(
     /** 材质按"键"缓存，避免拖动时每帧新建材质。键是提示色或样式。 */
     private val fillMaterials = HashMap<FillTone, Material>()
     private val outlineMaterials = HashMap<FillTone, Material>()
+    internal var returningMeshes: WindowMeshTransfer<MeshResource>? = null
+
+    internal fun transferMeshes(destination: WindowMeshTransfer<MeshResource>) {
+        face?.transferTo(destination)
+        band?.transferTo(destination)
+    }
+
     private val bandMaterials = HashMap<Pair<com.spacetraveler.window.model.FrameColor, Boolean>, Material>()
 
     /**
@@ -218,7 +226,13 @@ class PortholeVisual private constructor(
      *
      * @param record 该舷窗的逻辑状态（形状、样式、状态、重心）
      */
-    fun update(record: PortholeRecord, frame: PlaneFrame = planeFrame) {
+    // 仅进舱黑场把首次窗面与窗框错开。窗面创建失败、拖动或换墙时走完整更新。
+    private var preparedFace: PortholeRecord? = null
+    internal val hasPreparedFace: Boolean get() = preparedFace != null
+
+    fun update(record: PortholeRecord, frame: PlaneFrame = planeFrame, faceOnly: Boolean = false) {
+        val reuseFace = preparedFace == record && planeFrame == frame && face != null
+        preparedFace = null
         if (planeFrame != frame) {
             planeFrame = frame
             lastAnchor = null
@@ -248,10 +262,15 @@ class PortholeVisual private constructor(
             faceMode = mode
         }
 
-        updateFace(outline, record.anchor, mode, tone)
-        updateBand(outline, record.anchor, record.style)
-        updateOutlineLine(outline, record.anchor, isReal, tone)
-        updateHandles(record, record.anchor, isReal)
+        if (!reuseFace) perfTrace("ST/portholeFace") { updateFace(outline, record.anchor, mode, tone) }
+        if (faceOnly) {
+            preparedFace = record
+            if (captureHidden) suppressWindow()
+            return
+        }
+        perfTrace("ST/portholeBand") { updateBand(outline, record.anchor, record.style) }
+        perfTrace("ST/portholeOutline") { updateOutlineLine(outline, record.anchor, isReal, tone) }
+        perfTrace("ST/portholeHandles") { updateHandles(record, record.anchor, isReal) }
         if (captureHidden) suppressWindow()
     }
 
@@ -377,7 +396,7 @@ class PortholeVisual private constructor(
      * @param mode 窗面形态（虚拟 / 玻璃 / Portal）
      */
     private fun updateFace(outline: List<Point2>, anchor: Point2, mode: FaceMode, tone: FillTone) {
-        val triangles = relativeTo(triangulateSimplePolygon(outline), anchor)
+        val triangles = perfTrace("ST/windowTriangulate") { relativeTo(triangulateSimplePolygon(outline), anchor) }
         if (triangles.isEmpty()) {
             face?.hide()
             lastFaceTone = null
@@ -391,13 +410,17 @@ class PortholeVisual private constructor(
                 PortholeSurface.createOrNull(
                     parent = root,
                     name = "PortholeFace_$recordId",
+                    returning = returningMeshes,
                     triangles = triangles,
                     material = faceMaterialFor(mode, tone),
                     localPositionM = Vector3(0f, 0f, FACE_OFFSET_M),
                 ) ?: return
             face = surface
+            // 创建时已经上传本次三角形和包围盒，首帧只需恢复可见性。
+            surface.setVisible(true)
+        } else {
+            surface.update(triangles)
         }
-        surface.update(triangles)
         // 形态不是"贴墙星空"时先关掉 Portal（离墙后窗内不允许再看到星空）；
         // 贴墙时的开 / 关由 `applyFacePresentation` 按观察侧决定。
         if (mode != FaceMode.UNIVERSE) setPortalEnabled(surface, enabled = false, reason = "已离墙")
@@ -691,6 +714,18 @@ class PortholeVisual private constructor(
      */
     private var grain: com.pico.spatial.core.ecs.resource.TextureResource? = null
 
+    /** 回舱已暂存窗框时可在建树帧准备材质，避免在下一帧排到天体上传之后。材质仍由本窗独占。 */
+    internal fun prepareBandMaterial(record: PortholeRecord): Boolean {
+        val returning = returningMeshes?.contains("PortholeBand_$recordId") == true
+        if ((!returning && (preparedFace != record || face == null)) ||
+            bandMaterials.containsKey(record.style.color to managed)
+        ) {
+            return false
+        }
+        perfTrace("ST/windowBandMaterial") { bandMaterial(record.style) }
+        return true
+    }
+
     private fun bandMaterial(style: PortholeStyle): Material =
         bandMaterials.getOrPut(style.color to managed) {
             val wood = style.color == com.spacetraveler.window.model.FrameColor.OAK ||
@@ -742,7 +777,7 @@ class PortholeVisual private constructor(
     }
 
     private fun updateBand(outline: List<Point2>, anchor: Point2, style: PortholeStyle) {
-        val solid =
+        val solid = perfTrace("ST/windowSolid") {
             buildPortholeSolid(
                 outline = outline,
                 bandWidthM = style.thickness.bandWidthM,
@@ -750,6 +785,7 @@ class PortholeVisual private constructor(
                 glassInsetM = GLASS_RECESS_M,
                 profile = style.profile,
             )
+        }
         face?.entity?.components?.get(TransformComponent::class.java)?.setPosition(Vector3(0f, 0f, solid.glassZ))
         val triangles = relativeToSolid(solid.frame, anchor)
         if (triangles.isEmpty()) {
@@ -757,20 +793,23 @@ class PortholeVisual private constructor(
             return
         }
         currentStyle = style
-        val material = bandMaterial(style)
+        val material = perfTrace("ST/windowBandMaterial") { bandMaterial(style) }
         var surface = band
         if (surface == null) {
             surface =
                 PortholeSurface.createSolidOrNull(
                     parent = root,
                     name = "PortholeBand_$recordId",
+                    returning = returningMeshes,
                     triangles = triangles,
                     material = material,
                     localPositionM = Vector3(0f, 0f, BAND_OFFSET_M),
                 ) ?: return
             band = surface
+            surface.setVisible(true)
+        } else {
+            surface.updateSolid(triangles)
         }
-        surface.updateSolid(triangles)
         if (bandMaterialKey != (style to managed)) {
             bandMaterialKey = style to managed
             surface.setMaterial(material)
@@ -800,8 +839,10 @@ class PortholeVisual private constructor(
                     localPositionM = Vector3(0f, 0f, OUTLINE_OFFSET_M),
                 ) ?: return
             outlineLine = surface
+            surface.setVisible(true)
+        } else {
+            surface.update(triangles)
         }
-        surface.update(triangles)
         if (outlineMaterialKey != tone) {
             outlineMaterialKey = tone
             surface.setMaterial(material)

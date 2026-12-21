@@ -205,7 +205,34 @@ object GalaxyPointLod {
         return smoothStep(progress.coerceIn(0f, 1f))
     }
 
-    /** 平滑阶跃（`0 → 0`、`1 → 1`，两端斜率为 0，避免淡入的起止有一段生硬的直线）。 */
+    /** 近层从角径约 36° 开始接替整盘，星点始终沿同一径向向外运动。 */
+    internal fun nearWeight(scale: Float): Float {
+        // 整盘在约三倍时已铺满舷窗，细节应在这一刻接过一半亮度。
+        val t = ((scale - 1f) / 6f).coerceIn(0f, 1f)
+        return smoothStep(2f * t / (1f + t))
+    }
+
+    internal fun expansion(scale: Float, index: Int, detailIndex: Int): Float {
+        val travel = ((scale - 1f) / 10.45f).coerceIn(0f, 1f)
+        return when (index) {
+            1 -> 1f + 0.025f * travel
+            2 -> 1f + 0.055f * travel
+            3 -> 1f + 0.10f * travel
+            detailIndex -> 1f // 近层与全盘采样同一坐标，不能相对滑动。
+            else -> 1f
+        }
+    }
+
+    internal fun approachLight(scale: Float, index: Int, ramp: Float): Float {
+        val near = nearWeight(scale)
+        return ramp * when (index) {
+            0 -> 1f - near
+            1 -> 1f - 0.76f * near
+            2 -> 1f - 0.22f * near
+            else -> 1.12f
+        }
+    }
+
     private fun smoothStep(t: Float): Float = t * t * (3f - 2f * t)
 
     /** 层数 → 截断权重；层数不等于默认值时按等比分配。 */

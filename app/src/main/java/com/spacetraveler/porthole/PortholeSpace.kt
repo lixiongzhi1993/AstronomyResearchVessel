@@ -641,6 +641,7 @@ class PortholeSpace(
      * 首建成本也按组摊：`createWithMeshModel` 约 0.5 s/个（KB 同节），
      * 三份必须**分帧**建（[pumpOrbitGroupBuilds]），否则一次 1.5 s 会重演启动 ANR。
      */
+    private val orbitStreams = arrayOfNulls<DynamicSkyMesh>(ORBIT_RING_GROUP_COUNT)
     private val orbitGroupMeshes = arrayOfNulls<MeshResource>(ORBIT_RING_GROUP_COUNT)
 
     /**
@@ -1687,7 +1688,9 @@ class PortholeSpace(
         val mesh: MeshResource,
         val material: UnlitMaterial,
         var visible: Boolean = false,
-    )
+    ) {
+        val stream = DynamicSkyMesh(mesh, "Redshift")
+    }
 
     /**
      * 天球球体的**共享网格**（所有窗共用一份，2026-11-06 Phase 1）。
@@ -2258,7 +2261,7 @@ class PortholeSpace(
                 spec = StarfieldSpec(radiusM = skyRadiusM),
                 center = Vector3.ZERO, // 天球根自己已经摆在球心
                 material = skyMaterial,
-                mesh = sharedSkySphereMesh(),
+                mesh = perfTrace("ST/windowSphere") { sharedSkySphereMesh() },
             )
         skyAnchor.addChild(skyEntity)
 
@@ -3309,8 +3312,7 @@ class PortholeSpace(
      * ## 为什么分片调用（2026-12-10）
      *
      * 上载成本 ≈ 11.5 ms / 1000 顶点且**只能主线程**（KB 06 §7.4.1）。一片 = 440 顶点，
-     * 组合根每次只更新一片、两片交替 ⇒ 单帧尖峰减半。合并成一份网格没有渲染收益
-     * （两片不共享三角形，材质与剔除规则相同）。
+     * 首次创建及 SDK 回退时两片交替。固定壳就绪后，组合根在同一帧提交两片的颜色。
      *
      * @param geometry 纯几何（眼睛为原点、`+z` 朝船头的局部坐标），**只含一片**
      * @param forwardStage 船头方向（Stage 单位向量）；退化时不改朝向
@@ -3320,29 +3322,33 @@ class PortholeSpace(
         geometry: WarpRedshiftCurtain.Geometry,
         forwardStage: Vec3,
         rearSide: Boolean,
-    ) {
+    ): Boolean {
         if (geometry.isEmpty) {
             hideRedshiftCurtainHalf(rearSide)
-            return
+            return false
         }
-        val rig = worldRigs.firstOrNull() ?: return
-        val model = RedshiftCurtainMesh.createModel(geometry)
+        val rig = worldRigs.firstOrNull() ?: return false
         val existing = slotOf(rearSide)
         val slot =
             if (existing != null) {
-                runCatching { existing.mesh.replaceWithMeshModel(model, RedshiftCurtainMesh.boundingBox()) }
+                runCatching { check(existing.stream.curtain(geometry)) }
                     .onFailure { Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 红移遮罩换网格失败 -> ${it.message}") }
+                    .getOrElse { return false }
                 existing
             } else {
-                createRedshiftCurtain(rig, model, rearSide)
+                createRedshiftCurtain(rig, RedshiftCurtainMesh.createModel(geometry), rearSide)
             }
-                ?: return
+                ?: return false
         applyRedshiftCurtainOrientation(slot.entity, forwardStage)
         if (!slot.visible) {
             setEntityVisible(slot.entity, true)
             slot.visible = true
         }
+        return true
     }
+
+    val curtainStreamsReady: Boolean
+        get() = redshiftCurtainFront?.stream?.ready == true && redshiftCurtainRear?.stream?.ready == true
 
     /**
      * 只更新红移遮罩的**朝向**（不重建网格，两片一起写）。
@@ -8011,8 +8017,13 @@ class PortholeSpace(
         // 埋点保留在"单组替换"上：各组各算各的，拆分后的单价就是这一组真实要付的钱。
         val model = perfTrace("ST/cruiseOrbitModel") { createOrbitRingMeshModel(groupPaths, radiusM) }
         val bounds = orbitRingBoundingBox(radiusM)
-        perfTrace("ST/cruiseOrbitSwap") { runCatching { mesh.replaceWithMeshModel(model, bounds) } }
-        orbitGroupDrawnPaths[groupIndex] = groupPaths
+        val stream = orbitStreams[groupIndex] ?: DynamicSkyMesh(mesh, "Orbit$groupIndex").also {
+            orbitStreams[groupIndex] = it
+        }
+        val uploaded = perfTrace("ST/cruiseOrbitSwap") {
+            runCatching { stream.replace(model, bounds) }.getOrDefault(false)
+        }
+        if (uploaded) orbitGroupDrawnPaths[groupIndex] = groupPaths
     }
 
     /**
@@ -8397,7 +8408,10 @@ class PortholeSpace(
         if (rig.glare != null) return true
         val mesh = starGlareMesh ?: return false
         val layer = runCatching {
-            StarGlareLayer(mesh, sharedStarGlareTexture(central = true), SkyLayerRadii.bodyImpostorRadiusM(skyRadiusM) * 0.995f)
+            val texture = sharedStarGlareTexture(central = true)
+            perfTrace("ST/glareEntity") {
+                StarGlareLayer(mesh, texture, SkyLayerRadii.bodyImpostorRadiusM(skyRadiusM) * 0.995f)
+            }
         }.onFailure { Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 恒星光斑挂载失败 -> ${it.message}") }
             .getOrNull() ?: return false
         effectiveSkyRotation?.let { applyRotation(layer.root, it.toSdkQuat()) }
@@ -8752,6 +8766,7 @@ class PortholeSpace(
                 meshes++
             }
         }
+        orbitStreams.fill(null)
         orbitGroupMeshes.fill(null)
         orbitGroupDrawnPaths.fill(null)
         orbitGroupPendingPaths.clear()
@@ -9117,6 +9132,7 @@ class PortholeSpace(
         maxSharedLayerBuildMs.clear()
         bodyImpostorMesh = null
         warpBeaconMesh = null
+        orbitStreams.fill(null)
         orbitGroupMeshes.fill(null)
         orbitGroupDrawnPaths.fill(null)
         orbitGroupPendingPaths.clear()
@@ -9307,7 +9323,13 @@ class PortholeSpace(
             maintainSkyLayers()
             return
         }
-        if (!replaceStarDustMesh(existing, streaks, stableStarDustBounds(streaks))) {
+        val stream = rig.dustStream ?: DynamicSkyMesh(existing, "Dust$windowIndex").also { rig.dustStream = it }
+        val replaced = runCatching {
+            val model = perfTrace("ST/starDustModel") { createStarDustMeshModel(streaks) }
+            val bounds = perfTrace("ST/starDustBounds") { stableStarDustBounds(streaks) }
+            perfTrace("ST/starDustUpload") { stream.replace(model, bounds) }
+        }.getOrDefault(false)
+        if (!replaced) {
             // 只报第一次：重烘是 40 Hz，失败后会反复重试，逐次打会把日志冲干净
             if (!dustReplaceFailureLogged) {
                 dustReplaceFailureLogged = true

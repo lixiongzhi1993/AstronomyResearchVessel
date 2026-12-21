@@ -16,6 +16,8 @@ import com.spacetraveler.blackhole.GravitationalLens
 import com.spacetraveler.blackhole.LensedStars
 import com.spacetraveler.universe.SkyBody
 import com.spacetraveler.warp.WarpScenery
+import com.spacetraveler.warp.WarpStretch
+import com.spacetraveler.drive.ThrottleTier
 import java.util.concurrent.Executor
 
 /**
@@ -28,18 +30,14 @@ internal class SkyLensRig(private val worker: Executor) {
     private var busy = false
     private val tracking = SkyLensTracking()
 
-    private var strength = 0f
+    val stretch = WarpStretch()
     private var requested: WarpScenery? = null
     private var sweep: WarpScenery? = null
 
-    fun advanceFlight(direction: com.spacetraveler.math.Vec3, moving: Boolean, dt: Float) {
-        if (!moving && strength == 0f) return
-        val step = if (dt.isFinite()) dt.coerceIn(0f, .1f) * 3.2f else 0f
-        val goal = if (moving) 1f else 0f
-        strength += (goal - strength).coerceIn(-step, step)
-        requested = WarpScenery.of(direction, strength)
+    fun advanceFlight(direction: com.spacetraveler.math.Vec3, inTransit: Boolean, tier: ThrottleTier, dt: Float) {
+        stretch.advance(tier, inTransit, dt)
+        requested = WarpScenery.of(direction, stretch.strength)
     }
-
     private var lastSweepMs = 0L
     private var generation = 0L
 

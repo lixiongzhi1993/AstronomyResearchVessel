@@ -124,46 +124,33 @@ internal class ImmersiveChartTextures(
     }
 
     /** 建两张精灵贴图 + 光标 + 星系贴片（各一次 `create`，必须排在开机后第一批建件里）。 */
-    fun createSprites() {
-        dotTexture = createDotSprite()
-        fogTexture = createFogSprite()
-        starGlareTexture = createStarGlareSprite()
-        cursorTexture = createCursorSprite()
-        galaxyTexture = createGalaxySprite()
-    }
+    fun createSprites() = ensureSprites()
 
-    /**
-     * 确保精灵贴图都可用（`null` 或已被平台关闭时重建）。
-     *
-     * 为什么需要：平台的纹理池是我们看不到余量的独立内存池（KB C30），
-     * 池子紧张 / 容器重建时，早先注册的小贴图可能已经 `valid=false`。
-     * 建光点 / 雾材质前调一次，避免把一张已关闭的图交给材质
-     * （那会抛 `closed TextureResource` 直接杀进程，见 BUG-0237 同族）。
-     */
+    /** 这五张小图由固定参数生成，与场景、画质、星图位置和输入状态无关。 */
     fun ensureSprites() {
-        if (dotTexture?.valid != true) {
-            TextureBinding.retire(dotTexture, "沉浸星图-光点精灵重建")
-            dotTexture = createDotSprite()
-        }
-        if (fogTexture?.valid != true) {
-            TextureBinding.retire(fogTexture, "沉浸星图-雾精灵重建")
-            fogTexture = createFogSprite()
-        }
-        if (starGlareTexture?.valid != true) {
-            TextureBinding.retire(starGlareTexture, "沉浸星图-星光贴图重建")
-            starGlareTexture = createStarGlareSprite()
-        }
-        if (cursorTexture?.valid != true) {
-            TextureBinding.retire(cursorTexture, "沉浸星图-光标精灵重建")
-            cursorTexture = createCursorSprite()
-        }
-        if (galaxyTexture?.valid != true) {
-            TextureBinding.retire(galaxyTexture, "沉浸星图-星系贴片重建")
-            galaxyTexture = createGalaxySprite()
-        }
+        if (dotTexture?.valid != true) dotTexture = sprite(Sprite.Dot, ::createDotSprite)
+        if (fogTexture?.valid != true) fogTexture = sprite(Sprite.Fog, ::createFogSprite)
+        if (starGlareTexture?.valid != true) starGlareTexture = sprite(Sprite.StarGlare, ::createStarGlareSprite)
+        if (cursorTexture?.valid != true) cursorTexture = sprite(Sprite.Cursor, ::createCursorSprite)
+        if (galaxyTexture?.valid != true) galaxyTexture = sprite(Sprite.Galaxy, ::createGalaxySprite)
     }
 
-    /** 建光点精灵（64² 星核、内晕与外晕）；失败返回 `null`，光点退化成纯顶点色四边形。 */
+    private enum class Sprite { Dot, Fog, StarGlare, Cursor, Galaxy }
+
+    // 所有操作均在渲染宿主线程上。仅登记成功的全局图可以跨场景共享。
+    private fun sprite(kind: Sprite, create: () -> TextureResource?): TextureResource? {
+        sharedSprites[kind]?.takeIf { it.valid }?.let { return it }
+        val image = create() ?: return null
+        runCatching { image.toGlobal() }
+            .onSuccess { sharedSprites[kind] = image }
+            .onFailure { Log.w(TAG, "IMMERSIVE: 精灵仅本场景使用 $kind", it) }
+        return image
+    }
+
+    private fun releaseSprite(kind: Sprite, image: TextureResource?) {
+        if (image !== sharedSprites[kind]) TextureBinding.retire(image, "沉浸星图-$kind")
+    }
+
     private fun createDotSprite(): TextureResource? = runCatching {
         val side = ImmersiveGlow.SIDE_PX
         val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
@@ -641,11 +628,11 @@ internal class ImmersiveChartTextures(
         // 走退役队列（延迟 200 ms）：平台可能还有 `setBaseColorTexture` 的写入在排队，
         // 立刻 close 会抛 `closed TextureResource` 并杀掉进程（BUG-0237 同族）。
         TextureBinding.retire(cmbTexture, "沉浸星图-CMB收尾")
-        TextureBinding.retire(dotTexture, "沉浸星图-光点精灵收尾")
-        TextureBinding.retire(fogTexture, "沉浸星图-雾精灵收尾")
-        TextureBinding.retire(starGlareTexture, "沉浸星图-星光贴图收尾")
-        TextureBinding.retire(cursorTexture, "沉浸星图-光标精灵收尾")
-        TextureBinding.retire(galaxyTexture, "沉浸星图-星系贴片收尾")
+        releaseSprite(Sprite.Dot, dotTexture)
+        releaseSprite(Sprite.Fog, fogTexture)
+        releaseSprite(Sprite.StarGlare, starGlareTexture)
+        releaseSprite(Sprite.Cursor, cursorTexture)
+        releaseSprite(Sprite.Galaxy, galaxyTexture)
         cmbTexture = null
         dotTexture = null
         fogTexture = null
@@ -655,6 +642,7 @@ internal class ImmersiveChartTextures(
     }
 
     private companion object {
+        private val sharedSprites = java.util.EnumMap<Sprite, TextureResource>(Sprite::class.java)
 
         /** 日志前缀。 */
         const val TAG = "IMMERSIVE-CHART"
