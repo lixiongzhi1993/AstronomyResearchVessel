@@ -56,10 +56,13 @@ object GalaxySkyTextureCache {
         Thread(runnable, "galaxy-sky-bake").apply {
             // 守护线程：进程退出时不要为了一次烘焙挂住
             isDaemon = true
+            priority = Thread.NORM_PRIORITY - 1
         }
     }
 
-    /** 保护下面四份状态；生成线程与帧循环会同时碰它们。 */
+    /** 帧线程只发布压力，所有让步均发生在单个工作线程。 */
+    @Volatile var underPressure = false
+    private val buffers by lazy { SkyBakeBuffers { underPressure } }
     private val lock = Any()
 
     /** 已烘好、还没被取走的位图（[takeReady] 取走后由调用方 `recycle()`）。 */
@@ -70,6 +73,10 @@ object GalaxySkyTextureCache {
 
     /** 正在烘的订单键（防止同一张天图排两次队）。 */
     private val inFlight = HashSet<String>()
+    // 正在计算的任务不中断。未开始的只保留两颗星系各自最新的位置。
+    private val waiting = LinkedHashMap<String, GalaxySkyBakeOrder>()
+    private var draining = false
+    private var generation = 0L
 
     /** 烘焙失败过的订单键（本次进程内不再重试）。 */
     private val failed = HashSet<String>()
@@ -77,7 +84,7 @@ object GalaxySkyTextureCache {
     /**
      * 缓存里最多留几张天图。
      *
-     * 2 张 = 512×256×4 B ≈ 0.5 MB/张，合计约 1 MB CPU 堆：
+     * 2 张 = 2048×1024×4 B = 8 MiB/张，合计约 16 MiB：
      * 够覆盖"刚离开的那一桶 + 正要去的下一桶"这种来回（跟随重烘就是这样一对），
      * 又不至于为了几个可能再也不去的星系常驻几十 MB。
      *
@@ -114,56 +121,86 @@ object GalaxySkyTextureCache {
             ) {
                 return
             }
+            waiting.remove(order.galaxyId)?.let { inFlight.remove(it.key) }
+            waiting[order.galaxyId] = order
             inFlight += order.key
+            if (waiting.size > MAX_READY) waiting.remove(waiting.keys.first())?.let { inFlight.remove(it.key) }
+            if (draining) return
+            draining = true
         }
         bakeExecutor.execute {
-            val bitmap =
-                runCatching {
-                        createGalaxySkyBitmap(
-                            source = InteriorSkyRadianceSource.of(order.galaxyId, order.parameters),
-                            envelopeWidthPx = SKY_BAKE_ENVELOPE_WIDTH_PX,
-                            envelopeHeightPx = SKY_BAKE_ENVELOPE_HEIGHT_PX,
-                            // 星云 / 星点只由星系 id 决定：同一星系无论从盘内哪个位置重烘，
-                            // 都是同一片天（否则玩家一移动就"云换了位置"）。见 `SkyNebula`。
-                            nebulaSeed = SkyNebula.seedOf(order.galaxyId),
-                            // 星点位置跟着银河带聚：权重表同样只由星系 id 决定
-                            // （观察点固定取配方默认位置），见 `SkyStarPlacement`。
-                            starCount = 0, // 单独的几何层负责全部点源，底图不重复盖模糊光斑。
-                            starField = SkyStarPlacement.fieldOf(order.galaxyId),
-                        )
+            while (true) {
+                val epoch: Long
+                val next = synchronized(lock) {
+                    val id = waiting.keys.firstOrNull()
+                    if (id == null) {
+                        draining = false
+                        return@execute
                     }
-                    .onFailure { error ->
-                        Log.w(TAG, "GALAXY-SKY: 生成失败 星系=${order.galaxyId} 键=${order.key} -> ${error.message}")
-                    }
-                    .getOrNull()
-            synchronized(lock) {
-                inFlight -= order.key
-                if (bitmap == null) {
-                    failed += order.key
-                    return@execute
+                    epoch = generation
+                    checkNotNull(waiting.remove(id))
                 }
-                readyBitmaps[order.key] = bitmap
-                readyOrder += order.key
-                while (readyOrder.size > MAX_READY) {
-                    val oldest = readyOrder.removeAt(0)
-                    val evicted = readyBitmaps.remove(oldest)
-                    if (evicted != null && !evicted.isRecycled) evicted.recycle()
-                    Log.i(TAG, "GALAXY-SKY: 缓存淘汰 键=$oldest（只留最近 $MAX_READY 张）")
+                bake(next, epoch)
+            }
+        }
+    }
+
+    private fun bake(order: GalaxySkyBakeOrder, epoch: Long) {
+        val bitmap =
+            runCatching {
+                // 星点权重表独立于缓存底图，即使命中仍需准备。
+                if (order.galaxyId != HomeGalaxy.ID) SkyStarPlacement.fieldOf(order.galaxyId)
+                val started = System.nanoTime()
+                val pixels = SkyDetailCache.render(
+                    order, SKY_BAKE_ENVELOPE_WIDTH_PX, SKY_BAKE_ENVELOPE_HEIGHT_PX, buffers,
+                    report = { Log.i(TAG, it) },
+                ) { key, bake ->
+                    com.spacetraveler.surface.adapter.SkinLibrary.pixels(
+                        key, order.galaxyId, SkyDetailCache.COUNT, { true }, bake,
+                    )
                 }
-                Log.i(
-                    TAG,
-                    "GALAXY-SKY: 天图已烘好，等待组合根注册 星系=${order.galaxyId} 键=${order.key}" +
-                        " 尺寸=${bitmap.width}x${bitmap.height} 缓存=${readyBitmaps.size}/$MAX_READY" +
-                        " 观察者R=${"%.2f".format(order.parameters.observerRadiusKpc)}kpc" +
-                        " h=${"%.2f".format(order.parameters.observerHeightKpc)}kpc",
-                )
-                // TRACE-PROBE(P16) 程序化天图烘好：记录"这一趟为哪些星系出过天图"。
-                // 后台线程调用；FlightTrace 的计数与出口都是线程安全的。
-                FlightTrace.event(TraceChannel.GALAXY, TraceCounters.GALAXY_SKY_READY) {
-                    "天图烘好 星系=${order.galaxyId} 尺寸=${bitmap.width}x${bitmap.height}" +
-                        " 观察者R=${"%.2f".format(order.parameters.observerRadiusKpc)}kpc" +
-                        " h=${"%.2f".format(order.parameters.observerHeightKpc)}kpc"
+                val w = GALAXY_SKY_TEXTURE_WIDTH_PX
+                val h = GALAXY_SKY_TEXTURE_HEIGHT_PX
+                val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                result.setPixels(pixels, 0, w, 0, 0, w, h)
+                Log.i(TAG, "GALAXY-SKY: 底图完成 ${w}x$h key=${order.key} elapsedMs=${(System.nanoTime() - started) / 1_000_000}")
+                result
+            }
+                .onFailure { error ->
+                    Log.w(TAG, "GALAXY-SKY: 生成失败 星系=${order.galaxyId} 键=${order.key} -> ${error.message}")
                 }
+                .getOrNull()
+        synchronized(lock) {
+            if (epoch != generation || order.key in failed) {
+                bitmap?.recycle()
+                return
+            }
+            inFlight -= order.key
+            if (bitmap == null) {
+                failed += order.key
+                return
+            }
+            readyBitmaps[order.key] = bitmap
+            readyOrder += order.key
+            while (readyOrder.size > MAX_READY) {
+                val oldest = readyOrder.removeAt(0)
+                val evicted = readyBitmaps.remove(oldest)
+                if (evicted != null && !evicted.isRecycled) evicted.recycle()
+                Log.i(TAG, "GALAXY-SKY: 缓存淘汰 键=$oldest（只留最近 $MAX_READY 张）")
+            }
+            Log.i(
+                TAG,
+                "GALAXY-SKY: 天图已烘好，等待组合根注册 星系=${order.galaxyId} 键=${order.key}" +
+                    " 尺寸=${bitmap.width}x${bitmap.height} 缓存=${readyBitmaps.size}/$MAX_READY" +
+                    " 观察者R=${"%.2f".format(order.parameters.observerRadiusKpc)}kpc" +
+                    " h=${"%.2f".format(order.parameters.observerHeightKpc)}kpc",
+            )
+            // TRACE-PROBE(P16) 程序化天图烘好：记录"这一趟为哪些星系出过天图"。
+            // 后台线程调用；FlightTrace 的计数与出口都是线程安全的。
+            FlightTrace.event(TraceChannel.GALAXY, TraceCounters.GALAXY_SKY_READY) {
+                "天图烘好 星系=${order.galaxyId} 尺寸=${bitmap.width}x${bitmap.height}" +
+                    " 观察者R=${"%.2f".format(order.parameters.observerRadiusKpc)}kpc" +
+                    " h=${"%.2f".format(order.parameters.observerHeightKpc)}kpc"
             }
         }
     }
@@ -184,6 +221,8 @@ object GalaxySkyTextureCache {
      * @param key 订单键（[GalaxySkyBakeOrder.key]）
      */
     fun isReady(key: String): Boolean = synchronized(lock) { readyBitmaps.containsKey(key) }
+
+    fun isOutstanding(key: String): Boolean = synchronized(lock) { key in inFlight || key in readyBitmaps }
 
     /**
      * 该订单是否**已经被判定烘不出来**（本次进程内不再重试）。
@@ -206,6 +245,7 @@ object GalaxySkyTextureCache {
     fun markFailedForDebug(key: String) {
         synchronized(lock) {
             inFlight -= key
+            waiting.entries.removeAll { it.value.key == key }
             readyOrder.remove(key)
             readyBitmaps.remove(key)?.let { if (!it.isRecycled) it.recycle() }
             failed += key
@@ -243,7 +283,7 @@ object GalaxySkyTextureCache {
     /**
      * 清空缓存并回收位图（拆舞台 / 测试用）。
      *
-     * 正在烘的那一张不打断：它烘完后会落进空缓存，下一次 [clear] 再回收。
+     * 在途结果完成后须通过代际检查，失效位图立即回收。
      */
     fun clear() {
         synchronized(lock) {
@@ -252,6 +292,8 @@ object GalaxySkyTextureCache {
             }
             readyBitmaps.clear()
             readyOrder.clear()
+            generation++
+            waiting.clear()
             inFlight.clear()
             failed.clear()
         }

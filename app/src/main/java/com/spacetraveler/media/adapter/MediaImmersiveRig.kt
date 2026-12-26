@@ -4,13 +4,12 @@ import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.TransformComponent
-import com.pico.spatial.core.ecs.VideoPlayerComponent
+import com.pico.spatial.core.ecs.VideoComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MaterialCullingMode
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.VideoMaterial
-import com.pico.spatial.core.ecs.video.CypressMediaPlayer
 import com.pico.spatial.core.ecs.video.DisplayMode
 import com.pico.spatial.core.ecs.video.VideoDimensionMode
 import com.spacetraveler.debug.perf.ProbeMeter
@@ -54,7 +53,8 @@ class MediaImmersiveRig(private val session: MediaSessionState) : MediaPlayerSin
     private var entity: Entity? = null
 
     /** 球面上的视频组件。 */
-    private var component: VideoPlayerComponent? = null
+    private var component: VideoComponent? = null
+    private var boundMaterial: VideoMaterial? = null
 
     /** 当前网格（换投影时替换并关掉旧的）。 */
     private var mesh: MeshResource? = null
@@ -65,20 +65,20 @@ class MediaImmersiveRig(private val session: MediaSessionState) : MediaPlayerSin
     /** 场景句柄：`SpatialView.initial` 给的。 */
     private var content: SpatialViewContent? = null
 
-    /** 当前绑定的播放器实例（换源会换实例）。 */
-    private var boundPlayer: CypressMediaPlayer? = null
+    /** 视频材质正在采样的输出。 */
+    private var boundOutput: MediaVideoOutput? = null
 
     /**
      * 挂到场景（幂等）。
      *
      * @param content 平台场景句柄
-     * @param player 与窗口共用的播放器
+     * @param output 与窗口共享的视频输出
      * @param project 当前投影（必须是全景投影；调用方已从状态里取）
      */
-    fun attach(content: SpatialViewContent, player: CypressMediaPlayer, project: MediaProjection) {
+    fun attach(content: SpatialViewContent, output: MediaVideoOutput, project: MediaProjection) {
         this.content = content
         // 投影变了也要重建：`attach` 的 `content` lambda 每次重组都会重跑，
-        // 这里用"投影 + 播放器实例"两者一起判断，避免把重建压在组合频率上。
+        // 只有投影或片源输出发生变化时才重建。
         if (!project.isPanoramic) {
             // 退出沉浸的那一帧，状态里的投影已经先变成平面，而本页还在组合树里。
             // 此时**什么都不做**：按平面投影建出来的网格半经度是 0（空网格），
@@ -87,10 +87,10 @@ class MediaImmersiveRig(private val session: MediaSessionState) : MediaPlayerSin
             Log.i(TAG, "MEDIA-IMMERSIVE: 收到非全景投影 ${project.logName}，本页即将关闭，保持现状")
             return
         }
-        if (entity != null && boundPlayer === player && projection == project) return
+        if (entity != null && boundOutput === output && projection == project) return
         if (entity != null) destroyEntity()
         projection = project
-        ProbeMeter.measure("video.rebuild") { rebuild(player) }
+        ProbeMeter.measure("video.rebuild") { rebuild(output) }
     }
 
     /** 换源前解绑（`MediaPlayerSink.onPlayerDetached`）。 */
@@ -99,9 +99,9 @@ class MediaImmersiveRig(private val session: MediaSessionState) : MediaPlayerSin
     }
 
     /** 换源后用新实例重建（`MediaPlayerSink.onPlayerAttached`）。 */
-    override fun onPlayerAttached(player: CypressMediaPlayer) {
+    override fun onPlayerAttached(output: MediaVideoOutput) {
         if (content == null) return
-        ProbeMeter.measure("video.rebuild") { rebuild(player) }
+        ProbeMeter.measure("video.rebuild") { rebuild(output) }
     }
 
     /**
@@ -109,7 +109,7 @@ class MediaImmersiveRig(private val session: MediaSessionState) : MediaPlayerSin
      *
      * @return 真的换了时 true
      */
-    fun setProjection(next: MediaProjection, player: CypressMediaPlayer): Boolean {
+    fun setProjection(next: MediaProjection, output: MediaVideoOutput): Boolean {
         if (!next.isPanoramic) {
             // 调用方应先退出沉浸 Stage；这里只记日志，不强行把球换成平面。
             Log.w(TAG, "MEDIA-IMMERSIVE: 收到非全景投影 ${next.logName}，保持当前球面")
@@ -117,7 +117,7 @@ class MediaImmersiveRig(private val session: MediaSessionState) : MediaPlayerSin
         }
         if (next == projection && entity != null) return false
         projection = next
-        ProbeMeter.measure("video.rebuild") { rebuild(player) }
+        ProbeMeter.measure("video.rebuild") { rebuild(output) }
         return true
     }
 
@@ -127,7 +127,7 @@ class MediaImmersiveRig(private val session: MediaSessionState) : MediaPlayerSin
         content = null
     }
 
-    private fun rebuild(player: CypressMediaPlayer) {
+    private fun rebuild(output: MediaVideoOutput) {
         val scene = content
         if (scene == null) {
             Log.i(TAG, "MEDIA-IMMERSIVE: 场景句柄还没到，等 attach 再建")
@@ -160,14 +160,22 @@ class MediaImmersiveRig(private val session: MediaSessionState) : MediaPlayerSin
                 MaterialCullingMode.FRONT,
                 Color4.BLACK,
             )
+        runCatching { output.bind(material) }.onFailure {
+            runCatching { freshMesh.close() }
+            Log.w(TAG, "MEDIA-IMMERSIVE: 无法绑定视频纹理", it)
+            session.onError("无法绑定视频纹理")
+            return
+        }
         val existing = component
         if (existing != null) {
             existing.setMesh(freshMesh)
             existing.setMaterial(material)
+            runCatching { boundMaterial?.unbindSurfaceRenderTexture() }
+            boundMaterial = material
             existing.setDisplayMode(displayModeOf(projection))
             mesh?.let { runCatching { it.close() } }
             mesh = freshMesh
-            boundPlayer = player
+            boundOutput = output
             Log.i(TAG, "MEDIA-IMMERSIVE: 已换球面 ${describe(geometry)} 投影=${projection.logName}")
             return
         }
@@ -178,15 +186,16 @@ class MediaImmersiveRig(private val session: MediaSessionState) : MediaPlayerSin
                 position = Vector3(0f, MediaPanelSpec.SPHERE_CENTER_HEIGHT_M, 0f)
             },
         )
-        val created = VideoPlayerComponent(player, freshMesh, material)
+        val created = VideoComponent(freshMesh, material)
         created.setDisplayMode(displayModeOf(projection))
         fresh.components.set(created)
         runCatching { scene.addEntity(fresh) }
             .onFailure { Log.w(TAG, "MEDIA-IMMERSIVE: addEntity 失败 -> ${it.message}") }
         entity = fresh
         component = created
+        boundMaterial = material
         mesh = freshMesh
-        boundPlayer = player
+        boundOutput = output
         Log.i(TAG, "MEDIA-IMMERSIVE: 已建球面 ${describe(geometry)} 投影=${projection.logName}")
     }
 
@@ -229,7 +238,9 @@ class MediaImmersiveRig(private val session: MediaSessionState) : MediaPlayerSin
         entity?.let { runCatching { it.destroy() } }
         entity = null
         component = null
-        boundPlayer = null
+        runCatching { boundMaterial?.unbindSurfaceRenderTexture() }
+        boundMaterial = null
+        boundOutput = null
         mesh?.let { runCatching { it.close() } }
         mesh = null
     }

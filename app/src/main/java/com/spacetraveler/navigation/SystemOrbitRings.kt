@@ -177,6 +177,7 @@ object SystemOrbitRings {
         val count = system.planets.size
         val shipRadiusAu = sqrt(cruise.xAu * cruise.xAu + cruise.zAu * cruise.zAu)
         val wrappingWeight = bandWeightOf(system, cruise)
+        val projection = SystemSkyFromCruise.StageProjection(starStageDirection)
         return system.planets.mapIndexed { index, planet ->
             val locked = planet.name == lockedPlanetName
             // 只有"船在这条轨道圆里面"的线才投成覆盖整圈的大圆、才互相重合；
@@ -187,7 +188,7 @@ object SystemOrbitRings {
                 semiMajorAxisAu = planet.semiMajorAxisAu,
                 azimuthRad = SystemSkyFromCruise.planetAzimuthRadians(system.id, index, count),
                 cruise = cruise,
-                starStageDirection = starStageDirection,
+                projection = projection,
                 locked = locked,
                 // 锁定的那条整圈都亮（"我正在去这里"），不参与重合归一；
                 // 其余覆盖整圈的压到 1/重合条数，交汇处也不会比单条线更亮。
@@ -227,7 +228,7 @@ object SystemOrbitRings {
      * @param semiMajorAxisAu 半长轴（AU，> 0）
      * @param azimuthRad 行星此刻的方位角（弧度，与 `SystemSkyFromCruise` 同源）
      * @param cruise 船位
-     * @param starStageDirection 主星天球方向
+     * @param projection 本次共用的天球投影基
      * @param locked 是否用锁定样式（更亮更粗）
      * @param farFade 远景亮度（重合归一系数；锁定时为 1）
      */
@@ -235,12 +236,12 @@ object SystemOrbitRings {
         semiMajorAxisAu: Double,
         azimuthRad: Double,
         cruise: SystemCruiseState,
-        starStageDirection: Vec3,
+        projection: SystemSkyFromCruise.StageProjection,
         locked: Boolean,
         farFade: Float,
     ): OrbitRingPath {
         val style = orbitRingStyleOf(locked)
-        val (points, steps) = projectRing(semiMajorAxisAu, azimuthRad, cruise, starStageDirection)
+        val (points, steps) = projectRing(semiMajorAxisAu, azimuthRad, cruise, projection)
         // 第 0 个采样就是行星自己此刻的位置（θ = 方位角）⇒ 它的方向 = 行星的天球方向
         val planetDirection = points.first().direction
 
@@ -253,9 +254,12 @@ object SystemOrbitRings {
                     (i > 0 && points[i - 1].distanceAu < SINGULAR_DISTANCE_AU) ||
                     (i < points.size - 1 && points[i + 1].distanceAu < SINGULAR_DISTANCE_AU)
             val stepFade = 1f - smoothStep(SUBDIVIDE_STEP_DEGREES, MAX_SAMPLE_STEP_DEGREES, steps[i])
-            val toPlanet = angleDegrees(point.direction, planetDirection)
-            val near = 1f - smoothStep(0f, PLANET_HIGHLIGHT_HALF_DEG, toPlanet)
-            val brightness = stepFade * (farFade + (1f - farFade) * near)
+            // 远端本来就全亮时，高光混合的系数为零，省去整圈 acos。
+            val brightness = if (farFade == 1f) stepFade else {
+                val toPlanet = angleDegrees(point.direction, planetDirection)
+                val near = 1f - smoothStep(0f, PLANET_HIGHLIGHT_HALF_DEG, toPlanet)
+                stepFade * (farFade + (1f - farFade) * near)
+            }
             directions += point.direction
             fades += if (singular) 0f else brightness
         }
@@ -279,6 +283,7 @@ object SystemOrbitRings {
         cruise: SystemCruiseState,
         starStageDirection: Vec3,
     ): List<OrbitRingPath> {
+        val projection = SystemSkyFromCruise.StageProjection(starStageDirection)
         val width = belt.outerAu - belt.innerAu
         val height = abs(cruise.yAu)
         val distance = cruise.distanceToStarAu()
@@ -288,7 +293,7 @@ object SystemOrbitRings {
             smoothStep(0.01f, 0.05f, (height / width).toFloat())
         val paths = ArrayList<OrbitRingPath>()
         val shipRadius = sqrt(cruise.xAu * cruise.xAu + cruise.zAu * cruise.zAu)
-        val (outer, steps) = projectRing(belt.outerAu, 0.0, cruise, starStageDirection)
+        val (outer, steps) = projectRing(belt.outerAu, 0.0, cruise, projection)
         if (face < 1f) {
             // 圈外看去前后两段重合，各分一半。圈内则只有一层。
             val weight = (1f - face) * if (shipRadius < belt.outerAu) 1f else 0.5f
@@ -306,8 +311,8 @@ object SystemOrbitRings {
         val nearest = shipRadius.coerceIn(belt.innerAu, belt.outerAu)
         val gridRadius = if (distance < 2.0 * belt.outerAu) nearest else belt.outerAu
         val grid = if (gridRadius < belt.outerAu) {
-            outer.mapTo(ArrayList()) { sampleOf(it.theta, nearest, cruise, starStageDirection) }.also {
-                subdivideNearArc(it, nearest, cruise, starStageDirection)
+            outer.mapTo(ArrayList()) { sampleOf(it.theta, nearest, cruise, projection) }.also {
+                subdivideNearArc(it, nearest, cruise, projection)
             }
         } else outer
         // 径向密度平坦的区间可跨行连接。最近点处合并后的跨度不超过约 6°，
@@ -325,7 +330,7 @@ object SystemOrbitRings {
             val directions = if (radius == gridRadius) {
                 grid.map { it.direction }
             } else {
-                grid.map { sampleOf(it.theta, radius, cruise, starStageDirection).direction }
+                grid.map { sampleOf(it.theta, radius, cruise, projection).direction }
             }
             paths += OrbitRingPath(
                 directions = directions,
@@ -344,14 +349,14 @@ object SystemOrbitRings {
      * @param semiMajorAxisAu 半长轴（AU，> 0）
      * @param azimuthRad 采样起始相位（弧度；行星 = 方位角，带 = 0）
      * @param cruise 船位
-     * @param starStageDirection 主星天球方向
+     * @param projection 本次共用的天球投影基
      * @return 采样点（首尾同向、已近弧细分）+ 每点超阈值的最大相邻夹角（度，正常段记 0）
      */
     private fun projectRing(
         semiMajorAxisAu: Double,
         azimuthRad: Double,
         cruise: SystemCruiseState,
-        starStageDirection: Vec3,
+        projection: SystemSkyFromCruise.StageProjection,
     ): Pair<List<RingSample>, FloatArray> {
         // 正对轨道时投影小圆的球面周长为 360°·a/√(d²+a²)。用 a/d 略高估，
         // 斜看也给长轴留足采样，省掉每圈 33 次试投影和小角度 acos 的精度损失。
@@ -367,10 +372,10 @@ object SystemOrbitRings {
                 theta = azimuthRad + (i.toDouble() / samples) * FULL_TURN_RADIANS,
                 semiMajorAxisAu = semiMajorAxisAu,
                 cruise = cruise,
-                starStageDirection = starStageDirection,
+                projection = projection,
             )
         }
-        subdivideNearArc(points, semiMajorAxisAu, cruise, starStageDirection)
+        subdivideNearArc(points, semiMajorAxisAu, cruise, projection)
 
         val steps = FloatArray(points.size)
         for (i in 1 until points.size) {
@@ -390,7 +395,7 @@ object SystemOrbitRings {
         points: MutableList<RingSample>,
         semiMajorAxisAu: Double,
         cruise: SystemCruiseState,
-        starStageDirection: Vec3,
+        projection: SystemSkyFromCruise.StageProjection,
     ) {
         var extra = 0
         var pass = 0
@@ -403,7 +408,7 @@ object SystemOrbitRings {
                     val middleTheta = (points[i].theta + points[i + 1].theta) * 0.5
                     points.add(
                         i + 1,
-                        sampleOf(middleTheta, semiMajorAxisAu, cruise, starStageDirection),
+                        sampleOf(middleTheta, semiMajorAxisAu, cruise, projection),
                     )
                     extra++
                     changed = true
@@ -422,14 +427,14 @@ object SystemOrbitRings {
      * @param theta 轨道参数角（弧度，从局部 +X 量向 +Z）
      * @param semiMajorAxisAu 半长轴（AU）
      * @param cruise 船位（AU）
-     * @param starStageDirection 主星天球方向
+     * @param projection 本次共用的天球投影基
      * @return 采样点（方向 + 到船的距离）
      */
     private fun sampleOf(
         theta: Double,
         semiMajorAxisAu: Double,
         cruise: SystemCruiseState,
-        starStageDirection: Vec3,
+        projection: SystemSkyFromCruise.StageProjection,
     ): RingSample {
         // 轨道采样点的局部 y 恒为 0（黄道面），所以 dy = 0 − 船位 y
         val dx = semiMajorAxisAu * cos(theta) - cruise.xAu
@@ -445,7 +450,7 @@ object SystemOrbitRings {
             }
         return RingSample(
             theta = theta,
-            direction = SystemSkyFromCruise.stageDirectionOf(localDirection, starStageDirection),
+            direction = projection.directionOf(localDirection),
             distanceAu = distanceAu,
         )
     }

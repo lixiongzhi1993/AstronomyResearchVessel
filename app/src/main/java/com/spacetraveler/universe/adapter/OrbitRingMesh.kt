@@ -45,12 +45,6 @@ enum class OrbitPathKind { ORBIT, BELT_ROW, BELT_EDGE }
 private const val BELT_MAX_ALPHA = 0.32f
 private const val BELT_MAX_CHANNEL = 0.055f
 
-/** 所有星系的尘带共享亮度上限，按比例保留各自色相。 */
-private fun dustColor(tint: SkyTint, density: Float): Color4 {
-    val scale = BELT_MAX_CHANNEL / maxOf(BELT_MAX_CHANNEL, tint.red, tint.green, tint.blue)
-    return Color4(tint.red * scale, tint.green * scale, tint.blue * scale, BELT_MAX_ALPHA * density.coerceIn(0f, 1f))
-}
-
 /**
  * 一条轨道线的样式（颜色 + 线宽）：与实际几何分开，便于单测，也避免"锁定"这件事
  * 散落在渲染层的三元表达式里。
@@ -125,116 +119,175 @@ fun createOrbitRingMeshModel(
     paths: List<OrbitRingPath>,
     radiusM: Float,
 ): MeshModel {
-    val positions = ArrayList<Vector3>()
-    val normals = ArrayList<Vector3>()
-    val colors = ArrayList<Color4>()
-    val uvs = ArrayList<Vector2>()
-    val indices = ArrayList<Int>()
+    val buffer = OrbitRingBuffer(includeNormals = true)
+    buffer.build(paths, radiusM)
+    return buffer.toModel()
+}
 
-    if (paths.isEmpty() || !radiusM.isFinite() || radiusM <= 0f) {
-        return emptyRingMesh(positions, normals, colors, uvs, indices)
+/**
+ * 场景线程轮流写入各组轨道的暂存区。普通模型和动态流共用同一套闭环、断口及带状尘埃算法。
+ * 有效范围由 vertexCount 和 indexCount 限定，缩短时不上传尾部旧数据。
+ */
+internal class OrbitRingBuffer(private val includeNormals: Boolean = false) {
+    var vertices = FloatArray(0)
+        private set
+    var indices = IntArray(0)
+        private set
+    var vertexCount = 0
+        private set
+    var indexCount = 0
+        private set
+    private val normals = if (includeNormals) ArrayList<Vector3>() else null
+
+    /** 与 DynamicSkyMesh 一致，每顶点依次写 XYZ、RGBA、UV。 */
+    private fun vertex(direction: Vec3, x: Float, y: Float, z: Float, path: OrbitRingPath, fade: Float) {
+        var offset = vertexCount * STRIDE
+        if (offset + STRIDE > vertices.size) vertices = vertices.copyOf(maxOf(256 * STRIDE, vertices.size * 2))
+        val tint = path.tint
+        val dust = path.kind != OrbitPathKind.ORBIT
+        // 所有星系的尘带共享亮度上限，按比例保留各自色相。
+        val scale = if (dust) BELT_MAX_CHANNEL / maxOf(BELT_MAX_CHANNEL, tint.red, tint.green, tint.blue) else 1f
+        vertices[offset++] = x
+        vertices[offset++] = y
+        vertices[offset++] = z
+        vertices[offset++] = tint.red * scale
+        vertices[offset++] = tint.green * scale
+        vertices[offset++] = tint.blue * scale
+        vertices[offset++] = (if (dust) BELT_MAX_ALPHA else 1f) * fade.coerceIn(0f, 1f)
+        vertices[offset++] = 0.5f
+        vertices[offset] = 0.5f
+        normals?.add(Vector3(-direction.x, -direction.y, -direction.z))
+        vertexCount++
     }
 
-    val minSegmentDot = cos(Math.toRadians(MAX_RING_SEGMENT_DEGREES.toDouble())).toFloat()
-
-    var previousRow = -1
-    var previousColumns = 0
-    paths.forEach { path ->
-        if (path.kind == OrbitPathKind.BELT_ROW) {
-            // 相邻径向采样只共享一条边。即便带宽小于一个像素也没有多圈重复加亮。
-            val columns = path.directions.size - 1
-            val row = positions.size
-            for (i in 0 until columns) {
-                val d = path.directions[i]
-                positions += Vector3(d.x * radiusM, d.y * radiusM, d.z * radiusM)
-                normals += Vector3(-d.x, -d.y, -d.z)
-                colors += dustColor(path.tint, path.fades[i])
-                uvs += Vector2(0.5f, 0.5f)
-                if (previousRow < 0 || previousColumns != columns) continue
-                val next = (i + 1) % columns
-                indices += previousRow + i
-                indices += row + i
-                indices += row + next
-                indices += previousRow + i
-                indices += row + next
-                indices += previousRow + next
-            }
-            previousRow = row
-            previousColumns = columns
-            return@forEach
-        }
-        previousRow = -1
-        // 线宽逐条算：锁定目标那条更粗（`orbitRingStyleOf`）。坏参数只让这一条不画，
-        // 不要让它把整层线都吃掉。
-        val halfWidthM = (radiusM * tan(Math.toRadians(path.halfWidthDegrees.toDouble()))).toFloat()
-        if (!halfWidthM.isFinite() || halfWidthM <= 0f) return@forEach
-        val count = minOf(path.directions.size, path.fades.size)
-        if (count < 2) return@forEach
-
-        // 相邻段共享左右顶点。两段法线的平分线给出圆滑接缝，断口只用有效一侧。
-        // 闭环末点复用起点，遇到共面投影折返时不把相反的左右边接成交叉带。
-        val last = count - 1
-        val closed = path.directions.first() == path.directions[last] && path.fades.first() == path.fades[last]
-        fun sideAt(i: Int): Vec3? {
-            if (i !in 0 until last || (path.fades[i] <= 0f && path.fades[i + 1] <= 0f)) return null
-            val start = path.directions[i]
-            val end = path.directions[i + 1]
-            if (Vec3.dot(start, end) < minSegmentDot) return null
-            return unitOf(Vec3.cross(start, end))
-        }
-        fun pair(i: Int, side: Vec3): Int {
-            val base = positions.size
-            val direction = path.directions[i]
-            val fade = path.fades[i]
-            val color = if (path.kind == OrbitPathKind.BELT_EDGE) {
-                dustColor(path.tint, fade)
-            } else {
-                Color4(path.tint.red, path.tint.green, path.tint.blue, fade.coerceIn(0f, 1f))
-            }
-            addRingVertex(positions, normals, colors, uvs, direction, side, halfWidthM, radiusM, color, +1f)
-            addRingVertex(positions, normals, colors, uvs, direction, side, halfWidthM, radiusM, color, -1f)
-            return base
-        }
-        var previous = if (closed) sideAt(last - 1) else null
-        var startPair = -1
-        var seamPair = -1
-        for (i in 0..last) {
-            val next = sideAt(i)
-            val incoming = previous
-            val join = if (incoming != null && next != null && Vec3.dot(incoming, next) > -0.9f) {
-                unitOf(incoming + next)
-            } else null
-            val endPair = when {
-                i == last && seamPair >= 0 -> seamPair
-                join != null -> pair(i, join)
-                i > 0 && incoming != null -> pair(i, incoming)
-                else -> -1
-            }
-            if (i == 0 && join != null) seamPair = endPair
-            if (startPair >= 0 && endPair >= 0) {
-                indices += startPair
-                indices += endPair
-                indices += endPair + 1
-                indices += startPair
-                indices += endPair + 1
-                indices += startPair + 1
-            }
-            startPair = when {
-                next == null -> -1
-                join != null -> endPair
-                else -> pair(i, next)
-            }
-            previous = next
-        }
+    private fun index(value: Int) {
+        if (indexCount == indices.size) indices = indices.copyOf(maxOf(768, indices.size * 2))
+        indices[indexCount++] = value
     }
 
-    return MeshModel(
-        positions = positions,
-        triangleIndices = indices,
-        normals = normals,
-        colors = colors,
-        uv0 = uvs,
+    /** 仅首建或平台不支持动态流时走完整模型。 */
+    fun toModel(): MeshModel = MeshModel(
+        positions = List(vertexCount) { i ->
+            val j = i * STRIDE
+            Vector3(vertices[j], vertices[j + 1], vertices[j + 2])
+        },
+        triangleIndices = List(indexCount) { indices[it] },
+        normals = requireNotNull(normals).toList(),
+        colors = List(vertexCount) { i ->
+            val j = i * STRIDE + 3
+            Color4(vertices[j], vertices[j + 1], vertices[j + 2], vertices[j + 3])
+        },
+        uv0 = List(vertexCount) { Vector2(0.5f, 0.5f) },
     )
+
+    /** 顶点数相同也可能在不同位置断开。逐项比较已安装的独立索引快照。 */
+    fun sameIndices(previous: IntArray?): Boolean {
+        if (previous == null || previous.size != indexCount) return false
+        for (i in previous.indices) if (indices[i] != previous[i]) return false
+        return true
+    }
+
+    fun build(paths: List<OrbitRingPath>, radiusM: Float) {
+        vertexCount = 0
+        indexCount = 0
+        normals?.clear()
+        if (paths.isEmpty() || !radiusM.isFinite() || radiusM <= 0f) return
+        val minSegmentDot = cos(Math.toRadians(MAX_RING_SEGMENT_DEGREES.toDouble())).toFloat()
+
+        var previousRow = -1
+        var previousColumns = 0
+        paths.forEach { path ->
+            if (path.kind == OrbitPathKind.BELT_ROW) {
+                // 相邻径向采样只共享一条边。即便带宽小于一个像素也没有多圈重复加亮。
+                val columns = path.directions.size - 1
+                val row = vertexCount
+                for (i in 0 until columns) {
+                    val d = path.directions[i]
+                    vertex(d, d.x * radiusM, d.y * radiusM, d.z * radiusM, path, path.fades[i])
+                    if (previousRow < 0 || previousColumns != columns) continue
+                    val next = (i + 1) % columns
+                    index(previousRow + i)
+                    index(row + i)
+                    index(row + next)
+                    index(previousRow + i)
+                    index(row + next)
+                    index(previousRow + next)
+                }
+                previousRow = row
+                previousColumns = columns
+                return@forEach
+            }
+            previousRow = -1
+            // 线宽逐条算：锁定目标那条更粗（`orbitRingStyleOf`）。坏参数只让这一条不画，
+            // 不要让它把整层线都吃掉。
+            val halfWidthM = (radiusM * tan(Math.toRadians(path.halfWidthDegrees.toDouble()))).toFloat()
+            if (!halfWidthM.isFinite() || halfWidthM <= 0f) return@forEach
+            val count = minOf(path.directions.size, path.fades.size)
+            if (count < 2) return@forEach
+
+            // 相邻段共享左右顶点。两段法线的平分线给出圆滑接缝，断口只用有效一侧。
+            // 闭环末点复用起点，遇到共面投影折返时不把相反的左右边接成交叉带。
+            val last = count - 1
+            val closed = path.directions.first() == path.directions[last] && path.fades.first() == path.fades[last]
+            fun sideAt(i: Int): Vec3? {
+                if (i !in 0 until last || (path.fades[i] <= 0f && path.fades[i + 1] <= 0f)) return null
+                val start = path.directions[i]
+                val end = path.directions[i + 1]
+                if (Vec3.dot(start, end) < minSegmentDot) return null
+                return unitOf(Vec3.cross(start, end))
+            }
+            fun pair(i: Int, side: Vec3): Int {
+                val base = vertexCount
+                val direction = path.directions[i]
+                val fade = path.fades[i]
+                val x = direction.x * radiusM
+                val y = direction.y * radiusM
+                val z = direction.z * radiusM
+                val dx = side.x * halfWidthM
+                val dy = side.y * halfWidthM
+                val dz = side.z * halfWidthM
+                vertex(direction, x + dx, y + dy, z + dz, path, fade)
+                vertex(direction, x - dx, y - dy, z - dz, path, fade)
+                return base
+            }
+            var previous = if (closed) sideAt(last - 1) else null
+            var startPair = -1
+            var seamPair = -1
+            for (i in 0..last) {
+                val next = sideAt(i)
+                val incoming = previous
+                val join = if (incoming != null && next != null && Vec3.dot(incoming, next) > -0.9f) {
+                    unitOf(incoming + next)
+                } else null
+                val endPair = when {
+                    i == last && seamPair >= 0 -> seamPair
+                    join != null -> pair(i, join)
+                    i > 0 && incoming != null -> pair(i, incoming)
+                    else -> -1
+                }
+                if (i == 0 && join != null) seamPair = endPair
+                if (startPair >= 0 && endPair >= 0) {
+                    index(startPair)
+                    index(endPair)
+                    index(endPair + 1)
+                    index(startPair)
+                    index(endPair + 1)
+                    index(startPair + 1)
+                }
+                startPair = when {
+                    next == null -> -1
+                    join != null -> endPair
+                    else -> pair(i, next)
+                }
+                previous = next
+            }
+        }
+
+    }
+
+    companion object {
+        const val STRIDE = 9
+    }
 }
 
 /**
@@ -465,55 +518,9 @@ const val ORBIT_LINE_LOCKED_HALF_WIDTH_DEG = 0.09f
  */
 private const val MAX_RING_SEGMENT_DEGREES = 6f
 
-/** 空网格（入参非法时的降级结果：这一帧不画线，不影响其它图层）。 */
-private fun emptyRingMesh(
-    positions: ArrayList<Vector3>,
-    normals: ArrayList<Vector3>,
-    colors: ArrayList<Color4>,
-    uvs: ArrayList<Vector2>,
-    indices: ArrayList<Int>,
-): MeshModel =
-    MeshModel(
-        positions = positions,
-        triangleIndices = indices,
-        normals = normals,
-        colors = colors,
-        uv0 = uvs,
-    )
-
 /** 单位化；零向量 / 非有限值返回 `null`（只让这一小段不画，不要崩渲染循环）。 */
 private fun unitOf(vector: Vec3): Vec3? {
     val length = sqrt(vector.x * vector.x + vector.y * vector.y + vector.z * vector.z)
     if (!length.isFinite() || length < 1e-6f) return null
     return Vec3(vector.x / length, vector.y / length, vector.z / length)
-}
-
-/**
- * 写入一个外沿（`sign = +1`）或内沿（`sign = -1`）顶点。
- *
- * @param color 线性颜色与顶点覆盖率
- */
-private fun addRingVertex(
-    positions: MutableList<Vector3>,
-    normals: MutableList<Vector3>,
-    colors: MutableList<Color4>,
-    uvs: MutableList<Vector2>,
-    direction: Vec3,
-    side: Vec3,
-    halfWidthM: Float,
-    radiusM: Float,
-    color: Color4,
-    sign: Float,
-) {
-    val offset = sign * halfWidthM
-    positions +=
-        Vector3(
-            direction.x * radiusM + side.x * offset,
-            direction.y * radiusM + side.y * offset,
-            direction.z * radiusM + side.z * offset,
-        )
-    // 朝向球心：从房间内部任何角度看都是正面（与星点 / 天体 impostor 同约定）
-    normals += Vector3(-direction.x, -direction.y, -direction.z)
-    colors += color
-    uvs += Vector2(0.5f, 0.5f)
 }

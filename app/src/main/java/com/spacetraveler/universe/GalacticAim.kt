@@ -1,8 +1,6 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
-import com.spacetraveler.platform.toVec3
-import com.spacetraveler.universe.adapter.celestialDirection
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -69,10 +67,10 @@ fun galacticToEquatorialDirection(galacticLongitudeDeg: Float, galacticLatitudeD
     val rightAscensionDeg = ((rawRightAscensionDeg % 360.0) + 360.0) % 360.0
 
     // `celestialDirection` 属于星点 mesh 的适配层（返回 SDK 类型），这里转成本项目的 Vec3
-    return celestialDirection(
+    return celestialUnitDirection(
         raHours = (rightAscensionDeg / HOURS_TO_DEGREES).toFloat(),
         decDegrees = declinationDeg.toFloat(),
-    ).toVec3()
+    )
 }
 
 /**

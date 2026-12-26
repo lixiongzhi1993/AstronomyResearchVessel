@@ -33,6 +33,7 @@ import com.spacetraveler.window.shape.MeshTriangle3
 import com.spacetraveler.window.shape.PlaneTriangle
 import com.spacetraveler.window.shape.Point2
 import com.spacetraveler.window.shape.Point3
+import com.spacetraveler.window.shape.PortholeSolid
 import com.spacetraveler.window.shape.buildFrameBandTriangles
 import com.spacetraveler.window.shape.buildPortholeSolid
 import com.spacetraveler.window.shape.triangulateSimplePolygon
@@ -93,6 +94,32 @@ class PortholeVisual private constructor(
     private val fillMaterials = HashMap<FillTone, Material>()
     private val outlineMaterials = HashMap<FillTone, Material>()
     internal var returningMeshes: WindowMeshTransfer<MeshResource>? = null
+
+    private var preparing: InitialWindowMeshes<MeshResource>? = null
+    private var initial: WindowMeshTransfer<MeshResource>? = null
+
+    /** 只在首装阶段开始准备。即使揭幕已超时，也只轮询原任务，不能同步重建一份。 */
+    internal fun awaitInitialMeshes(record: PortholeRecord, staging: Boolean): Boolean {
+        if (record.isVirtual) {
+            clearInitialMeshes()
+            return true
+        }
+        if (returningMeshes != null || initial != null || face != null || (!staging && preparing == null)) return true
+        val request = preparing ?: initialWindowMeshes().also { preparing = it }
+        val result = request.poll(record) ?: return false
+        preparing = null
+        initial = result.onFailure {
+            Log.w(TAG_PORTHOLE_RENDER, "WINDOW-PREP: 网格创建失败，恢复按需创建 id=$recordId", it)
+        }.getOrNull()
+        return true
+    }
+
+    internal fun clearInitialMeshes() {
+        preparing?.clear()
+        preparing = null
+        initial?.clear()
+        initial = null
+    }
 
     internal fun transferMeshes(destination: WindowMeshTransfer<MeshResource>) {
         face?.transferTo(destination)
@@ -318,6 +345,7 @@ class PortholeVisual private constructor(
      * 关完一律置 `null` / `clear()`，重复调用只剩判空。
      */
     fun destroy() {
+        clearInitialMeshes()
         // ① 实体先离场：`destroy()` 连同子树一起销毁（窗面 / 边框 / 轮廓线 / 小球）
         runCatching { root.destroy() }
         // ② 网格归还：面 / 边 / 轮廓各一份，小球共用 `handleMesh`
@@ -396,7 +424,7 @@ class PortholeVisual private constructor(
      * @param mode 窗面形态（虚拟 / 玻璃 / Portal）
      */
     private fun updateFace(outline: List<Point2>, anchor: Point2, mode: FaceMode, tone: FillTone) {
-        val triangles = perfTrace("ST/windowTriangulate") { relativeTo(triangulateSimplePolygon(outline), anchor) }
+        val triangles = perfTrace("ST/windowTriangulate") { localWindowFace(outline, anchor) }
         if (triangles.isEmpty()) {
             face?.hide()
             lastFaceTone = null
@@ -410,7 +438,7 @@ class PortholeVisual private constructor(
                 PortholeSurface.createOrNull(
                     parent = root,
                     name = "PortholeFace_$recordId",
-                    returning = returningMeshes,
+                    returning = initial ?: returningMeshes,
                     triangles = triangles,
                     material = faceMaterialFor(mode, tone),
                     localPositionM = Vector3(0f, 0f, FACE_OFFSET_M),
@@ -777,17 +805,9 @@ class PortholeVisual private constructor(
     }
 
     private fun updateBand(outline: List<Point2>, anchor: Point2, style: PortholeStyle) {
-        val solid = perfTrace("ST/windowSolid") {
-            buildPortholeSolid(
-                outline = outline,
-                bandWidthM = style.thickness.bandWidthM,
-                depthM = FRAME_DEPTH_M,
-                glassInsetM = GLASS_RECESS_M,
-                profile = style.profile,
-            )
-        }
+        val solid = perfTrace("ST/windowSolid") { windowSolid(outline, style) }
         face?.entity?.components?.get(TransformComponent::class.java)?.setPosition(Vector3(0f, 0f, solid.glassZ))
-        val triangles = relativeToSolid(solid.frame, anchor)
+        val triangles = localWindowBand(solid, anchor)
         if (triangles.isEmpty()) {
             band?.hide()
             return
@@ -800,7 +820,7 @@ class PortholeVisual private constructor(
                 PortholeSurface.createSolidOrNull(
                     parent = root,
                     name = "PortholeBand_$recordId",
-                    returning = returningMeshes,
+                    returning = initial ?: returningMeshes,
                     triangles = triangles,
                     material = material,
                     localPositionM = Vector3(0f, 0f, BAND_OFFSET_M),
@@ -972,6 +992,22 @@ private const val REAL_FACE_MATERIAL_KEY = "real-portal-face"
 
 /** 离墙后的玻璃窗面在缓存里的键。 */
 private const val DETACHED_GLASS_MATERIAL_KEY = "detached-glass-face"
+
+/** 准备与装配共用同一套局部几何，复用时逐三角形核对。 */
+internal fun localWindowFace(outline: List<Point2>, anchor: Point2): List<PlaneTriangle> =
+    relativeTo(triangulateSimplePolygon(outline), anchor)
+
+internal fun windowSolid(outline: List<Point2>, style: PortholeStyle): PortholeSolid =
+    buildPortholeSolid(
+        outline = outline,
+        bandWidthM = style.thickness.bandWidthM,
+        depthM = FRAME_DEPTH_M,
+        glassInsetM = GLASS_RECESS_M,
+        profile = style.profile,
+    )
+
+internal fun localWindowBand(solid: PortholeSolid, anchor: Point2): List<MeshTriangle3> =
+    relativeToSolid(solid.frame, anchor)
 
 /** 平面坐标 → 相对锚点的局部坐标（米）。 */
 private fun relativeTo(triangles: List<PlaneTriangle>, anchor: Point2): List<PlaneTriangle> =

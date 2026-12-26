@@ -94,6 +94,7 @@ class TerrainSurfacePainter(
      * 不是全局一份地球值。构造一次，热循环只读。
      */
     private val atmosphere = AtmosphereProfile.of(body)
+    private val albedo = RockyAlbedo(body, appearance)
 
     /**
      * 云的合成器（一颗天体一个，构造一次）。
@@ -117,7 +118,7 @@ class TerrainSurfacePainter(
      */
     private val daySky =
         SkyOptics.applyOvercast(
-            GroundSkyPalette.daySkyOf(body.climate),
+            GroundSkyPalette.daySkyOf(body),
             SkyOptics.overcastOf(atmosphere.cloudCoverage01),
         )
 
@@ -310,11 +311,7 @@ class TerrainSurfacePainter(
     ): Boolean {
         val usesRealAlbedo = field.albedoInto(x, y, z, texelGroundM, out)
         if (!usesRealAlbedo) {
-            SurfaceColorizer.biomeColorInto(
-                heightRatio = heightM / field.amplitudeM,
-                appearance = appearance,
-                out = out,
-            )
+            albedo.sampleInto(x, y, z, heightM / field.amplitudeM, out)
         }
         return usesRealAlbedo
     }

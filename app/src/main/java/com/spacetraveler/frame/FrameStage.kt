@@ -224,6 +224,11 @@ enum class FrameStage(
         titleZh = "全息星图",
         why = "必须排在抵达 / 超巡之后：抵达那一帧 location 才刚更新，排前面标记会晚一帧落到新星系",
     ),
+    ORBIT_COMMIT(
+        tracingId = "orbitCommit",
+        titleZh = "轨道网格交接",
+        why = "在超巡、抵达和星图切换后领取仍属于当前行星系的投影。即使船停下也要交付最后一次更新。",
+    ),
     UPDATE_NAV_SPHERE(
         tracingId = "updateNavSphere",
         titleZh = "导航球",

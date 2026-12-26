@@ -1,5 +1,7 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.planet.SurfaceStyle
+
 /**
  * **太阳系预设**：手写的 [`PlanetarySystem`]，作为行星系内导航系统的样本。
  *
@@ -100,6 +102,8 @@ object SolarSystem {
     private val MOON_SEEDS: List<MoonSeed> =
         listOf(
             MoonSeed(
+                catalogKey = "earth/luna",
+                style = SurfaceStyle.R2,
                 name = "月球",
                 parentName = "地球",
                 orbitRadiusAu = 384_400.0 / 149_597_870.7,
@@ -121,6 +125,8 @@ object SolarSystem {
      * @param albedo 反照率（0–1，邦德反照率）
      */
     private data class PlanetSeed(
+        val catalogKey: String,
+        val style: SurfaceStyle,
         val name: String,
         val kind: PlanetKind,
         val semiMajorAxisAu: Double,
@@ -137,6 +143,7 @@ object SolarSystem {
          */
         fun toPlanet(): Planet =
             Planet(
+                surface = PlanetSurfaceRules.catalog("$ID/planet/$catalogKey", style, name.hashCode().toLong()),
                 name = name,
                 kind = kind,
                 semiMajorAxisAu = semiMajorAxisAu,
@@ -171,6 +178,8 @@ object SolarSystem {
      * @param orbitalPeriodDays 绕母行星的公转周期（天）
      */
     private data class MoonSeed(
+        val catalogKey: String,
+        val style: SurfaceStyle,
         val name: String,
         val parentName: String,
         val orbitRadiusAu: Double,
@@ -188,6 +197,7 @@ object SolarSystem {
          */
         fun toMoon(): Moon =
             Moon(
+                surface = PlanetSurfaceRules.catalog("$ID/moon/$catalogKey", style, celestialBodySeedOf("$ID/moon/$name")),
                 name = name,
                 parentName = parentName,
                 orbitRadiusAu = orbitRadiusAu,
@@ -240,20 +250,20 @@ object SolarSystem {
      */
     private val PLANET_SEEDS: List<PlanetSeed> =
         listOf(
-            PlanetSeed("水星", PlanetKind.TERRESTRIAL, 0.3871, 0.3829, 0.0553, 0.088),
-            PlanetSeed("金星", PlanetKind.TERRESTRIAL, 0.7233, 0.9499, 0.8150, 0.760),
-            PlanetSeed("地球", PlanetKind.TERRESTRIAL, EARTH_SEMI_MAJOR_AXIS_AU, 1.0, 1.0, 0.306),
-            PlanetSeed("火星", PlanetKind.TERRESTRIAL, 1.5237, 0.5320, 0.1070, 0.250),
+            PlanetSeed("mercury", SurfaceStyle.R1, "水星", PlanetKind.TERRESTRIAL, 0.3871, 0.3829, 0.0553, 0.088),
+            PlanetSeed("venus", SurfaceStyle.C1, "金星", PlanetKind.TERRESTRIAL, 0.7233, 0.9499, 0.8150, 0.760),
+            PlanetSeed("earth", SurfaceStyle.O1, "地球", PlanetKind.TERRESTRIAL, EARTH_SEMI_MAJOR_AXIS_AU, 1.0, 1.0, 0.306),
+            PlanetSeed("mars", SurfaceStyle.R3, "火星", PlanetKind.TERRESTRIAL, 1.5237, 0.5320, 0.1070, 0.250),
             // ── 小行星带（谷神星在最外侧，1 AU 处的小行星带在 2.2–3.2 AU） ──
-            PlanetSeed("谷神星", PlanetKind.DWARF_PLANET, 2.7665, 0.0738, 1.6e-4, 0.090),
-            PlanetSeed("木星", PlanetKind.GAS_GIANT, 5.2044, 11.209, 317.80, 0.503),
-            PlanetSeed("土星", PlanetKind.GAS_GIANT, 9.5826, 9.4490, 95.160, 0.342),
-            PlanetSeed("天王星", PlanetKind.ICE_GIANT, 19.201, 4.0070, 14.540, 0.300),
-            PlanetSeed("海王星", PlanetKind.ICE_GIANT, 30.070, 3.8830, 17.150, 0.290),
+            PlanetSeed("ceres", SurfaceStyle.S1, "谷神星", PlanetKind.DWARF_PLANET, 2.7665, 0.0738, 1.6e-4, 0.090),
+            PlanetSeed("jupiter", SurfaceStyle.G4, "木星", PlanetKind.GAS_GIANT, 5.2044, 11.209, 317.80, 0.503),
+            PlanetSeed("saturn", SurfaceStyle.G3, "土星", PlanetKind.GAS_GIANT, 9.5826, 9.4490, 95.160, 0.342),
+            PlanetSeed("uranus", SurfaceStyle.G1, "天王星", PlanetKind.ICE_GIANT, 19.201, 4.0070, 14.540, 0.300),
+            PlanetSeed("neptune", SurfaceStyle.G2, "海王星", PlanetKind.ICE_GIANT, 30.070, 3.8830, 17.150, 0.290),
             // ── 柯伊伯带（矮行星，按半长轴升序） ──
-            PlanetSeed("冥王星", PlanetKind.DWARF_PLANET, 39.482, 0.1865, 2.18e-3, 0.520),
-            PlanetSeed("妊神星", PlanetKind.DWARF_PLANET, 43.13, 0.1224, 6.7e-4, 0.510),
-            PlanetSeed("鸟神星", PlanetKind.DWARF_PLANET, 45.79, 0.1122, 5.2e-4, 0.810),
-            PlanetSeed("阋神星", PlanetKind.DWARF_PLANET, 67.78, 0.1825, 2.76e-3, 0.960),
+            PlanetSeed("pluto", SurfaceStyle.I6, "冥王星", PlanetKind.DWARF_PLANET, 39.482, 0.1865, 2.18e-3, 0.520),
+            PlanetSeed("haumea", SurfaceStyle.I1, "妊神星", PlanetKind.DWARF_PLANET, 43.13, 0.1224, 6.7e-4, 0.510),
+            PlanetSeed("makemake", SurfaceStyle.I3, "鸟神星", PlanetKind.DWARF_PLANET, 45.79, 0.1122, 5.2e-4, 0.810),
+            PlanetSeed("eris", SurfaceStyle.I3, "阋神星", PlanetKind.DWARF_PLANET, 67.78, 0.1825, 2.76e-3, 0.960),
         )
 }

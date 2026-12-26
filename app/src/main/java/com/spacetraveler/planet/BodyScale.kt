@@ -41,11 +41,23 @@ data class BodyScale(
     val hasAtmosphere: Boolean,
     val seed: Long,
     val climate: SurfaceClimate = SurfaceClimate.TEMPERATE,
+    /** 可选外观记录；旧 seed 继续定位地形、环和专属资产。 */
+    val surface: SurfaceIdentity? = null,
+    /** 可见光散射层。没有分配资料的旧调用点沿用气候配色。 */
+    val scattering: LimbScattering? = null,
+    /** 已有着陆地貌使用的旧气候，避免修正大气时重排撞击坑或沙丘。 */
+    val reliefClimate: SurfaceClimate = climate,
 ) {
     init {
         require(radiusM > 0.0) { "天体半径必须为正：$radiusM" }
         require(radiusM.isFinite()) { "天体半径必须是有限值：$radiusM" }
     }
+
+    /** 只供外观采样。高度场与已有资源仍使用 [seed]。 */
+    val appearanceSeed: Long get() = surface?.seed ?: seed
+
+    /** 图集按完整路径隔离，旧天体仍能只按种子查找。 */
+    val skinKey: String = surface?.let { "${it.bodyId}/${it.style.name}/$seed" } ?: "v1/$seed"
 
     /** 半径（千米），只用于日志与面板文案 —— 计算一律走 [radiusM]。 */
     val radiusKm: Double get() = radiusM / 1_000.0
@@ -144,6 +156,9 @@ data class BodyScale(
             hasAtmosphere: Boolean,
             seed: Long,
             climate: SurfaceClimate = SurfaceClimate.TEMPERATE,
+            surface: SurfaceIdentity? = null,
+            scattering: LimbScattering? = null,
+            reliefClimate: SurfaceClimate = climate,
         ): BodyScale =
             BodyScale(
                 radiusM = radiusEarth * EARTH_RADIUS_M,
@@ -151,6 +166,9 @@ data class BodyScale(
                 hasAtmosphere = hasAtmosphere,
                 seed = seed,
                 climate = climate,
+                surface = surface,
+                scattering = scattering,
+                reliefClimate = reliefClimate,
             )
     }
 }

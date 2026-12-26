@@ -2,12 +2,14 @@ package com.spacetraveler.surface
 
 import com.spacetraveler.celestial.appearance.PlanetAppearance
 import com.spacetraveler.celestial.appearance.PlanetPreset
+import com.spacetraveler.celestial.color.LinearColor
 import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.math.MutableLinearRgb
 import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.planet.PlanetSurfaceKind
 import com.spacetraveler.planet.SurfaceClimate
-import com.spacetraveler.planet.SurfaceClimateRules
+import com.spacetraveler.planet.SurfaceRegime
+import com.spacetraveler.planet.SurfaceStyle
 
 /**
  * 父项目的天体 → `celestial` 的**外观配方**（唯一的映射入口）。
@@ -19,7 +21,7 @@ import com.spacetraveler.planet.SurfaceClimateRules
  * 同一个预设号在不同带里就会给出不同的颜色 —— 跨带切换时画面会跳（历史上已经因为
  * "远处条带、近处条纹"两套公式踩过一次，见 `SphereProxy.buildBandedShell` 的注释）。
  *
- * ## 预设与种子怎么选
+ * ## 未带外观记录时的兼容预设
  *
  * | 输入 | 预设 | 理由 |
  * | --- | --- | --- |
@@ -33,7 +35,7 @@ import com.spacetraveler.planet.SurfaceClimateRules
  * 判据是 [BodyScale.climate]（由 `SurfaceClimateRules.of` 从温度 / 反照率算出来），
  * **不是** `hasAtmosphere`：火星有大气，但它不是"湿的"（2026-11-18 用户反馈的根因）。
  *
- * 种子一律取 [BodyScale.seed]：同一天体在 T1 / T2 / 顶点色 / 曲壳光栅四条路径上必须同貌。
+ * 有外观记录时统一读 [BodyScale.appearanceSeed] 和分型色板，地形采样仍用旧种子。
  */
 object PlanetAppearanceSource {
 
@@ -41,10 +43,65 @@ object PlanetAppearanceSource {
      * 一颗天体的外观配方。
      *
      * @param kind 表面类别（由 `PlanetLanding.surfaceKindOf` 从生成侧映射过来）
-     * @param body 天体尺度；只读 `hasAtmosphere` / `climate` / `seed`，半径不参与配方
+     * @param body 天体尺度；分型在生成侧已完成，渲染器不二次选择
      * @return 该天体的完整外观配方（色板 / 海平面 / 带纹 / 大气 / 光照）
      */
-    fun appearanceOf(kind: PlanetSurfaceKind, body: BodyScale): PlanetAppearance =
+    fun appearanceOf(kind: PlanetSurfaceKind, body: BodyScale): PlanetAppearance {
+        val style = body.surface?.style ?: return legacy(kind, body)
+        val gas = kind != PlanetSurfaceKind.ROCKY
+        // 降落时有些调用方会在气巨上请求岩质代理，不能给它塞四槽气体色板。
+        if (gas != (style.regime == SurfaceRegime.GIANT)) return legacy(kind, body)
+        val palette = palettes.getValue(style)
+        val seed = body.appearanceSeed
+        if (gas) {
+            val preset = if (kind == PlanetSurfaceKind.ICE_GIANT) PlanetPreset.ICE_GIANT else PlanetPreset.GAS_GIANT
+            val base = PlanetAppearance.of(preset, seed).copy(palette = palette)
+            return when (style) {
+                SurfaceStyle.G1 -> base.copy(bandFrequency = 4.0, bandTurbulence = 0.55, stormStrength = 0.08)
+                SurfaceStyle.G2 -> base.copy(bandFrequency = 9.0, bandTurbulence = 1.2, stormStrength = 0.86)
+                SurfaceStyle.G3 -> base.copy(bandFrequency = 14.0, bandTurbulence = 0.8, stormStrength = 0.20)
+                SurfaceStyle.G4 -> base.copy(bandFrequency = 6.5, bandTurbulence = 1.8, stormStrength = 0.95)
+                SurfaceStyle.G5 -> base.copy(bandFrequency = 5.0, bandTurbulence = 2.0, stormStrength = 0.45)
+                SurfaceStyle.G6 -> base.copy(bandFrequency = 3.5, bandTurbulence = 1.4, stormStrength = 0.30)
+                else -> error("缺少巨行星外观 $style")
+            }
+        }
+        val preset = when {
+            style == SurfaceStyle.O1 || style == SurfaceStyle.O2 -> PlanetPreset.EARTHLIKE
+            style == SurfaceStyle.C1 -> PlanetPreset.DESERT
+            !body.hasAtmosphere -> PlanetPreset.MOON
+            else -> PlanetPreset.MARTIAN
+        }
+        val base = PlanetAppearance.of(preset, seed)
+        return base.copy(
+            palette = palette,
+            seaLevel = when (style) {
+                SurfaceStyle.O1 -> base.seaLevel
+                SurfaceStyle.O2 -> 0.56
+                else -> 0.0
+            },
+            cloudCoverage = when {
+                !body.hasAtmosphere -> 0.0
+                style == SurfaceStyle.C1 -> 0.93
+                style == SurfaceStyle.O3 -> 0.28
+                style.regime == SurfaceRegime.MOLTEN -> 0.0
+                else -> base.cloudCoverage
+            },
+        )
+    }
+
+    /** sRGB 转线性光只做一次。暗涡和亮涡分开取色，沿用既有气体着色器槽位。 */
+    private val palettes = SurfaceStyle.entries.associateWith { style ->
+        val colors = style.srgb.map { LinearColor.fromSrgb255(it shr 16, it shr 8 and 255, it and 255) }
+        if (style.regime == SurfaceRegime.GIANT) {
+            listOf(colors[1], colors[2], colors[4], colors[if (style == SurfaceStyle.G2) 0 else 3])
+        } else {
+            colors
+        }
+    }
+
+    /** 旧存档、独立探针和没有完整系统身份的天体沿用 v1。 */
+    private fun legacy(kind: PlanetSurfaceKind, body: BodyScale): PlanetAppearance =
         when (kind) {
             PlanetSurfaceKind.GAS_GIANT -> PlanetAppearance.of(PlanetPreset.GAS_GIANT, body.seed)
             PlanetSurfaceKind.ICE_GIANT -> PlanetAppearance.of(PlanetPreset.ICE_GIANT, body.seed)

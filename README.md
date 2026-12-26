@@ -4,7 +4,7 @@
 
 AstronomyResearchVessel 是一款面向家庭的混合现实天文探索应用。戴上头显，沙发和书桌还在原处，窗外却是地球的弧面。你可以把驾驶台放在手边，亲手驾驶这艘天文科考船，也可以和家人一起选好目的地，把航线交给自动驾驶。
 
-[下载 v1.0.1 安装包](https://github.com/lixiongzhi1993/AstronomyResearchVessel/releases/download/v1.0.1/AstronomyResearchVessel-v1.0.1-arm64-v8a.apk) · [版本说明与校验文件](https://github.com/lixiongzhi1993/AstronomyResearchVessel/releases/tag/v1.0.1) · [反馈问题](https://github.com/lixiongzhi1993/AstronomyResearchVessel/issues)
+[下载 v1.0.2 安装包](https://github.com/lixiongzhi1993/AstronomyResearchVessel/releases/download/v1.0.2/AstronomyResearchVessel-v1.0.2-arm64-v8a.apk) · [版本说明与校验文件](https://github.com/lixiongzhi1993/AstronomyResearchVessel/releases/tag/v1.0.2) · [反馈问题](https://github.com/lixiongzhi1993/AstronomyResearchVessel/issues)
 
 | 从地球轨道出发 | 接近火星 | 飞越土星 |
 | :---: | :---: | :---: |
@@ -14,9 +14,9 @@ AstronomyResearchVessel 是一款面向家庭的混合现实天文探索应用�
 
 ## 安装与更新
 
-本作面向 **PICO Space Pro**。下载上方 APK 并安装到头显。已安装正式版 v1.0.0 的玩家可直接覆盖安装，无需卸载旧版。
+本作面向 **PICO Space Pro**。下载上方 APK 并安装到头显。已安装正式版 v1.0.1 的玩家可直接覆盖安装，无需卸载旧版。
 
-v1.0.1 已在模拟器上验证首次安装、覆盖升级和自动驾驶前往火星。真机手势、双眼观感和帧率仍待实测。
+v1.0.2 改进了动态天空、舷窗加载和跨星系飞行，修复长关键帧视频定位后续播倒退等问题。模拟器已验证首次安装、覆盖升级、火星和跨团航行。真机手势、双眼观感和帧率仍待实测。详见[验证范围和已知限制](docs/testing/release-102-stability-1226/report.md)。
 
 ## 第一次飞行，去火星
 

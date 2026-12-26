@@ -144,7 +144,8 @@ class ImmersiveSystemTest {
             val target = item.flightTarget!!
             val body = item.body!!
             val expected = when (target.id) {
-                "水星", "火星" -> ImmersiveSurfaceKind.ARID
+                "水星" -> ImmersiveSurfaceKind.ROCK
+                "火星" -> ImmersiveSurfaceKind.ARID
                 "金星" -> ImmersiveSurfaceKind.CLOUD
                 "地球" -> ImmersiveSurfaceKind.OCEAN
                 "木星", "土星" -> ImmersiveSurfaceKind.GAS_GIANT

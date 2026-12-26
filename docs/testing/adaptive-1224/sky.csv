@@ -1,0 +1,14 @@
+case,key,weights,detail,image_ms,sdk_ms,wait_to_bind_s
+B,chart:group/1014/g0|r7.56|h-0.19|a271.75,generated,original,84820,2655.703,101.415
+F,chart:group/1014/g0|r7.56|h-0.19|a271.75,generated,bake,70073,2616.568,81.842
+G,chart:group/1014/g0|r7.56|h-0.19|a271.75,generated,disk,130,3766.665,15.997
+K,chart:group/1014/g0|r7.56|h-0.19|a271.75,generated,original,73159,3218.283,85.157
+N,chart:group/1014/g0|r7.56|h-0.19|a271.75,bake,bake,74016,3009.174,86.375
+O,chart:group/1014/g0|r7.56|h-0.19|a271.75,disk,disk,271,5745.112,5.892
+T,chart:group/1014/g0|r7.56|h-0.19|a271.75,generated,original,84479,2681.555,99.024
+Y,chart:group/1014/g0|r7.56|h-0.19|a271.75,bake,bake,66823,2844.134,77.12
+V,chart:group/1014/g0|r7.56|h-0.19|a271.75,disk,disk,317,6740.21,6.732
+I,chart:group/1014/g0|r7.56|h-0.19|a271.75,disk,disk,1260,5062.204,5.866
+S,chart:group/1014/g0|r7.56|h-0.19|a271.75,generated,original,91572,3413.902,107.671
+3,chart:group/1014/g0|r7.56|h-0.19|a271.75,bake,bake,111382,3489.559,121.18
+4,chart:group/1014/g0|r7.56|h-0.19|a271.75,bake,bake,100201,3093.521,119.085

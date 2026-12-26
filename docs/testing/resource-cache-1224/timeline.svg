@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 653" width="1040" height="653" role="img" aria-labelledby="title desc"><title id="title">图集何时就绪</title><desc id="desc">按日志时间对齐每条航线。图集上传完成可能早于或晚于观测距离到达。</desc>
+<rect x="0" y="0" width="1040" height="653" fill="#f7fafb" rx="12"/>
+<text x="27" y="42" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="26" text-anchor="start" font-weight="700" fill="#16384B">完整图集何时就绪</text>
+<text x="27" y="75" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="15" text-anchor="start" font-weight="400" fill="#435e71">以自动驾驶启航为 0 秒，横线终点为抵达时刻。初始时间为负说明启航前已就绪。</text>
+<line x1="32" y1="103" x2="64" y2="103" stroke="#46617a" stroke-width="6"/>
+<text x="74" y="108" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="14" text-anchor="start" font-weight="400" fill="#16384B">实际航行</text>
+<circle cx="201" cy="103" fill="#07817c" r="6" stroke="white" stroke-width="1.5"/>
+<text x="215" y="108" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="14" text-anchor="start" font-weight="400" fill="#16384B">立方图集已上传</text>
+<circle cx="393" cy="103" fill="#b9572b" r="6" stroke="white" stroke-width="1.5"/>
+<text x="407" y="108" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="14" text-anchor="start" font-weight="400" fill="#16384B">抵达前后不足 0.1 秒或更晚</text>
+<line x1="612" y1="93" x2="612" y2="112" stroke="#1f364b" stroke-width="2"/>
+<text x="626" y="108" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="14" text-anchor="start" font-weight="400" fill="#16384B">进入观测距离</text>
+<text x="235.0" y="143" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="13" text-anchor="middle" font-weight="400" fill="#516e83">0 s</text>
+<line x1="235.0" y1="153" x2="235.0" y2="592" stroke="#dde6e9" stroke-width="1"/>
+<text x="329.0" y="143" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="13" text-anchor="middle" font-weight="400" fill="#516e83">20 s</text>
+<line x1="329.0" y1="153" x2="329.0" y2="592" stroke="#dde6e9" stroke-width="1"/>
+<text x="423.0" y="143" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="13" text-anchor="middle" font-weight="400" fill="#516e83">40 s</text>
+<line x1="423.0" y1="153" x2="423.0" y2="592" stroke="#dde6e9" stroke-width="1"/>
+<text x="517.0" y="143" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="13" text-anchor="middle" font-weight="400" fill="#516e83">60 s</text>
+<line x1="517.0" y1="153" x2="517.0" y2="592" stroke="#dde6e9" stroke-width="1"/>
+<text x="611.0" y="143" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="13" text-anchor="middle" font-weight="400" fill="#516e83">80 s</text>
+<line x1="611.0" y1="153" x2="611.0" y2="592" stroke="#dde6e9" stroke-width="1"/>
+<text x="705.0" y="143" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="13" text-anchor="middle" font-weight="400" fill="#516e83">100 s</text>
+<line x1="705.0" y1="153" x2="705.0" y2="592" stroke="#dde6e9" stroke-width="1"/>
+<text x="799.0" y="143" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="13" text-anchor="middle" font-weight="400" fill="#516e83">120 s</text>
+<line x1="799.0" y1="153" x2="799.0" y2="592" stroke="#dde6e9" stroke-width="1"/>
+<text x="1008" y="143" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="15" text-anchor="end" font-weight="600" fill="#16384B">提前量</text>
+<text x="27" y="183" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="15" text-anchor="start" font-weight="700" fill="#607e8c">O</text>
+<text x="57" y="183" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="16" text-anchor="start" font-weight="400" fill="#16384B">旧包 · 谷神星</text>
+<line x1="235.0" y1="178" x2="871.65" y2="178" stroke="#46617a" stroke-width="5"/>
+<line x1="871.65" y1="167" x2="871.65" y2="189" stroke="#1f364b" stroke-width="2"/>
+<line x1="871.65" y1="178" x2="959.13" y2="178" stroke="#b9572b" stroke-width="3"/>
+<circle cx="959.13" cy="178" fill="#b9572b" r="6" stroke="white" stroke-width="1.5"/>
+<text x="1008" y="184" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" text-anchor="end" font-weight="700" fill="#b9572b">晚 18.61 s</text>
+<text x="27" y="237" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="15" text-anchor="start" font-weight="700" fill="#607e8c">P</text>
+<text x="57" y="237" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="16" text-anchor="start" font-weight="400" fill="#16384B">交付版 · 谷神星</text>
+<line x1="235.0" y1="232" x2="836.36" y2="232" stroke="#46617a" stroke-width="5"/>
+<line x1="836.36" y1="221" x2="836.36" y2="243" stroke="#1f364b" stroke-width="2"/>
+<circle cx="319.86" cy="232" fill="#07817c" r="6" stroke="white" stroke-width="1.5"/>
+<text x="1008" y="238" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" text-anchor="end" font-weight="700" fill="#07817c">109.89 s</text>
+<text x="27" y="291" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="15" text-anchor="start" font-weight="700" fill="#607e8c">M</text>
+<text x="57" y="291" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="16" text-anchor="start" font-weight="400" fill="#16384B">旧包 · 行星 c</text>
+<line x1="235.0" y1="286" x2="608.33" y2="286" stroke="#46617a" stroke-width="5"/>
+<line x1="608.33" y1="275" x2="608.33" y2="297" stroke="#1f364b" stroke-width="2"/>
+<line x1="608.33" y1="286" x2="711.84" y2="286" stroke="#b9572b" stroke-width="3"/>
+<circle cx="711.84" cy="286" fill="#b9572b" r="6" stroke="white" stroke-width="1.5"/>
+<text x="1008" y="292" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" text-anchor="end" font-weight="700" fill="#b9572b">晚 22.02 s</text>
+<text x="27" y="345" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="15" text-anchor="start" font-weight="700" fill="#607e8c">Q</text>
+<text x="57" y="345" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="16" text-anchor="start" font-weight="400" fill="#16384B">交付版 · 行星 c</text>
+<line x1="235.0" y1="340" x2="606.54" y2="340" stroke="#46617a" stroke-width="5"/>
+<line x1="606.54" y1="329" x2="606.54" y2="351" stroke="#1f364b" stroke-width="2"/>
+<circle cx="387.25" cy="340" fill="#07817c" r="6" stroke="white" stroke-width="1.5"/>
+<text x="1008" y="346" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" text-anchor="end" font-weight="700" fill="#07817c">46.66 s</text>
+<text x="27" y="399" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="15" text-anchor="start" font-weight="700" fill="#607e8c">I</text>
+<text x="57" y="399" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="16" text-anchor="start" font-weight="400" fill="#16384B">交付版 · 重访 c</text>
+<line x1="235.0" y1="394" x2="606.69" y2="394" stroke="#46617a" stroke-width="5"/>
+<line x1="606.69" y1="383" x2="606.69" y2="405" stroke="#1f364b" stroke-width="2"/>
+<circle cx="227.39" cy="394" fill="#07817c" r="6" stroke="white" stroke-width="1.5"/>
+<text x="1008" y="400" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" text-anchor="end" font-weight="700" fill="#07817c">80.70 s</text>
+<text x="27" y="453" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="15" text-anchor="start" font-weight="700" fill="#607e8c">Z</text>
+<text x="57" y="453" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="16" text-anchor="start" font-weight="400" fill="#16384B">第二轮 · 行星 b</text>
+<line x1="235.0" y1="448" x2="423.86" y2="448" stroke="#46617a" stroke-width="5"/>
+<line x1="423.86" y1="437" x2="423.86" y2="459" stroke="#1f364b" stroke-width="2"/>
+<circle cx="423.86" cy="448" fill="#b9572b" r="6" stroke="white" stroke-width="1.5"/>
+<text x="1008" y="454" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" text-anchor="end" font-weight="700" fill="#b9572b">2 ms</text>
+<text x="27" y="507" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="15" text-anchor="start" font-weight="700" fill="#607e8c">K</text>
+<text x="57" y="507" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="16" text-anchor="start" font-weight="400" fill="#16384B">第三轮 · 行星 b</text>
+<line x1="235.0" y1="502" x2="432.45" y2="502" stroke="#46617a" stroke-width="5"/>
+<line x1="432.45" y1="491" x2="432.45" y2="513" stroke="#1f364b" stroke-width="2"/>
+<circle cx="391.48" cy="502" fill="#07817c" r="6" stroke="white" stroke-width="1.5"/>
+<text x="1008" y="508" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" text-anchor="end" font-weight="700" fill="#07817c">8.72 s</text>
+<text x="27" y="561" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="15" text-anchor="start" font-weight="700" fill="#607e8c">F</text>
+<text x="57" y="561" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="16" text-anchor="start" font-weight="400" fill="#16384B">交付版 · 行星 b</text>
+<line x1="235.0" y1="556" x2="441.9" y2="556" stroke="#46617a" stroke-width="5"/>
+<line x1="441.9" y1="545" x2="441.9" y2="567" stroke="#1f364b" stroke-width="2"/>
+<line x1="441.9" y1="556" x2="441.96" y2="556" stroke="#b9572b" stroke-width="3"/>
+<circle cx="441.96" cy="556" fill="#b9572b" r="6" stroke="white" stroke-width="1.5"/>
+<text x="1008" y="562" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="17" text-anchor="end" font-weight="700" fill="#b9572b">-11 ms</text>
+<text x="27" y="628" font-family="Microsoft YaHei,Noto Sans CJK SC,sans-serif" font-size="14" text-anchor="start" font-weight="400" fill="#506878">来源  ·  PICO 模拟器 Debug 1.0.2 航线与上传日志。上传完成后仍需材质绑定和显示。</text>
+</svg>

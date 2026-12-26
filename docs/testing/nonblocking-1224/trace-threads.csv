@@ -1,0 +1,25 @@
+"section","proc","thr","cpu_ms"
+"threads","com.pico.spatial.runtime","Spatial_Main",16603
+"threads","com.spacetraveler","AndroidUI",15026
+"threads","com.pico.spatial.runtime","Thread-5",9416
+"threads","com.spacetraveler","ST-T0-EarthDisc",6391
+"threads","com.spacetraveler","hud-texture-upl",6243
+"threads","com.pico.xr.openxr_runtime","compositor",5486
+"threads","com.spacetraveler","Jit thread pool",2540
+"threads","com.spacetraveler","HeapTaskDaemon",2535
+"threads","com.spacetraveler","process-resourc",1943
+"threads","com.spacetraveler","ST-Schedule-1",1921
+"threads","com.spacetraveler","DefaultDispatch",1400
+"threads","com.spacetraveler","ST-OrbitPaths",1257
+"threads","com.spacetraveler","ST-SceneMesh",1040
+"threads","com.spacetraveler","binder:5340_1",870
+"threads","com.pico.spatial.runtime","XR_Wait",852
+"threads","com.pico.spatial.runtime","gpu_frame_end",735
+"threads","com.pico.xr.openxr_runtime","ETForerunner",375
+"threads","com.pico.spatial.runtime","Thread-15",339
+"threads","com.pico.spatial.runtime","LOG",289
+"threads","com.pico.spatial.runtime","TimerScheduler",283
+"threads","com.pico.spatial.runtime","Work[1]",266
+"threads","com.pico.spatial.runtime","Thread-14",264
+"threads","com.pico.spatial.runtime","Slow[0]",256
+"threads","com.pico.spatial.runtime","Work[3]",252

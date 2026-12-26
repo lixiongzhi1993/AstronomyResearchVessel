@@ -24,3 +24,25 @@ import com.spacetraveler.universe.SkyBody
  */
 internal fun proxyBodyClaimOf(bodies: List<SkyBody>, producedName: String): SkyBody? =
     bodies.firstOrNull { it.matchesBodyName(producedName) }
+
+/** 只记录本帧已完成摆位的实体。圆面和星环按生产名建件，球面、遮挡体和淡入按显示名建件。 */
+internal class ProxyFrameVisibility {
+    private val spheres = HashSet<String>()
+    private val discs = HashSet<String>()
+    private val rings = HashSet<String>()
+
+    fun showDisc(body: SkyBody) {
+        val id = body.bodyId ?: body.label
+        discs += id
+        rings += id
+    }
+
+    fun showSphere(body: SkyBody) {
+        spheres += body.label
+        rings += body.bodyId ?: body.label
+    }
+
+    fun sphereVisible(label: String) = label in spheres
+    fun discVisible(id: String) = id in discs
+    fun ringVisible(id: String) = id in rings
+}

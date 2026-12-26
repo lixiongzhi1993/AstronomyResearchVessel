@@ -17,8 +17,10 @@ class SpatialApplication : Application() {
     @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        // 后台或渲染内存紧张时只回收未被场景使用的交接资源。
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) releaseMediaReturnSky()
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            RenderReserve.trim()
+            releaseMediaReturnSky()
+        }
     }
 
     override fun onCreate() {

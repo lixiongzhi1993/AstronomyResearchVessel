@@ -1,0 +1,140 @@
+case,command,http,result_excerpt
+Q00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+Q00,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=- 待烘键=chart:group/1014/g0|r7.56|h-0.19|a271.75 里程=0.000 l
+P00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+P00,sky follow status,200,SKY-FOLLOW: 星系=galaxy:Milky Way 半径=8.150 kpc 高度=-0.000 kpc 方位=-0.0° 桶=galaxy:Milky Way|r8.15|h0.0|a0.0 窗外键=galaxy:Milky Way|r8.15|h0.0|a0.0 待烘键=galaxy:Milky Way|r8.15|h0.0|a0.0
+V00,tablet stop,200,
+V00,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=- 待烘键=chart:group/1014/g0|r7.56|h-0.19|a271.75 里程=0.000 l
+J00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+J00,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=- 待烘键=chart:group/1014/g0|r7.56|h-0.19|a271.75 里程=0.000 l
+K00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+K00,sky follow status,200,SKY-FOLLOW: 星系=galaxy:Milky Way 半径=8.150 kpc 高度=-0.000 kpc 方位=-0.0° 桶=galaxy:Milky Way|r8.15|h0.0|a0.0 窗外键=galaxy:Milky Way|r8.15|h0.0|a0.0 待烘键=galaxy:Milky Way|r8.15|h0.0|a0.0
+H00,hud item star_map,200,HUD-4: 星图 → 放出 （星图已放出）
+H00,chart status,200,相位=SHELL 过渡=无 容器=无 内容层=可观测宇宙微波背景辐射 可点选=可观测宇宙微波背景辐射 参数=边长=1.50m 边界=0.21m 挤压=0.100m 选中半径=0.200m 选中=无 壳=r=0.200 m 球壳透明=1.00 边界圈=不画 飞船=无 跟随=false 输入中=false 光点=0 帧缩放=1.00/1.00 平移=(0
+H00,chart list,200,当前层没有光点（可观测宇宙微波背景辐射）
+H01,chart hud on,200,HUD 强制显示
+H01,chart hud settings,200,HUD 页 → 星图设置
+H01,chart hud route,200,HUD 页 → 航线编辑
+H01,chart hud search,200,HUD 页 → 搜索
+H01,chart hud settings,200,HUD 页 → 星图设置
+H01,chart hud search,200,HUD 页 → 搜索
+H01,chart status,200,相位=SHELL 过渡=无 容器=无 内容层=可观测宇宙微波背景辐射 可点选=可观测宇宙微波背景辐射 参数=边长=1.50m 边界=0.21m 挤压=0.100m 选中半径=0.200m 选中=无 壳=r=0.200 m 球壳透明=1.00 边界圈=不画 飞船=无 跟随=false 输入中=false 光点=0 帧缩放=1.00/1.00 平移=(0
+H01,chart find 1014,200,正在搜索「1014」
+H01,chart find 1014,200,0. 星系群 PGC 1014 (chart:group/1014) 1. 星系群 PGC 1014 · 星系 0 (chart:group/1014/g0) 2. 星系群 PGC 1014 · 星系 0 · 行星系 1 (chart:group/1014/g0/s0) 3. 星系群 PGC 1014 · 星系 0 · 行星系 2 (chart:gr
+H01,chart open 0,200,已锁定 星系群 PGC 1014
+H01,chart status,200,相位=SELECTED 过渡=无 容器=可观测宇宙「可观测宇宙」 内容层=可观测宇宙 可点选=星系团 参数=边长=1.50m 边界=0.21m 挤压=0.100m 选中半径=0.200m 选中=星系团「星系团 PGC 1014」 壳=不画 球壳透明=1.00 边界圈=r=0.210 m 飞船=无 跟随=false 输入中=false 光点=159 帧
+H02,chart list,200,当前层光点 160 个（可点选层 星系团）  0. 星系团「星系团 PGC 5064336」ic:cluster:5064336  1. 星系团「星系团 PGC 6830」ic:cluster:6830  2. 星系团「星系团 PGC 63616」ic:cluster:63616  3. 星系团「星系团 PGC 2557」ic:cluster:255
+H02,chart select 0,200,选中 星系团「星系团 PGC 5064336」(ic:cluster:5064336)
+H02,chart status,200,相位=SELECTED 过渡=无 容器=可观测宇宙「可观测宇宙」 内容层=可观测宇宙 可点选=星系团 参数=边长=1.50m 边界=0.21m 挤压=0.100m 选中半径=0.200m 选中=星系团「星系团 PGC 5064336」 壳=不画 球壳透明=1.00 边界圈=r=0.210 m 飞船=无 跟随=false 输入中=false 光点=15
+H02,chart hud route,200,HUD 页 → 航线编辑
+H02,chart hud search,200,HUD 页 → 搜索
+H02,chart hud settings,200,HUD 页 → 星图设置
+H02,chart status,200,相位=SELECTED 过渡=无 容器=可观测宇宙「可观测宇宙」 内容层=可观测宇宙 可点选=星系团 参数=边长=1.50m 边界=0.21m 挤压=0.100m 选中半径=0.200m 选中=星系团「星系团 PGC 5064336」 壳=不画 球壳透明=1.00 边界圈=r=0.210 m 飞船=无 跟随=false 输入中=false 光点=15
+H03,chart cancel,200,取消选中 完成
+H03,chart hud off,200,HUD 强制隐藏
+H03,hud item star_map,200,HUD-4: 星图 → 收起 （星图已收起）
+H03,chart status,200,(还没刷过帧) 0. 星系群 PGC 1014 (chart:group/1014) 1. 星系群 PGC 1014 · 星系 0 (chart:group/1014/g0) 2. 星系群 PGC 1014 · 星系 0 · 行星系 1 (chart:group/1014/g0/s0) 3. 星系群 PGC 1014 · 星系 0 · 行星系 2 (
+D00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+D00,sky follow status,200,SKY-FOLLOW: 星系=galaxy:Milky Way 半径=8.150 kpc 高度=-0.000 kpc 方位=-0.0° 桶=galaxy:Milky Way|r8.15|h0.0|a0.0 窗外键=galaxy:Milky Way|r8.15|h0.0|a0.0 待烘键=galaxy:Milky Way|r8.15|h0.0|a0.0
+N00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+N00,sky follow status,200,SKY-FOLLOW: 星系=galaxy:Milky Way 半径=8.150 kpc 高度=-0.000 kpc 方位=-0.0° 桶=galaxy:Milky Way|r8.15|h0.0|a0.0 窗外键=galaxy:Milky Way|r8.15|h0.0|a0.0 待烘键=galaxy:Milky Way|r8.15|h0.0|a0.0
+N08,sky procedural,200,SKY: 已切到程序化档 星系=chart:group/5064336/g0（天图烘焙中，就绪后在闪光里换上）
+N08,sky follow status,200,SKY-FOLLOW: 星系=galaxy:Milky Way 半径=8.150 kpc 高度=-0.000 kpc 方位=-0.0° 桶=galaxy:Milky Way|r8.15|h0.0|a0.0 窗外键=galaxy:Milky Way|r8.15|h0.0|a0.0 待烘键=galaxy:Milky Way|r8.15|h0.0|a0.0
+N08,sky fail,200,SKY: 已把天图判为烘不出来 星系=chart:group/5064336/g0 键=chart:group/5064336/g0|r8.15|h0.0|a0.0 → 已改黑底（等下一帧确认窗外不是上一星系的天）
+N08,sky follow status,200,SKY-FOLLOW: 星系=galaxy:Milky Way 半径=8.150 kpc 高度=-0.000 kpc 方位=-0.0° 桶=galaxy:Milky Way|r8.15|h0.0|a0.0 窗外键=galaxy:Milky Way|r8.15|h0.0|a0.0 待烘键=galaxy:Milky Way|r8.15|h0.0|a0.0
+M00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+M00,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=- 待烘键=chart:group/1014/g0|r7.56|h-0.19|a271.75 里程=0.000 l
+M08,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=chart:group/1014/g0|r7.56|h-0.19|a271.75 待烘键=chart:group/
+L00,hud item star_map,200,HUD-4: 星图 → 放出 （星图已放出）
+L00,chart status,200,相位=SHELL 过渡=无 容器=无 内容层=可观测宇宙微波背景辐射 可点选=可观测宇宙微波背景辐射 参数=边长=1.50m 边界=0.21m 挤压=0.100m 选中半径=0.200m 选中=无 壳=r=0.200 m 球壳透明=1.00 边界圈=不画 飞船=无 跟随=false 输入中=false 光点=0 帧缩放=1.00/1.00 平移=(0
+L00,chart list,200,当前层没有光点（可观测宇宙微波背景辐射）
+L01,chart hud on,200,HUD 强制显示
+L01,chart hud settings,200,HUD 页 → 星图设置
+L01,chart hud route,200,HUD 页 → 航线编辑
+L01,chart hud search,200,HUD 页 → 搜索
+L01,chart hud settings,200,HUD 页 → 星图设置
+L01,chart hud search,200,HUD 页 → 搜索
+L01,chart status,200,相位=SHELL 过渡=无 容器=无 内容层=可观测宇宙微波背景辐射 可点选=可观测宇宙微波背景辐射 参数=边长=1.50m 边界=0.21m 挤压=0.100m 选中半径=0.200m 选中=无 壳=r=0.200 m 球壳透明=1.00 边界圈=不画 飞船=无 跟随=false 输入中=false 光点=0 帧缩放=1.00/1.00 平移=(0
+L01,chart find 1014,200,正在搜索「1014」
+L01,chart find 1014,200,0. 星系群 PGC 1014 (chart:group/1014) 1. 星系群 PGC 1014 · 星系 0 (chart:group/1014/g0) 2. 星系群 PGC 1014 · 星系 0 · 行星系 1 (chart:group/1014/g0/s0) 3. 星系群 PGC 1014 · 星系 0 · 行星系 2 (chart:gr
+L01,chart open 0,200,已锁定 星系群 PGC 1014
+L01,chart status,200,"相位=SELECTED 过渡=无 容器=可观测宇宙「可观测宇宙」 内容层=可观测宇宙 可点选=星系团 参数=边长=1.50m 边界=0.21m 挤压=0.100m 选中半径=0.200m 选中=星系团「星系团 PGC 1014」 壳=不画 球壳透明=1.00 边界圈=r=0.210 m 飞船=(0.00, 0.00, 0.00) 跟随=false 输"
+L02,chart list,200,当前层光点 160 个（可点选层 星系团）  0. 星系团「星系团 PGC 5064336」ic:cluster:5064336  1. 星系团「星系团 PGC 6830」ic:cluster:6830  2. 星系团「星系团 PGC 63616」ic:cluster:63616  3. 星系团「星系团 PGC 2557」ic:cluster:255
+L02,chart select 0,200,选中 星系团「星系团 PGC 5064336」(ic:cluster:5064336)
+L02,chart status,200,"相位=SELECTED 过渡=无 容器=可观测宇宙「可观测宇宙」 内容层=可观测宇宙 可点选=星系团 参数=边长=1.50m 边界=0.21m 挤压=0.100m 选中半径=0.200m 选中=星系团「星系团 PGC 5064336」 壳=不画 球壳透明=1.00 边界圈=r=0.210 m 飞船=(0.00, 0.00, 0.00) 跟随=fals"
+L02,chart hud route,200,HUD 页 → 航线编辑
+L02,chart hud search,200,HUD 页 → 搜索
+L02,chart hud settings,200,HUD 页 → 星图设置
+L02,chart status,200,"相位=SELECTED 过渡=无 容器=可观测宇宙「可观测宇宙」 内容层=可观测宇宙 可点选=星系团 参数=边长=1.50m 边界=0.21m 挤压=0.100m 选中半径=0.200m 选中=星系团「星系团 PGC 5064336」 壳=不画 球壳透明=1.00 边界圈=r=0.210 m 飞船=(0.00, 0.00, 0.00) 跟随=fals"
+L03,chart cancel,200,取消选中 完成
+L03,chart hud off,200,HUD 强制隐藏
+L03,hud item star_map,200,HUD-4: 星图 → 收起 （星图已收起）
+L03,chart status,200,(还没刷过帧) 0. 星系群 PGC 1014 (chart:group/1014) 1. 星系群 PGC 1014 · 星系 0 (chart:group/1014/g0) 2. 星系群 PGC 1014 · 星系 0 · 行星系 1 (chart:group/1014/g0/s0) 3. 星系群 PGC 1014 · 星系 0 · 行星系 2 (
+L04,target lock galaxy:Milky Way,200,导航：已锁定 Milky Way（星系）
+L04,status,200,"档位=SUPERCRUISE 速度=17830.7km/s 纵向=+17830.7km/s 杆位=1.00 船头=(-0.78, 0.63, 0.05) 世界速度=(-13836.4, 11211.8, 885.5)km/s 干扰=否 锥=否 船位=(-0.03321, 0.00046, -0.01139)AU 到主星=0.03511AU 天体=3 "
+L04,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=chart:group/1014/g0|r7.56|h-0.19|a271.75 待烘键=chart:group/
+L04,status,200,"档位=JUMP_GROUP 速度=827023371916017660.0km/s 纵向=+827023371916017660.0km/s 杆位=1.00 船头=(-0.78, 0.63, 0.05) 世界速度=(-641758205256400900.0, 520026325142994940.0, 41072909690601472.0)km/"
+L04,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=chart:group/1014/g0|r7.56|h-0.19|a271.75 待烘键=chart:group/
+L05,status,200,"档位=JUMP_GALACTIC 速度=5865652942274560.0km/s 纵向=+5865652942274560.0km/s 杆位=1.00 船头=(-0.78, 0.63, 0.05) 世界速度=(-4551661922025472.0, 3688280079990784.0, 291309109641216.0)km/s 干扰=否 "
+L05,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=chart:group/1014/g0|r7.56|h-0.19|a271.75 待烘键=chart:group/
+L05,shipops abort,200,SHIPOPS：请求中止接近 → 拒绝；模式 FLIGHT → FLIGHT 阶段 IDLE → IDLE
+L05,tablet stop,200,平板「全停」已按下：杆位=0.03 档位=JUMP_GALACTIC 速度=5865652942274560.0km/s
+L05,status,200,"档位=SUBLIGHT 速度=0.0km/s 纵向=+0.0km/s 杆位=0.50 船头=(-0.78, 0.63, 0.05) 世界速度=(0.0, 0.0, 0.0)km/s 干扰=否 锥=否 船位=无（未进入系内超巡） 天体=0 弧=0 离地=无 超巡=300…59988471km/s"
+L05,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=chart:group/1014/g0|r7.56|h-0.19|a271.75 待烘键=chart:group/
+T00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+T00,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=- 待烘键=chart:group/1014/g0|r7.56|h-0.19|a271.75 里程=0.000 l
+U00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+U00,sky follow status,200,SKY-FOLLOW: 星系=galaxy:Milky Way 半径=8.150 kpc 高度=-0.000 kpc 方位=-0.0° 桶=galaxy:Milky Way|r8.15|h0.0|a0.0 窗外键=galaxy:Milky Way|r8.15|h0.0|a0.0 待烘键=galaxy:Milky Way|r8.15|h0.0|a0.0
+X00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+X00,sky follow status,200,SKY-FOLLOW: 星系=galaxy:Milky Way 半径=8.150 kpc 高度=-0.000 kpc 方位=-0.0° 桶=galaxy:Milky Way|r8.15|h0.0|a0.0 窗外键=galaxy:Milky Way|r8.15|h0.0|a0.0 待烘键=galaxy:Milky Way|r8.15|h0.0|a0.0
+X08,sky procedural,200,SKY: 已切到程序化档 星系=chart:group/5064336/g0（天图烘焙中，就绪后在闪光里换上）
+X08,sky follow status,200,SKY-FOLLOW: 星系=galaxy:Milky Way 半径=8.150 kpc 高度=-0.000 kpc 方位=-0.0° 桶=galaxy:Milky Way|r8.15|h0.0|a0.0 窗外键=galaxy:Milky Way|r8.15|h0.0|a0.0 待烘键=galaxy:Milky Way|r8.15|h0.0|a0.0
+X08,sky fail,200,SKY: 已把天图判为烘不出来 星系=chart:group/5064336/g0 键=chart:group/5064336/g0|r8.15|h0.0|a0.0 → 已改黑底（等下一帧确认窗外不是上一星系的天）
+X08,sky follow status,200,SKY-FOLLOW: 星系=galaxy:Milky Way 半径=8.150 kpc 高度=-0.000 kpc 方位=-0.0° 桶=galaxy:Milky Way|r8.15|h0.0|a0.0 窗外键=galaxy:Milky Way|r8.15|h0.0|a0.0 待烘键=galaxy:Milky Way|r8.15|h0.0|a0.0
+Y00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+Y00,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=- 待烘键=chart:group/1014/g0|r7.56|h-0.19|a271.75 里程=0.000 l
+Y08,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=chart:group/1014/g0|r7.56|h-0.19|a271.75 待烘键=chart:group/
+Y10,hud item star_map,200,HUD-4: 星图 → 放出 （星图已放出）
+Y10,chart hud on,200,HUD 强制显示
+Y10,chart hud route,200,HUD 页 → 航线编辑
+Y10,chart hud search,200,HUD 页 → 搜索
+Y10,chart hud settings,200,HUD 页 → 星图设置
+Y10,chart hud search,200,HUD 页 → 搜索
+Y10,chart find 1014,200,正在搜索「1014」
+Y10,chart find 1014,200,0. 星系群 PGC 1014 (chart:group/1014) 1. 星系群 PGC 1014 · 星系 0 (chart:group/1014/g0) 2. 星系群 PGC 1014 · 星系 0 · 行星系 1 (chart:group/1014/g0/s0) 3. 星系群 PGC 1014 · 星系 0 · 行星系 2 (chart:gr
+Y10,chart open 0,200,已锁定 星系群 PGC 1014
+Y10,chart status,200,"相位=SELECTED 过渡=无 容器=可观测宇宙「可观测宇宙」 内容层=可观测宇宙 可点选=星系团 参数=边长=1.50m 边界=0.21m 挤压=0.100m 选中半径=0.200m 选中=星系团「星系团 PGC 1014」 壳=不画 球壳透明=1.00 边界圈=r=0.210 m 飞船=(0.00, 0.00, 0.00) 跟随=false 输"
+Y11,chart select 0,200,选中 星系团「星系团 PGC 5064336」(ic:cluster:5064336)
+Y11,chart hud settings,200,HUD 页 → 星图设置
+Y11,chart status,200,"相位=SELECTED 过渡=无 容器=可观测宇宙「可观测宇宙」 内容层=可观测宇宙 可点选=星系团 参数=边长=1.50m 边界=0.21m 挤压=0.100m 选中半径=0.200m 选中=星系团「星系团 PGC 5064336」 壳=不画 球壳透明=1.00 边界圈=r=0.210 m 飞船=(0.00, 0.00, 0.00) 跟随=fals"
+Y11,chart cancel,200,取消选中 完成
+Y11,chart hud off,200,HUD 强制隐藏
+Y11,hud item star_map,200,HUD-4: 星图 → 收起 （星图已收起）
+Y12,target lock galaxy:Milky Way,200,导航：已锁定 Milky Way（星系）
+Y12,status,200,"档位=SUPERCRUISE 速度=17830.7km/s 纵向=+17830.7km/s 杆位=1.00 船头=(-0.78, 0.63, 0.05) 世界速度=(-13836.4, 11211.8, 885.5)km/s 干扰=否 锥=否 船位=(-0.03322, 0.00045, -0.01139)AU 到主星=0.03512AU 天体=3 "
+Y12,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=chart:group/1014/g0|r7.56|h-0.19|a271.75 待烘键=chart:group/
+Y12,status,200,"档位=JUMP_GROUP 速度=809609856511115260.0km/s 纵向=+809609856511115260.0km/s 杆位=1.00 船头=(-0.78, 0.63, 0.05) 世界速度=(-628245550948417540.0, 509076804238049280.0, 40208096550715392.0)km/"
+Y12,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=chart:group/1014/g0|r7.56|h-0.19|a271.75 待烘键=chart:group/
+Y12,status,200,"档位=JUMP_GALACTIC 速度=5865652942274560.0km/s 纵向=+5865652942274560.0km/s 杆位=1.00 船头=(-0.78, 0.63, 0.05) 世界速度=(-4551661922025472.0, 3688280079990784.0, 291309109641216.0)km/s 干扰=否 "
+Y12,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=chart:group/1014/g0|r7.56|h-0.19|a271.75 待烘键=chart:group/
+Y12,tablet stop,200,平板「全停」已按下：杆位=0.03 档位=JUMP_GALACTIC 速度=5865652942274560.0km/s
+Y12,status,200,"档位=SUBLIGHT 速度=0.0km/s 纵向=+0.0km/s 杆位=0.50 船头=(-0.78, 0.63, 0.05) 世界速度=(0.0, 0.0, 0.0)km/s 干扰=否 锥=否 船位=无（未进入系内超巡） 天体=0 弧=0 离地=无 超巡=300…59988471km/s"
+Y12,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=chart:group/1014/g0|r7.56|h-0.19|a271.75 待烘键=chart:group/
+E00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+E00,sky follow status,200,SKY-FOLLOW: 星系=galaxy:Milky Way 半径=8.150 kpc 高度=-0.000 kpc 方位=-0.0° 桶=galaxy:Milky Way|r8.15|h0.0|a0.0 窗外键=galaxy:Milky Way|r8.15|h0.0|a0.0 待烘键=galaxy:Milky Way|r8.15|h0.0|a0.0
+E04,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUPERCRUISE 速度=26030230.0km/s
+Z00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+Z00,sky follow status,200,SKY-FOLLOW: 星系=galaxy:Milky Way 半径=8.150 kpc 高度=-0.000 kpc 方位=-0.0° 桶=galaxy:Milky Way|r8.15|h0.0|a0.0 窗外键=galaxy:Milky Way|r8.15|h0.0|a0.0 待烘键=galaxy:Milky Way|r8.15|h0.0|a0.0
+C00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+C00,sky follow status,200,SKY-FOLLOW: 星系=galaxy:Milky Way 半径=8.150 kpc 高度=-0.000 kpc 方位=-0.0° 桶=galaxy:Milky Way|r8.15|h0.0|a0.0 窗外键=galaxy:Milky Way|r8.15|h0.0|a0.0 待烘键=galaxy:Milky Way|r8.15|h0.0|a0.0
+C04,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUPERCRUISE 速度=25163586.0km/s
+R00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+R00,sky follow status,200,SKY-FOLLOW: 星系=galaxy:Milky Way 半径=8.150 kpc 高度=-0.000 kpc 方位=-0.0° 桶=galaxy:Milky Way|r8.15|h0.0|a0.0 窗外键=galaxy:Milky Way|r8.15|h0.0|a0.0 待烘键=galaxy:Milky Way|r8.15|h0.0|a0.0
+S00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+S00,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=- 待烘键=chart:group/1014/g0|r7.56|h-0.19|a271.75 里程=0.000 l
+I00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+I00,sky follow status,200,SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=- 待烘键=chart:group/1014/g0|r7.56|h-0.19|a271.75 里程=0.000 l
+B00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+B00,sky follow status,200,SKY-FOLLOW: 星系=galaxy:Milky Way 半径=8.150 kpc 高度=-0.000 kpc 方位=-0.0° 桶=galaxy:Milky Way|r8.15|h0.0|a0.0 窗外键=galaxy:Milky Way|r8.15|h0.0|a0.0 待烘键=galaxy:Milky Way|r8.15|h0.0|a0.0
+F00,tablet stop,200,平板「全停」已按下：杆位=0.50 档位=SUBLIGHT 速度=0.0km/s
+F00,sky follow status,200,SKY-FOLLOW: 星系=galaxy:Milky Way 半径=8.150 kpc 高度=-0.000 kpc 方位=-0.0° 桶=galaxy:Milky Way|r8.15|h0.0|a0.0 窗外键=galaxy:Milky Way|r8.15|h0.0|a0.0 待烘键=galaxy:Milky Way|r8.15|h0.0|a0.0

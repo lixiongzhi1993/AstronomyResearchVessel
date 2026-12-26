@@ -132,3 +132,12 @@ object PlanetarySystemSources {         // 顺序即优先级
 - 矮行星**已落地**（2026-11-10，同一天）：太阳系现有 8 行星 + 5 矮行星 = 13 个轨道天体，
   见 [`docs/changes/2026-11-10-solar-system-dwarf-planets.md`](../changes/2026-11-10-solar-system-dwarf-planets.md)。
 - 小行星带（远看淡环带 / 近看雾气 + 陨石）：**未开工**，负责人已指定形态。
+
+## 8. 外观身份与分型分开计算
+
+2026-12-23 整理，已实现。开发人员要求同一位置的玩家看到尽量一致的行星，并明确排除用随机数生成外观种子或选择类型。此决策限定在行星外观 v2，前文的布局生成器继续产生原有恒星、轨道和行星物理量。
+
+1. **身份用于复现纹理。** [SurfaceIdentity](../../app/src/main/java/com/spacetraveler/planet/SurfaceStyle.kt) 从版本化的稳定路径计算外观种子。目录键或原始轨道槽固定时，改显示名、换设备、先访问其他天体都不应改种子。保留原文件键，让已有地形、星环、高清包与唱片仍能找到原资产。
+2. **资料和物理条件决定类型。** [PlanetSurfaceRules](../../app/src/main/java/com/spacetraveler/universe/PlanetSurfaceRules.kt) 优先查目录，缺资料时按固定条件分型。光谱稀有程度只影响候选范围。不按 seed 抽签、按邻居重新分配或为满足全表占比调换类型。这允许相邻天体相似，也避免在星表中加入无关条目后重排已有外观。
+
+复现前提是星表、宇宙参数、原始槽位和配方版本相同。设备的资源就绪时间和着色器档位仍可影响画面。参见[分型与兼容规则](../design/smooth-landing-appearance.md#行星外观-v2)、[双进程复验](../changes/2026-12-22-deterministic-planet-appearance.md#4-验证)和 [PlanetSurfaceRulesTest](../../app/src/test/java/com/spacetraveler/universe/PlanetSurfaceRulesTest.kt)。

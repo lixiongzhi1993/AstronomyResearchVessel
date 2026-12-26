@@ -383,8 +383,8 @@ object GalacticSkyLayout {
                 count = count,
                 jitterFraction = MEMBER_AZIMUTH_JITTER_FRACTION,
             )
-        // 复用行星系生成器：同一个 id 在任何设备上都是同一颗星、同一个颜色
-        val generated = PlanetarySystemGenerator.generate(system.id)
+        // 先查星表，再使用程序化来源：同一个 id 在任何设备上都是同一颗星、同一个颜色
+        val generated = PlanetarySystemSources.systemOf(system.id)
         val (red, green, blue) = kelvinToRgb(generated.starTemperatureK.toFloat())
         return SkyBody(
             direction = offsetDirectionOf(forward, basis, offsetDegrees, azimuthDegrees),

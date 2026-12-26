@@ -1,0 +1,123 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SpaceTraveler · 长间隔与航线对照</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:940px;background:#101b2c;color:#eef6fc;
+font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;padding:4vw 4vw 6vw}
+h1{font-size:clamp(24px,4vw,36px);margin:.2em 0}h2{font-size:20px;margin:1.5em 0 .55em}
+p,small{color:#bfd0e2}b,summary{color:#fff}small{font-size:14px}summary{cursor:pointer;padding:14px}
+details{background:#192a40;border:1px solid #36516b;border-radius:9px;margin:10px 0}details[open]{padding-bottom:12px}
+summary:focus-visible{outline:2px solid #ffcd7d}summary:hover{background:#22364f}
+summary span{float:right}section{margin:0 14px}table{width:100%;border-collapse:collapse;margin:10px 0}
+td,th{text-align:right;padding:.35em .45em;border-bottom:1px solid #384e64;font-weight:400}
+td:first-child,th:first-child{text-align:left}th{color:#bfd0e2}i{display:block;height:13px;border-radius:2px}
+.a{background:#8ca9cf}.b{background:#59d9cc}.warn{color:#ffbd82}.good{color:#73e4d6}
+.row{display:grid;grid-template-columns:26px 1fr 76px;align-items:center;gap:8px}
+.row span{text-align:right}.stack{display:flex;overflow:hidden;border-radius:3px}.stack i{border-radius:0;height:24px}
+a{color:#88e4e0}.middle{background:#dbd5ad}.late{background:#f6a766}
+@media(max-width:550px){body{font-size:14px}summary span{float:none;display:block;margin-left:1.2em}
+td,th{padding:.45em .1em}section{margin:0 10px}}
+</style>
+<main><small>SPACE TRAVELER　/　DEBUG 1.0.2　/　2026-12-24</small>
+<h1>长间隔集中在哪里</h1><p>模拟器归档 · 16 趟完整航线 · 38,207 个回调间隔。这里的 Hz 衡量应用回调，双眼呈现仍需真机测量。</p>
+<h2>长间隔中的前帧体耗时</h2>
+<p>保留版 N、M、R、S、F 的 586 个超 100 ms 间隔中，有 <b>72.0%</b> 的前帧体不超过 50 ms。</p>
+<div class="stack" aria-hidden="true">
+<i class="b" style="width:72.01365%"></i>
+<i class="middle" style="width:17.57679%"></i>
+<i class="late" style="width:10.40956%"></i>
+</div><p>≤50 ms　422 次　·　50–100 ms（不含 50）　103 次　·　&gt;100 ms　61 次</p>
+<h2>每分钟超出 100 ms 的累计秒数</h2>
+<p>展开各航线查看基线与保留版。蓝色为基线，青色为保留版。所有横条按每分钟 0–6 秒同尺度绘制，越短越好。每个间隔仅累计超出 100 ms 的部分。</p>
+<details><summary>谷神星 · 常规　U → N<span class="good">2.299 → 1.855 s　-19.3%</span></summary><section>
+<div class="row">U<i class="a" style="width:38.3207%"></i><span>2.299 s</span></div>
+<div class="row">N<i class="b" style="width:30.9103%"></i><span>1.855 s</span></div>
+<table><tr><th>指标</th><th>基线 U</th><th>保留 N</th></tr>
+<tr><td>平均回调 Hz</td><td>27.29</td><td>27.86</td></tr>
+<tr><td>1% Low Hz</td><td>5.57</td><td>5.95</td></tr>
+<tr><td>0.1% Low Hz</td><td>4.0</td><td>4.62</td></tr>
+<tr><td>间隔 P99 ms</td><td>150.0</td><td>133.33</td></tr>
+<tr><td>最大间隔 ms</td><td>283.33</td><td>250.0</td></tr>
+<tr><td>最大帧体 ms</td><td>270.0</td><td>174.47</td></tr>
+<tr><td>间隔 &gt;100 ms 次数</td><td>108</td><td>101</td></tr>
+<tr><td>其中帧体 ≤50 ms</td><td>73</td><td>81</td></tr>
+<tr><td>全程帧体 &gt;100 ms 次数</td><td>25</td><td>12</td></tr>
+<tr><td>图集至目标建网格 s</td><td>95.927</td><td>94.415</td></tr>
+<tr><td>全程 s</td><td>127.5</td><td>127.271</td></tr>
+<tr><td>CPU 单核 %</td><td>127.22</td><td>128.45</td></tr>
+<tr><td>平均 PSS MiB</td><td>624.03</td><td>603.46</td></tr>
+</table></section></details>
+<details open><summary>行星 c · 常规　T → M<span class="good">3.925 → 2.865 s　-27.0%</span></summary><section>
+<div class="row">T<i class="a" style="width:65.4088%"></i><span>3.925 s</span></div>
+<div class="row">M<i class="b" style="width:47.7493%"></i><span>2.865 s</span></div>
+<table><tr><th>指标</th><th>基线 T</th><th>保留 M</th></tr>
+<tr><td>平均回调 Hz</td><td>19.84</td><td>22.26</td></tr>
+<tr><td>1% Low Hz</td><td>4.62</td><td>5.14</td></tr>
+<tr><td>0.1% Low Hz</td><td>3.33</td><td>4.29</td></tr>
+<tr><td>间隔 P99 ms</td><td>183.33</td><td>166.67</td></tr>
+<tr><td>最大间隔 ms</td><td>300.0</td><td>233.33</td></tr>
+<tr><td>最大帧体 ms</td><td>189.19</td><td>217.16</td></tr>
+<tr><td>间隔 &gt;100 ms 次数</td><td>98</td><td>71</td></tr>
+<tr><td>其中帧体 ≤50 ms</td><td>65</td><td>61</td></tr>
+<tr><td>全程帧体 &gt;100 ms 次数</td><td>20</td><td>7</td></tr>
+<tr><td>图集至目标建网格 s</td><td>8.292</td><td>6.27</td></tr>
+<tr><td>全程 s</td><td>79.539</td><td>79.272</td></tr>
+<tr><td>CPU 单核 %</td><td>200.12</td><td>204.0</td></tr>
+<tr><td>平均 PSS MiB</td><td>609.3</td><td>618.45</td></tr>
+</table></section></details>
+<details open><summary>谷神星 · 末轮　B → R<span class="warn">4.969 → 5.394 s　+8.6%</span></summary><section>
+<div class="row">B<i class="a" style="width:82.8098%"></i><span>4.969 s</span></div>
+<div class="row">R<i class="b" style="width:89.9007%"></i><span>5.394 s</span></div>
+<table><tr><th>指标</th><th>基线 B</th><th>保留 R</th></tr>
+<tr><td>平均回调 Hz</td><td>15.89</td><td>15.18</td></tr>
+<tr><td>1% Low Hz</td><td>3.84</td><td>3.83</td></tr>
+<tr><td>0.1% Low Hz</td><td>2.81</td><td>3.16</td></tr>
+<tr><td>间隔 P99 ms</td><td>216.67</td><td>233.33</td></tr>
+<tr><td>最大间隔 ms</td><td>366.67</td><td>333.33</td></tr>
+<tr><td>最大帧体 ms</td><td>269.77</td><td>317.59</td></tr>
+<tr><td>间隔 &gt;100 ms 次数</td><td>167</td><td>171</td></tr>
+<tr><td>其中帧体 ≤50 ms</td><td>94</td><td>121</td></tr>
+<tr><td>全程帧体 &gt;100 ms 次数</td><td>48</td><td>16</td></tr>
+<tr><td>图集至目标建网格 s</td><td>100.286</td><td>96.872</td></tr>
+<tr><td>全程 s</td><td>130.092</td><td>129.314</td></tr>
+<tr><td>CPU 单核 %</td><td>118.62</td><td>123.16</td></tr>
+<tr><td>平均 PSS MiB</td><td>598.6</td><td>597.23</td></tr>
+</table></section></details>
+<details><summary>谷神星 · 末轮复测　B → F<span class="good">4.969 → 3.101 s　-37.6%</span></summary><section>
+<div class="row">B<i class="a" style="width:82.8098%"></i><span>4.969 s</span></div>
+<div class="row">F<i class="b" style="width:51.6825%"></i><span>3.101 s</span></div>
+<table><tr><th>指标</th><th>基线 B</th><th>保留 F</th></tr>
+<tr><td>平均回调 Hz</td><td>15.89</td><td>19.84</td></tr>
+<tr><td>1% Low Hz</td><td>3.84</td><td>4.48</td></tr>
+<tr><td>0.1% Low Hz</td><td>2.81</td><td>2.81</td></tr>
+<tr><td>间隔 P99 ms</td><td>216.67</td><td>183.33</td></tr>
+<tr><td>最大间隔 ms</td><td>366.67</td><td>400.0</td></tr>
+<tr><td>最大帧体 ms</td><td>269.77</td><td>305.69</td></tr>
+<tr><td>间隔 &gt;100 ms 次数</td><td>167</td><td>124</td></tr>
+<tr><td>其中帧体 ≤50 ms</td><td>94</td><td>78</td></tr>
+<tr><td>全程帧体 &gt;100 ms 次数</td><td>48</td><td>17</td></tr>
+<tr><td>图集至目标建网格 s</td><td>100.286</td><td>98.028</td></tr>
+<tr><td>全程 s</td><td>130.092</td><td>131.327</td></tr>
+<tr><td>CPU 单核 %</td><td>118.62</td><td>117.06</td></tr>
+<tr><td>平均 PSS MiB</td><td>598.6</td><td>613.78</td></tr>
+</table></section></details>
+<details><summary>行星 c · 末轮　I → S<span class="good">5.837 → 4.626 s　-20.7%</span></summary><section>
+<div class="row">I<i class="a" style="width:97.2827%"></i><span>5.837 s</span></div>
+<div class="row">S<i class="b" style="width:77.0975%"></i><span>4.626 s</span></div>
+<table><tr><th>指标</th><th>基线 I</th><th>保留 S</th></tr>
+<tr><td>平均回调 Hz</td><td>14.64</td><td>15.1</td></tr>
+<tr><td>1% Low Hz</td><td>3.93</td><td>4.11</td></tr>
+<tr><td>0.1% Low Hz</td><td>3.24</td><td>3.43</td></tr>
+<tr><td>间隔 P99 ms</td><td>233.33</td><td>200.0</td></tr>
+<tr><td>最大间隔 ms</td><td>316.67</td><td>300.0</td></tr>
+<tr><td>最大帧体 ms</td><td>198.0</td><td>203.8</td></tr>
+<tr><td>间隔 &gt;100 ms 次数</td><td>134</td><td>119</td></tr>
+<tr><td>其中帧体 ≤50 ms</td><td>83</td><td>81</td></tr>
+<tr><td>全程帧体 &gt;100 ms 次数</td><td>23</td><td>10</td></tr>
+<tr><td>图集至目标建网格 s</td><td>21.433</td><td>26.387</td></tr>
+<tr><td>全程 s</td><td>80.401</td><td>80.975</td></tr>
+<tr><td>CPU 单核 %</td><td>165.56</td><td>163.66</td></tr>
+<tr><td>平均 PSS MiB</td><td>611.19</td><td>608.24</td></tr>
+</table></section></details>
+<p>末轮 R 与 F 共用同一基线 B，结果方向不同。样本数量不足以证明因果。建网格时间来自日志，不能代表首次显示。</p>
+<small>数据来自 metrics.csv、intervals.csv 和 markers.csv。记录、调度证据和测量限制见同目录 README.md。</small></main></html>

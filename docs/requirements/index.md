@@ -15,6 +15,9 @@
 
 | 主题 | 权威位置 | 状态 |
 | --- | --- | --- |
+| 2026-12-23 资源驻留与预热 | [需求清单](notes-2026-12-23.md)、[帧数据契约](../design/frame-data-contract.md#9-航行中的资源复用)、[蜂鸟与横杆](../design/hummingbird-companion.md#已购蜂鸟与休息横杆的预热)、[回收决策](../architecture/ADR-0009-spatial-resource-pool.md#8-备用渲染资源的所有权与回收) | 已实现。模拟器已验证预取、复用与压力回收。真机持续帧率和图形资源余量待验。 |
+| 2026-12-23 功能与性能回归 | [执行结果与范围](notes-2026-12-23.md)、[项目基准](../testing/v1.0.1/cases.csv) | 完整验收未通过。优化前 206 项中 184 项通过，优化后另做单测及专项复测。 |
+| 2026-12-22 行星外观 v2 | [需求清单](notes-2026-12-23.md)、[分型与高清](../design/smooth-landing-appearance.md#行星外观-v2)、[身份决策](../architecture/ADR-0018-seeded-celestial-sources.md#8-外观身份与分型分开计算)、[方格海岸](../bugs/BUG-0420-orbit-coast-grid.md) | 已实现。资料优先，28 类外观按固定规则分配。海岸与大气已针对性修复，近景云层和真机观感待验。 |
 | 2026-12-20 返航、恒星转向与启动反馈 | [返航记录](../changes/2026-12-20-warp-detail.md#主模拟器返航)、[BUG-0001](../bugs/BUG-0001-sky-body-pinned-in-view.md)、[BUG-0417](../bugs/BUG-0417-startup-window-mesh.md) | 地球和太阳航点已完成，开发人员手动转向未复现跟随。辅助模拟器启动 ANR 待查。 |
 | 2026-12-20 跃迁降档与星系近景 | [需求清单](notes-2026-12-20.md)、[复验](../changes/2026-12-20-warp-detail.md) | 过站红移、分档拉伸、团成员和近景采样。开发人员确认模拟器整体效果合格，真机观感待验。 |
 | 2026-12-20 开场选择与星系逼近 | [需求清单](notes-2026-12-20.md)、[模型设计](../design/galaxy-model-and-approach.md)、[成因与实测](../changes/2026-12-20-galaxy-approach.md) | 已实现。重启记住教程选择，群过站淡出，星系贴脸一次。真机观感待验。 |

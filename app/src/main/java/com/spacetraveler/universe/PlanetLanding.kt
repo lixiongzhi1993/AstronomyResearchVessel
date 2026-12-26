@@ -3,6 +3,7 @@ package com.spacetraveler.universe
 import com.spacetraveler.horizon.WorldHorizon
 import com.spacetraveler.math.AstronomicalUnit
 import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.planet.LimbScattering
 import com.spacetraveler.planet.LandingBodyClass
 import com.spacetraveler.planet.LandingPermission
 import com.spacetraveler.planet.LandingVisualProfile
@@ -10,6 +11,7 @@ import com.spacetraveler.planet.LandingVisualProfiles
 import com.spacetraveler.planet.PlanetSurfaceKind
 import com.spacetraveler.planet.SurfaceClimate
 import com.spacetraveler.planet.SurfaceClimateRules
+import com.spacetraveler.planet.SurfaceStyle
 
 /**
  * 生成侧的行星（[Planet]）→ **本项目的天体尺度与降落视觉档**（唯一定义处）。
@@ -55,34 +57,36 @@ object PlanetLanding {
     /**
      * 生成侧行星 → 天体尺度（`landing-and-terrain.md` §3 的唯一真值）。
      *
-     * 大气判定：气巨只有在反照率很低（厚云顶）时才算"无大气外壳"，其余都按有大气上色。
+     * 可见大气按 [PlanetSurfaceRules.scatteringOf] 分配，旧气候只保留给既有着陆地貌。
      *
      * **矮行星一律无大气外壳**：谷神星基本没有大气，冥王星的氮大气压约 1 Pa（地球的 10⁻⁵），
      * 在当前角径下（最外侧的阋神星也只有 0.35° 的下限角径）画一层壳只会让球发毛。
      * 这是显示取舍，不是物理断言 —— 将来要做冥王星薄雾时改这一行。
      *
-     * 种子取行星名的哈希：跨会话不变（同一条记录永远是同一颗行星）。
+     * 地形沿用首次生成时的旧键。外观用独立的固定目录路径或系统与轨道槽位。
      * 新增天体（卫星 / 更多矮行星）请改用 `celestialBodySeedOf("<系统>/<类别>/<序号>")`，
      * 见 ADR-0018 §2.1；既有天体的种子**不要动**（改了地形全变）。
      */
     fun bodyScaleOf(planet: Planet): BodyScale {
-        // 有大气：非矮行星，且气巨只在低反照率（厚云顶）时算"无大气外壳"。
-        val hasAtmosphere =
+        val legacyAir =
             planet.kind != PlanetKind.DWARF_PLANET &&
                 (planet.kind != PlanetKind.GAS_GIANT || planet.albedo > 0.2)
+        val reliefClimate = if (planet.surface?.style == SurfaceStyle.C1 && legacyAir) {
+            SurfaceClimate.CLOUDED
+        } else {
+            SurfaceClimateRules.of(legacyAir, planet.albedo, planet.equilibriumTemperatureK)
+        }
+        val scattering = PlanetSurfaceRules.scatteringOf(planet)
+        val hasAtmosphere = scattering != LimbScattering.NONE
         return BodyScale.fromRadiusEarth(
             radiusEarth = planet.radiusEarth,
             gravityG = planet.surfaceGravityG,
             hasAtmosphere = hasAtmosphere,
-            seed = planet.name.hashCode().toLong(),
-            // 气候决定色板 / 海平面 / 云量。只判"有没有大气"会把火星画成地球
-            // （2026-11-18 用户反馈：火星整颗球是绿的）。判据见 `SurfaceClimateRules`。
-            climate =
-                SurfaceClimateRules.of(
-                    hasAtmosphere = hasAtmosphere,
-                    albedo = planet.albedo,
-                    equilibriumTemperatureK = planet.equilibriumTemperatureK,
-                ),
+            seed = planet.surface?.legacySeed ?: planet.name.hashCode().toLong(),
+            surface = planet.surface,
+            climate = if (hasAtmosphere) reliefClimate else SurfaceClimate.AIRLESS,
+            reliefClimate = reliefClimate,
+            scattering = scattering,
         )
     }
 
@@ -109,7 +113,8 @@ object PlanetLanding {
             radiusEarth = moon.radiusEarth,
             gravityG = moon.surfaceGravityG,
             hasAtmosphere = false,
-            seed = celestialBodySeedOf("$systemId/moon/${moon.name}"),
+            seed = moon.surface?.legacySeed ?: celestialBodySeedOf("$systemId/moon/${moon.name}"),
+            surface = moon.surface,
             climate = SurfaceClimate.AIRLESS,
         )
 

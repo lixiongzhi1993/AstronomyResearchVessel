@@ -123,6 +123,17 @@ class FrameDataGate {
         if (ticket == epochCounter) inFlightKey = null
     }
 
+    /** 签名和资源所有权一起交接。过期或材质拒绝绑定时，仅退役候选，下一帧可重试。 */
+    internal inline fun publish(
+        ticket: Long,
+        key: String,
+        bind: () -> Boolean,
+        discard: () -> Unit,
+        commit: () -> Unit,
+    ) {
+        if (finish(ticket, key) && bind()) commit() else discard()
+    }
+
     /** 一行读数（`perf` / 调试日志用）。 */
     fun describe(): String =
         "代际=$epochCounter 想要=${wantedKey ?: "-"} 在途=${inFlightKey ?: "-"}"

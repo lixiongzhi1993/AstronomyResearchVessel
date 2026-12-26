@@ -63,15 +63,15 @@ class NavSpherePortalLayer(
     /** 准星材质（加法黄，房间侧那份）。 */
     private val reticleMaterial: UnlitMaterial,
     /** 逃逸圈网格（单位球、世界轴朝向，房间侧那份）。 */
-    private val ringMesh: MeshResource,
+    private var ringMesh: MeshResource,
     /** 逃逸圈材质（颜色随"船头是否在锥内"变，房间侧那份）。 */
     private val ringMaterial: UnlitMaterial,
     /** 目标指向箭头网格（单位球、船体坐标，房间侧那份；**双缓冲**，见 [activeArrowBuffer]）。 */
     private val arrowsMeshes: List<MeshResource>,
     /** 目标光点网格（单位球、天球坐标，房间侧那份）。 */
-    private val dotsMesh: MeshResource,
+    private var dotsMesh: MeshResource,
     /** 可见范围预览圆网格（单位球、船体坐标，房间侧那份）。 */
-    private val previewMesh: MeshResource,
+    private var previewMesh: MeshResource,
     /** 目标标记共用的白色基色加法材质（亮度全部来自顶点色）。 */
     private val targetMaterial: UnlitMaterial,
     /**
@@ -113,6 +113,26 @@ class NavSpherePortalLayer(
 
     /** 世界根实体 → 该世界里的两个实体。用 `Entity` 当键：它就是这个世界的身份。 */
     private val mirrors = LinkedHashMap<Entity, Mirror>()
+    internal var restrict: (NavSphereLayerVisibility) -> NavSphereLayerVisibility = { it }
+
+    internal fun entitiesFor(mesh: MeshResource): List<Entity> {
+        val arrow = arrowsMeshes.indexOfFirst { it === mesh }
+        return mirrors.values.map { mirror ->
+            when {
+                ringMesh === mesh -> mirror.ring
+                dotsMesh === mesh -> mirror.dots
+                previewMesh === mesh -> mirror.preview
+                else -> mirror.arrows[arrow]
+            }
+        }
+    }
+
+    internal fun published(previous: MeshResource, next: MeshResource) {
+        if (ringMesh === previous) ringMesh = next
+        if (dotsMesh === previous) dotsMesh = next
+        if (previewMesh === previous) previewMesh = next
+        // 箭头网格数组由房间侧和窗外层共享，在同一次提交中更新。
+    }
 
     /** 建立失败只报一次（每扇窗都会试一次，逐条报会把日志刷满）。 */
     private var failureLogged = false
@@ -230,7 +250,7 @@ class NavSpherePortalLayer(
         // 跟地平线走），而光点必须与准星同基（`Δ` 蕴含 `R_flight`）。默认两者相等，
         // 见 `NavSphereRenderState.targetSkyRotation`（2026-12-14 需求 1）。
         val targetQuat = state?.targetSkyRotation?.toSdkQuat() ?: skyQuat
-        val visible = navSphereLayerVisibility(state)
+        val visible = restrict(navSphereLayerVisibility(state))
         val centerM = state?.centerM
 
         mirrors.values.forEach { mirror ->

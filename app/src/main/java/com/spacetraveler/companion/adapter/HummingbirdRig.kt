@@ -211,8 +211,8 @@ class HummingbirdRig private constructor(
             model.setName("BirdModel")
             val root = Entity().apply { setName("BirdCompanion") }
             root.addChild(model)
-            content.addRoomEntity(root)
             setSubtreeVisible(root, false)
+            content.addRoomEntity(root)
 
             val skeletonRoots =
                 runCatching { model.findSkeletonRootEntity(true).toList() }
@@ -249,7 +249,7 @@ private fun transformOf(entity: Entity): TransformComponent? =
     runCatching { entity.components[TransformComponent::class.java] }.getOrNull()
 
 /** 整棵子树显隐（深度 = 骨架层级，只在翻转时走）。 */
-private fun setSubtreeVisible(entity: Entity, visible: Boolean) {
+internal fun setSubtreeVisible(entity: Entity, visible: Boolean) {
     val pending = ArrayDeque<Entity>()
     pending.addLast(entity)
     while (pending.isNotEmpty()) {

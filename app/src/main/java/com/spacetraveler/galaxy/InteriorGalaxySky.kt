@@ -130,7 +130,9 @@ class InteriorGalaxySky(
             stepColor[0] = 0.0
             stepColor[1] = 0.0
             stepColor[2] = 0.0
-            model.accumulateEmissivity(sampleX, sampleY, sampleZ, stepColor, stepLength)
+            val radius = model.radiusKpc(sampleX, sampleZ)
+            val azimuth = model.azimuthRadians(sampleX, sampleZ)
+            model.accumulateAt(sampleX, sampleY, sampleZ, stepColor, stepLength, radius, azimuth)
             // 从前向后积分：这一步发出的光要先穿过**它前方**的尘埃才算数。
             // 不能"先积全部、再整体乘一个透射率"——那样会把观察者身边的前景臂也算进
             // 背后的暗纹里，整片天一起变暗，失去"近处亮、远处被挡"的层次。
@@ -139,9 +141,7 @@ class InteriorGalaxySky(
             out[1] += stepColor[1] * visible
             out[2] += stepColor[2] * visible
 
-            val radius = model.radiusKpc(sampleX, sampleZ)
             if (radius < diskRadiusKpc * 1.02) {
-                val azimuth = model.azimuthRadians(sampleX, sampleZ)
                 val dust = model.dustDensityAt(sampleX, sampleY, sampleZ, radius, azimuth)
                 if (dust > 0.0) opticalDepth += dust * stepLength * tauPerKpc * parameters.dustOpacityScale
             }

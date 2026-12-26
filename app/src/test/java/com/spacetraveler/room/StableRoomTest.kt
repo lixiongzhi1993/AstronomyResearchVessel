@@ -14,15 +14,71 @@ class StableRoomTest {
     private fun StableRoom.withWindow(scan: RoomScan, now: Long, held: Boolean = false) =
         update(scan, now, held, mounted)
 
+    @Test fun idleReuseExpiresEvenWithNoMeshNotifications() {
+        val refresh = RoomMeshRefresh()
+        val read = refresh.ticket
+        assertFalse(refresh.canReuse(read, -1, true, false, false))
+        assertTrue(refresh.canReuse(read, 1_000, true, false, false))
+        assertTrue(refresh.canReuse(read, 5_999, true, false, false))
+        assertFalse(refresh.canReuse(read, 6_000, true, false, false))
+    }
+
+    @Test fun eventDuringReadCannotBeAcknowledgedByOldSnapshot() {
+        val refresh = RoomMeshRefresh()
+        val beforeLoad = refresh.ticket
+        refresh.invalidate()
+        refresh.invalidate()
+        assertFalse(refresh.canReuse(beforeLoad, 1, true, false, false))
+        assertTrue(refresh.canReuse(refresh.ticket, 1, true, false, false))
+    }
+
+    @Test fun missingSubscriptionHoldingAndUnconfirmedChangesForceLiveRead() {
+        val refresh = RoomMeshRefresh()
+        val read = refresh.ticket
+        assertFalse(refresh.canReuse(read, 1_000, false, false, false))
+        assertFalse(refresh.canReuse(read, 1_000, true, true, false))
+        assertFalse(refresh.canReuse(read, 1_000, true, false, true))
+    }
+
+    @Test fun newWallRequestsLiveSamplesUntilConfirmedOrInterrupted() {
+        val room = StableRoom(scan(first))
+        val added = scan(first, next)
+        assertFalse(room.hasPendingChanges)
+        assertNull(room.update(added, 100))
+        assertTrue(room.hasPendingChanges)
+        room.interrupt()
+        assertFalse(room.hasPendingChanges)
+        assertNull(room.update(added, 5_000))
+        assertNull(room.update(added, 14_999))
+        assertTrue(room.hasPendingChanges)
+        assertEquals(2, room.update(added, 15_000)!!.walls.size)
+        assertFalse(room.hasPendingChanges)
+    }
+
+    @Test fun temporaryOccluderAdditionRemovalAndReappearanceRequireLiveSamples() {
+        val observations = StableObservations(listOf("chair"), { a, b -> if (a == b) 0f else null },
+            { a, b -> a == b })
+        observations.update(emptyList(), 0)
+        assertTrue(observations.hasPendingChanges)
+        observations.update(listOf("chair"), 500)
+        assertFalse(observations.hasPendingChanges)
+        observations.update(listOf("chair", "desk"), 1_000)
+        assertTrue(observations.hasPendingChanges)
+        observations.update(listOf("chair", "desk"), 11_000)
+        assertFalse(observations.hasPendingChanges)
+    }
+
     @Test fun onlyCoveredPointsSurviveAndMovingTheWindowStopsProtection() {
         val outside = first.center + Vec3.RIGHT
         val mesh = first.copy(supportPoints = listOf(first.center, outside))
         val room = StableRoom(scan(mesh, next))
         val missing = room.withWindow(scan(), 10, true)!!.walls.single()
+        assertTrue(room.hasPendingChanges)
         assertEquals(listOf(first.center), missing.supportPoints)
         assertTrue(missing.patches.none { it.contains(1f,0f) })
         assertNull(room.withWindow(scan(), 1000))
         assertTrue(room.update(scan(), 2000, true, emptyList())!!.walls.isEmpty())
+        assertFalse(room.hasPendingChanges)
     }
 
     @Test fun planeFallbackCannotEraseMeshDuringShortTrackingLoss() {

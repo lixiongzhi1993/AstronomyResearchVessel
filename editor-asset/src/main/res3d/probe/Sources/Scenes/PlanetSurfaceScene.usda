@@ -984,7 +984,7 @@ def Xform "Root"
                 }
             )
             {
-                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "inputs:Default_30", "inputs:Default_31", "inputs:Default_32", "inputs:Default_33", "inputs:Default_34", "inputs:Default_35", "inputs:Default_36", "inputs:Default_37", "inputs:Default_38", "inputs:Default_39", "inputs:Default_40", "inputs:Default_41", "inputs:Default_42", "inputs:Default_43", "inputs:Default_44", "inputs:Default_45", "inputs:Default_46", "inputs:Default_47", "inputs:Default_48", "inputs:Default_49", "inputs:Default_50", "inputs:Default_51", "inputs:Default_52", "outputs:Default_53"]
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "inputs:Default_30", "inputs:Default_31", "inputs:Default_32", "inputs:Default_33", "inputs:Default_34", "inputs:Default_35", "inputs:Default_36", "inputs:Default_37", "inputs:Default_38", "inputs:Default_39", "inputs:Default_40", "inputs:Default_41", "inputs:Default_42", "inputs:Default_43", "inputs:Default_44", "inputs:Default_45", "inputs:Default_46", "inputs:Default_47", "inputs:Default_48", "inputs:Default_49", "inputs:Default_50", "inputs:Default_51", "inputs:Default_52", "inputs:Default_53", "outputs:Default_54"]
 
                 // 1 = fragPos（连线，不进参数表）
                 vector3f inputs:Default (
@@ -1124,12 +1124,13 @@ def Xform "Root"
                 // （`SkinAtlas_in1`，1 = 已绑，0 = 走程序化色板）。默认 0：漏传时退回旧画面。
                 float inputs:Default_52
                 float inputs:Default_52.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/SkinAtlas.outputs:out>
+                float3 inputs:Default_53 = (0, 0, 1)
 
                 string inputs:functionName = "planetSurface"
                 string inputs:functionName.connect = None
                 asset inputs:sourceFile = @../Assets/planetSurface.glsl@
                 asset inputs:sourceFile.connect = None
-                color3f outputs:Default_53
+                color3f outputs:Default_54
                 float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
             }
 
@@ -1137,7 +1138,7 @@ def Xform "Root"
             {
                 uniform token info:id = "ND_realitykit_unlit_surfaceshader"
                 bool inputs:applyPostProcessToneMap = 0
-                color3f inputs:color.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CustomFunction.outputs:Default_53>
+                color3f inputs:color.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CustomFunction.outputs:Default_54>
                 bool inputs:hasPremultipliedAlpha = 0
                 // 不透明度：混合方式由 Kotlin 侧选（GPU 路用 OPAQUE，见
                 // `PlanetSurfaceShaderSurface`）。这里给常量 1 只是为了让端口有值。
@@ -2078,7 +2079,7 @@ def Xform "Root"
                 }
             )
             {
-                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "inputs:Default_30", "inputs:Default_31", "inputs:Default_32", "inputs:Default_33", "inputs:Default_34", "inputs:Default_35", "inputs:Default_36", "inputs:Default_37", "inputs:Default_38", "inputs:Default_39", "inputs:Default_40", "inputs:Default_41", "inputs:Default_42", "inputs:Default_43", "inputs:Default_44", "inputs:Default_45", "inputs:Default_46", "inputs:Default_47", "inputs:Default_48", "inputs:Default_49", "inputs:Default_50", "inputs:Default_51", "inputs:Default_52", "outputs:Default_53"]
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "inputs:Default_30", "inputs:Default_31", "inputs:Default_32", "inputs:Default_33", "inputs:Default_34", "inputs:Default_35", "inputs:Default_36", "inputs:Default_37", "inputs:Default_38", "inputs:Default_39", "inputs:Default_40", "inputs:Default_41", "inputs:Default_42", "inputs:Default_43", "inputs:Default_44", "inputs:Default_45", "inputs:Default_46", "inputs:Default_47", "inputs:Default_48", "inputs:Default_49", "inputs:Default_50", "inputs:Default_51", "inputs:Default_52", "inputs:Default_53", "outputs:Default_54"]
 
                 vector3f inputs:Default
                 vector3f inputs:Default.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/FragPosVec.outputs:out>
@@ -2182,12 +2183,13 @@ def Xform "Root"
                 // （`SkinAtlas_in1`，1 = 已绑，0 = 走程序化色板）。默认 0：漏传时退回旧画面。
                 float inputs:Default_52
                 float inputs:Default_52.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/SkinAtlas.outputs:out>
+                float3 inputs:Default_53 = (0, 0, 1)
 
                 string inputs:functionName = "planetSurface"
                 string inputs:functionName.connect = None
                 asset inputs:sourceFile = @../Assets/planetSurfaceLite.glsl@
                 asset inputs:sourceFile.connect = None
-                color3f outputs:Default_53
+                color3f outputs:Default_54
                 float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
             }
 
@@ -2195,7 +2197,7 @@ def Xform "Root"
             {
                 uniform token info:id = "ND_realitykit_unlit_surfaceshader"
                 bool inputs:applyPostProcessToneMap = 0
-                color3f inputs:color.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CustomFunction.outputs:Default_53>
+                color3f inputs:color.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CustomFunction.outputs:Default_54>
                 bool inputs:hasPremultipliedAlpha = 0
                 float inputs:opacity = 1
                 token outputs:out

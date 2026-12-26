@@ -465,7 +465,7 @@ class GalaxyDiskShader(
         private const val MINIMUM_DIRECTION_LENGTH = 1e-4f
 
         /** 资产包缓存：本进程只 `AssetBundle.load` 一次（每次 load 都要读盘）。 */
-        private var cachedBundle: AssetBundle? = null
+        @Volatile private var cachedBundle: AssetBundle? = null
 
         /** 取资产包（懒加载 + 进程内缓存）；拿不到返回 `null`。 */
         private fun bundle(): AssetBundle? {

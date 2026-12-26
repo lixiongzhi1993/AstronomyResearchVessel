@@ -64,7 +64,7 @@ internal class DeferredSurfaceTexture(
         }
         return try {
             val start = SystemClock.elapsedRealtime()
-            TextureResource.create(flipped).also {
+            com.spacetraveler.platform.ResourceSubmissions.register("Earth") { TextureResource.create(flipped) }.also {
                 Log.i(tag, "贴图已建件 ${flipped.width}×${flipped.height} 注册=${SystemClock.elapsedRealtime() - start}ms 线程=${Thread.currentThread().name}")
             }
         } finally {

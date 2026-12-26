@@ -53,6 +53,9 @@ data class FlightSave(
     val frameForward: Vec3,
     val lockedTargetId: String?,
     val docked: Boolean = false,
+    /** 旧存档缺少这两项时，按星图落点或默认入口恢复。 */
+    val galacticObserver: com.spacetraveler.galaxy.GalacticObserver? = null,
+    val galaxyBoundaryKpc: Double? = null,
 ) {
 
     /** 一行摘要（日志用）。 */

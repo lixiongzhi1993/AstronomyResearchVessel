@@ -22,6 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,7 +44,7 @@ import com.spacetraveler.media.MediaSessionSnapshot
  *
  * 平台的 `Toolbar` 是"窗口容器底部那条系统风格工具条"，它排布的是系统控件；本项目需要的
  * 六个动作（播放 / 进度 / 音量 / 投影 / 隐藏 / 关闭）在平台设计库里没有现成组合件，
- * 而且播放态是**由 `CypressMediaPlayer` 回调驱动**的（不是普通 Compose 状态）。
+ * 而且播放态是**由 `MediaPlayer` 回调驱动**的（不是普通 Compose 状态）。
  * 所以这里用 foundation 自绘一条：视觉跟平板同一套颜色（`TabletColors`），
  * 交互语义照 PICO 带 UI 的播放器（一个播放/暂停键、一条进度、音量加减、一个投影循环键、
  * 隐藏与关闭各一键）。
@@ -183,6 +189,19 @@ private fun MediaProgressTrack(
             modifier
                 .height(28.dp)
                 .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                .semantics {
+                    contentDescription = "播放进度"
+                    progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                    if (enabled) {
+                        setProgress { target ->
+                            if (!target.isFinite()) return@setProgress false
+                            onSeek(target.coerceIn(0f, 1f))
+                            true
+                        }
+                    } else {
+                        disabled()
+                    }
+                }
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
                     detectTapGestures { offset -> onSeek(offset.x / trackWidthPx) }

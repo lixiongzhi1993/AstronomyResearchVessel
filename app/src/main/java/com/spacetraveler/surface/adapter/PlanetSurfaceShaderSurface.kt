@@ -2,6 +2,7 @@ package com.spacetraveler.surface.adapter
 
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
+import com.spacetraveler.planet.SurfaceStyle
 import com.spacetraveler.platform.EmulatorRuntime
 import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.Entity
@@ -106,7 +107,8 @@ class PlanetSurfaceShaderSurface(
 ) {
 
     /** 载体网格（object 空间 ±0.5，见 [createPlanetSurfaceQuadMeshModel] / [createPlanetDiscMeshModel]）。 */
-    private var mesh: MeshResource? = null
+    private var ownedMesh: MeshResource? = null
+    private var sharedDisc: SkyDiscGeometry? = null
 
     /** 行星表面材质（`Custom Function` 现画；参数由 [apply] 逐个写入）。 */
     private var material: ShaderGraphMaterial? = null
@@ -278,10 +280,11 @@ class PlanetSurfaceShaderSurface(
      * 建出窗面并挂进场景（**覆盖**之前那一块）。
      *
      * @param recipe 着色器参数（纯数据）
-     * @param content 场景内容容器（由调用方给，本类只用来摘挂实体）
      * @return 是否建成；失败返回 `false`（调用方退回 CPU 光栅，不许画成空场景）
      */
-    fun show(recipe: PlanetSurfaceRecipe): Boolean {
+    fun show(recipe: PlanetSurfaceRecipe): Boolean = show(recipe, null)
+
+    internal fun show(recipe: PlanetSurfaceRecipe, geometry: SkyDiscGeometry?): Boolean {
         val startedAtNanos = System.nanoTime()
         // 材质预热没就绪时**一个平台资源都不建**（2026-12-11，BUG-0349 帧预算）：
         // 这一段以前在网格建好之后才判，于是"材质永远不就绪"的真机上，每帧每扇窗都会
@@ -300,22 +303,17 @@ class PlanetSurfaceShaderSurface(
         close()
         this.recipe = recipe
 
-        val builtMesh = runCatching {
-            MeshResource.createWithMeshModel(
-                when (carrier) {
-                    SurfaceCarrier.WINDOW_QUAD -> createPlanetSurfaceQuadMeshModel()
-                    SurfaceCarrier.SKY_DISC -> createPlanetDiscMeshModel()
-                },
-                when (carrier) {
-                    SurfaceCarrier.WINDOW_QUAD -> planetSurfaceQuadBoundingBox()
-                    SurfaceCarrier.SKY_DISC -> planetDiscBoundingBox()
-                },
-                entityName,
-            )
+        sharedDisc = geometry?.takeIf { carrier == SurfaceCarrier.SKY_DISC && it.valid }
+        val builtMesh = sharedDisc?.disc ?: runCatching {
+            when (carrier) {
+                SurfaceCarrier.WINDOW_QUAD -> MeshResource.createWithMeshModel(
+                    createPlanetSurfaceQuadMeshModel(), planetSurfaceQuadBoundingBox(), entityName,
+                )
+                SurfaceCarrier.SKY_DISC -> createSkyDiscMesh(entityName)
+            }.also { ownedMesh = it }
         }.onFailure {
             Log.w(TAG, "SURFACE-GPU: 网格建件失败 -> ${it.javaClass.simpleName}: ${it.message}")
         }.getOrNull() ?: return false
-        mesh = builtMesh
 
         // 上面那道就绪判据已经保证走到这里时材质是热的：真正 `loadFromAssetBundle` 只在此刻发生，
         // 且后续帧走 `apply` 不再重建。若仍然拿不到材质（bundle 被换 / 资源回收），
@@ -357,7 +355,7 @@ class PlanetSurfaceShaderSurface(
             TAG,
             "SURFACE-GPU: 着色器窗面建件 ${millis} ms（半径 ${recipe.radiusM} m，" +
                 "视距 ${recipe.eyeDistanceM} m，足迹 ${recipe.texelGroundM} m，" +
-                "气巨=${recipe.isGasGiant}）",
+                "气巨=${recipe.isGasGiant} 共用圆面=${sharedDisc != null}）",
         )
         return apply(recipe)
     }
@@ -616,7 +614,7 @@ class PlanetSurfaceShaderSurface(
                 entityName = "$entityName-Halo",
             )
         limbHalo =
-            if (created.show()) {
+            if (created.show(sharedDisc)) {
                 created
             } else {
                 created.close()
@@ -636,13 +634,22 @@ class PlanetSurfaceShaderSurface(
         if (carrier != SurfaceCarrier.SKY_DISC) return
         val center = centerStageM ?: return
         val currentRecipe = recipe ?: return
+        // 体固日向量变回 Stage，取剪影面内的方向。正逆光共线时平滑压低方向性外圈。
+        val sun = currentRecipe.sunDirectionBody
+        val axis = (currentRecipe.toBodyX * sun.x + currentRecipe.toBodyY * sun.y +
+            currentRecipe.toBodyZ * sun.z).toVector3()
+        val tangent = Vector3.cross(forwardStage, axis)
+        val projection = tangent.length()
+        val litUp = if (projection > MINIMUM_DIRECTION_LENGTH) tangent.normalize() else upStage
+        val litRight = Vector3.cross(litUp, forwardStage)
         halo.place(
             centerStageM = center,
-            rightStage = rightStage,
-            upStage = upStage,
+            rightStage = litRight,
+            upStage = litUp,
             normalStage = forwardStage,
             flatRadiusM = discFlatRadiusM,
             hazeColor = currentRecipe.hazeColor,
+            strength = currentRecipe.limbStrength * (projection * 3f).coerceIn(0f, 1f),
         )
         halo.setVisible(discVisible && limbHaloEnabled)
     }
@@ -742,11 +749,12 @@ class PlanetSurfaceShaderSurface(
         }
         entity = null
         hostedWorld = null
-        mesh?.let { current ->
+        ownedMesh?.let { current ->
             runCatching { current.close() }
                 .onFailure { Log.w(TAG, "SURFACE-GPU: 释放网格失败 -> ${it.message}") }
         }
-        mesh = null
+        ownedMesh = null
+        sharedDisc = null
         material?.let { current ->
             runCatching { current.close() }
                 .onFailure { Log.w(TAG, "SURFACE-GPU: 释放材质失败 -> ${it.message}") }
@@ -819,11 +827,24 @@ class PlanetSurfaceShaderSurface(
 
         val palette = recipe.palette
         val words = recipe.seedWords
+        val style = recipe.surfaceStyle
+        val melt = when (style) {
+            SurfaceStyle.L1 -> 0.58f
+            SurfaceStyle.L2 -> 0.87f
+            SurfaceStyle.L3 -> 1f
+            else -> 0f
+        }
+        val metal = when (style) {
+            SurfaceStyle.M1 -> 0.45f
+            SurfaceStyle.M2 -> 1f
+            else -> 0f
+        }
 
         fun stageAxis(axis: com.spacetraveler.math.DoubleVec3?) =
             if (axis == null) Vector3(0f, 0f, 0f) else
                 (recipe.toBodyX * axis.x + recipe.toBodyY * axis.y + recipe.toBodyZ * axis.z).toVector3()
         val vectors = listOf(
+            "CustomFunction_Default_53" to Vector3(melt, metal, recipe.limbStrength),
             "CapCenter_in1" to stageAxis(cap?.center),
             "CapEast_in1" to stageAxis(cap?.east),
             "CapNorth_in1" to stageAxis(cap?.north),
@@ -1058,12 +1079,16 @@ class PlanetSurfaceShaderSurface(
         // （`albedo_4096` 主采样 2048×1024）。绑不上时材质继续采占位斜坡，
         // 于是 `debug 28` 会看到 8 条灰带 —— 一眼能判"贴图没进来"。
         if (!albedoBound) {
-            val albedoTexture = albedoTextureProvider?.invoke()
+            val albedoTexture = com.spacetraveler.platform.perfTrace("ST/albedoAcquire") { albedoTextureProvider?.invoke() }
             if (albedoTexture != null && !albedoTexture.valid) {
                 failureCount++
                 if (firstFailure == null) firstFailure = "反照率贴图句柄已关闭（等待重建）"
             } else if (albedoTexture != null) {
-                runCatching { material.setParameter(PARAMETER_ALBEDO_FILE, albedoTexture) }
+                runCatching {
+                    com.spacetraveler.platform.perfTrace("ST/albedoBind") {
+                        material.setParameter(PARAMETER_ALBEDO_FILE, albedoTexture)
+                    }
+                }
                     .onSuccess {
                         albedoBound = true
                         Log.i(TAG, "SURFACE-GPU: 反照率贴图已绑 -> $PARAMETER_ALBEDO_FILE")

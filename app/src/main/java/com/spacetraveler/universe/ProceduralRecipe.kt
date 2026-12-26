@@ -31,4 +31,5 @@ import com.spacetraveler.math.fnv1a64
  *
  * 判据一句话：**改完之后，同 id 生成出来的东西会不会变？会，就 +1。**
  */
-const val PROCEDURAL_RECIPE_VERSION: Int = 1
+// v2 新增固定的行星外观路径与分型，原有星体位置和地形种子不变。
+const val PROCEDURAL_RECIPE_VERSION: Int = 2

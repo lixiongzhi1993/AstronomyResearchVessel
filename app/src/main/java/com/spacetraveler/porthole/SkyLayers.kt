@@ -507,3 +507,28 @@ internal const val STAR_LAYER_RETRY_INITIAL_DELAY_MS = 1_000L
 
 /** 中心天体建失败后的重试间隔上限（毫秒）。8 s：可恢复的资源池紧张仍能在几秒内自愈。 */
 internal const val STAR_LAYER_RETRY_MAX_DELAY_MS = 8_000L
+
+/** 天球系中先转盘面再偏航，窗口外层统一乘飞行或地平姿态。 */
+internal class GalaxyBandPose {
+    private var yaw = 0f
+    private var pole = Vec3.UP
+    private var disk = FlightQuat.IDENTITY
+    var bandToSky = FlightQuat.IDENTITY
+        private set
+    var starsToSky = FlightQuat.IDENTITY
+        private set
+
+    fun update(yawRadians: Float, axis: Vec3, orientation: FlightQuat): Boolean {
+        if (!yawRadians.isFinite()) return false
+        if (axis == pole && orientation == disk && kotlin.math.abs(yawRadians - yaw) < BAND_YAW_EPSILON_RADIANS) {
+            return false
+        }
+        pole = axis
+        disk = orientation
+        yaw = yawRadians
+        val normal = if (axis.lengthSquared() < BAND_YAW_AXIS_EPSILON_SQUARED) Vec3.UP else axis.normalized()
+        bandToSky = FlightQuat.fromAxisAngle(normal, yaw) * disk
+        starsToSky = bandToSky * com.spacetraveler.universe.GalaxySkyPlacement.equatorialToLocal
+        return true
+    }
+}

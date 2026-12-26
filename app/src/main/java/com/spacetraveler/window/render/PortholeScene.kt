@@ -375,9 +375,12 @@ class PortholeScene(
         if (pendingBuilds.isEmpty && pendingFirstUpdate.isEmpty) return 0
         val startNanos = System.nanoTime()
         // ① 阶段二：灌一扇窗的窗面内容，这一帧就到这里（它是更贵的一块）
+        val first = pendingFirstUpdate.peek()
+        val owner = first?.let { visuals[it.id] }
+        if (first != null && owner != null && !owner.awaitInitialMeshes(first, splitFace)) return 0
         if (splitFace) {
-            val next = pendingFirstUpdate.peek()
-            val visual = next?.let { visuals[it.id] }
+            val next = first
+            val visual = owner
             if (next != null && visual != null && !visual.hasPreparedFace) {
                 runCatching { visual.update(next, frameOf(next), faceOnly = true) }
                     .onFailure { Log.w(TAG_PORTHOLE_SCENE, "PORTHOLE-SCENE: 预建窗面失败 id=${next.id}", it) }
@@ -403,7 +406,11 @@ class PortholeScene(
                 // 树被销毁了（窗被删 / 换墙重建）：退回阶段一重新建
                 pendingBuilds.enqueue(listOf(record))
             } else {
-                updateVisual(record, visual)
+                try {
+                    updateVisual(record, visual)
+                } finally {
+                    visual.clearInitialMeshes()
+                }
                 builtWindowCount++
                 logPumpBuild(1, if (splitFace) "完成窗框" else "灌窗面", startNanos)
                 return 1

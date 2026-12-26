@@ -1,0 +1,67 @@
+<svg viewBox="0 0 1080 525" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="火星重启到窗面和球面就绪的时间分布">
+<rect width="100%" height="100%" rx="18" fill="#f5f8fc"/>
+<g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<text x="34" y="43" font-size="25" fill="#142943" font-weight="650" text-anchor="start">火星冷启后，等待发生在哪里</text>
+<text x="34" y="74" font-size="16" fill="#64748b" font-weight="400" text-anchor="start">重启至窗面写入并完成球面淡入，单位为秒。各段按日志时间顺序划分。</text>
+<rect x="36.00" y="98" width="17.00" height="20" rx="3" fill="#245b85"><title>重启至建窗入队</title></rect>
+<text x="62" y="114" font-size="16" fill="#142943" font-weight="400" text-anchor="start">重启至建窗入队</text>
+<rect x="286.00" y="98" width="17.00" height="20" rx="3" fill="#007b6e"><title>入队至窗面写入完成</title></rect>
+<text x="312" y="114" font-size="16" fill="#142943" font-weight="400" text-anchor="start">入队至窗面写入完成</text>
+<rect x="578.00" y="98" width="17.00" height="20" rx="3" fill="#cf631e"><title>窗面完成后继续等待球面淡入</title></rect>
+<text x="604" y="114" font-size="16" fill="#142943" font-weight="400" text-anchor="start">窗面完成后继续等待球面淡入</text>
+<path d="M136.0 152 V468" stroke="#dbe2eb"/>
+<text x="136.0" y="145" font-size="14" fill="#64748b" font-weight="400" text-anchor="middle">0</text>
+<path d="M235.625 152 V468" stroke="#dbe2eb"/>
+<text x="235.625" y="145" font-size="14" fill="#64748b" font-weight="400" text-anchor="middle">5</text>
+<path d="M335.25 152 V468" stroke="#dbe2eb"/>
+<text x="335.25" y="145" font-size="14" fill="#64748b" font-weight="400" text-anchor="middle">10</text>
+<path d="M434.875 152 V468" stroke="#dbe2eb"/>
+<text x="434.875" y="145" font-size="14" fill="#64748b" font-weight="400" text-anchor="middle">15</text>
+<path d="M534.5 152 V468" stroke="#dbe2eb"/>
+<text x="534.5" y="145" font-size="14" fill="#64748b" font-weight="400" text-anchor="middle">20</text>
+<path d="M634.125 152 V468" stroke="#dbe2eb"/>
+<text x="634.125" y="145" font-size="14" fill="#64748b" font-weight="400" text-anchor="middle">25</text>
+<path d="M733.75 152 V468" stroke="#dbe2eb"/>
+<text x="733.75" y="145" font-size="14" fill="#64748b" font-weight="400" text-anchor="middle">30</text>
+<path d="M833.375 152 V468" stroke="#dbe2eb"/>
+<text x="833.375" y="145" font-size="14" fill="#64748b" font-weight="400" text-anchor="middle">35</text>
+<path d="M933.0 152 V468" stroke="#dbe2eb"/>
+<text x="933.0" y="145" font-size="14" fill="#64748b" font-weight="400" text-anchor="middle">40</text>
+<text x="1016" y="145" font-size="14" fill="#64748b" font-weight="400" text-anchor="middle">合计</text>
+<text x="36" y="187" font-size="17" fill="#142943" font-weight="600" text-anchor="start">旧版 G</text>
+<rect x="136.00" y="170" width="361.58" height="20" rx="3" fill="#245b85"><title>18.147 秒</title></rect>
+<text x="316.78948749999995" y="185" font-size="13" fill="white" font-weight="500" text-anchor="middle">18.15</text>
+<rect x="497.58" y="170" width="57.36" height="20" rx="3" fill="#007b6e"><title>2.879 秒</title></rect>
+<rect x="554.94" y="170" width="121.60" height="20" rx="3" fill="#cf631e"><title>6.103 秒</title></rect>
+<text x="615.7441875" y="185" font-size="13" fill="white" font-weight="500" text-anchor="middle">6.10</text>
+<text x="1016" y="187" font-size="18" fill="#142943" font-weight="700" text-anchor="middle">27.13</text>
+<text x="36" y="248" font-size="17" fill="#142943" font-weight="600" text-anchor="start">双开 F</text>
+<rect x="136.00" y="231" width="655.71" height="20" rx="3" fill="#245b85"><title>32.909 秒</title></rect>
+<text x="463.8559125" y="246" font-size="13" fill="white" font-weight="500" text-anchor="middle">32.91</text>
+<rect x="791.71" y="231" width="27.28" height="20" rx="3" fill="#007b6e"><title>1.369 秒</title></rect>
+<rect x="818.99" y="231" width="3.51" height="20" rx="3" fill="#cf631e"><title>0.176 秒</title></rect>
+<text x="1016" y="248" font-size="18" fill="#142943" font-weight="700" text-anchor="middle">34.45</text>
+<path d="M34 273 H1040" stroke="#acbdce" stroke-dasharray="4 4"/>
+<text x="36" y="309" font-size="17" fill="#142943" font-weight="600" text-anchor="start">旧版 Q</text>
+<rect x="136.00" y="292" width="556.11" height="20" rx="3" fill="#245b85"><title>27.910 秒</title></rect>
+<text x="414.053375" y="307" font-size="13" fill="white" font-weight="500" text-anchor="middle">27.91</text>
+<rect x="692.11" y="292" width="15.74" height="20" rx="3" fill="#007b6e"><title>0.790 秒</title></rect>
+<rect x="707.85" y="292" width="120.35" height="20" rx="3" fill="#cf631e"><title>6.040 秒</title></rect>
+<text x="768.0210000000001" y="307" font-size="13" fill="white" font-weight="500" text-anchor="middle">6.04</text>
+<text x="1016" y="309" font-size="18" fill="#142943" font-weight="700" text-anchor="middle">34.74</text>
+<text x="36" y="370" font-size="17" fill="#142943" font-weight="600" text-anchor="start">双开 P</text>
+<rect x="136.00" y="353" width="368.27" height="20" rx="3" fill="#245b85"><title>18.483 秒</title></rect>
+<text x="320.1368875" y="368" font-size="13" fill="white" font-weight="500" text-anchor="middle">18.48</text>
+<rect x="504.27" y="353" width="39.09" height="20" rx="3" fill="#007b6e"><title>1.962 秒</title></rect>
+<rect x="543.37" y="353" width="68.80" height="20" rx="3" fill="#cf631e"><title>3.453 秒</title></rect>
+<text x="577.7671375" y="368" font-size="13" fill="white" font-weight="500" text-anchor="middle">3.45</text>
+<text x="1016" y="370" font-size="18" fill="#142943" font-weight="700" text-anchor="middle">23.90</text>
+<text x="36" y="431" font-size="17" fill="#142943" font-weight="600" text-anchor="start">默认 R</text>
+<rect x="136.00" y="414" width="616.00" height="20" rx="3" fill="#245b85"><title>30.916 秒</title></rect>
+<text x="444.00065" y="429" font-size="13" fill="white" font-weight="500" text-anchor="middle">30.92</text>
+<rect x="752.00" y="414" width="19.77" height="20" rx="3" fill="#007b6e"><title>0.992 秒</title></rect>
+<rect x="771.77" y="414" width="124.83" height="20" rx="3" fill="#cf631e"><title>6.265 秒</title></rect>
+<text x="834.1819624999999" y="429" font-size="13" fill="white" font-weight="500" text-anchor="middle">6.26</text>
+<text x="1016" y="431" font-size="18" fill="#142943" font-weight="700" text-anchor="middle">38.17</text>
+<text x="34" y="503" font-size="15" fill="#64748b" font-weight="400" text-anchor="start">上两行使用原脚本，下三行延长准备及停留。房间扫描存在波动，日志就绪时刻不等于头显实际呈现。</text>
+</g></svg>

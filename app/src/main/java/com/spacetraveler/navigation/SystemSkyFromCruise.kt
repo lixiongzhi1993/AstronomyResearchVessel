@@ -348,16 +348,22 @@ object SystemSkyFromCruise {
      * @param localDirection 系内局部方向（不需要归一化）
      * @param starStageDirection 主星在天球上的方向（到站船头）
      */
-    fun stageDirectionOf(localDirection: Vec3, starStageDirection: Vec3): Vec3 {
-        val starForward =
-            starStageDirection.normalized().let {
+    fun stageDirectionOf(localDirection: Vec3, starStageDirection: Vec3): Vec3 =
+        StageProjection(starStageDirection).directionOf(localDirection)
+
+    /** 同一次轨道投影中的所有采样共享正交基。保留单点路径的归一化顺序与退化方向。 */
+    internal class StageProjection(starStageDirection: Vec3) {
+        private val forward = starStageDirection.normalized().let {
+            if (it.lengthSquared() < 0.5f) Vec3.FORWARD else it
+        }
+        private val basis = localBasisOf(forward)
+
+        fun directionOf(localDirection: Vec3): Vec3 {
+            val direction = localDirection.normalized().let {
                 if (it.lengthSquared() < 0.5f) Vec3.FORWARD else it
             }
-        val dir =
-            localDirection.normalized().let {
-                if (it.lengthSquared() < 0.5f) Vec3.FORWARD else it
-            }
-        return localToStage(dir, starForward, localBasisOf(starForward)).normalized()
+            return localToStage(direction, forward, basis).normalized()
+        }
     }
 
     /**

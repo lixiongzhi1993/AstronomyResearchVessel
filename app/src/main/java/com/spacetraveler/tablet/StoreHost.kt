@@ -84,6 +84,15 @@ class StoreHost(
     /** 商城持有状态（购买 / 取出 / 使用的唯一写者）。 */
     val repository: StoreRepository = StoreRepository.create(context)
 
+    internal var companionWarmupPending = true
+        private set
+
+    /** 仅为已经拥有蜂鸟的玩家准备模型，不改变背包或取出状态。 */
+    internal fun prewarmOwnedCompanion() {
+        companionWarmupPending = false
+        if (repository.state.ownedCount(StoreCatalog.PET_HUMMINGBIRD_ID) > 0) companion?.prewarm()
+    }
+
     /** 天体收藏卡可选的本系天体（Compose 可观察）。 */
     var cardBodies: List<StoreCardBody> by mutableStateOf(emptyList())
         private set

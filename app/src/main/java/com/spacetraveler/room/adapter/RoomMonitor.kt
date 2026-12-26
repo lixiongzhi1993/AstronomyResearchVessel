@@ -8,7 +8,11 @@ import com.spacetraveler.room.RoomPose
 import com.spacetraveler.room.RoomConsensus
 import com.spacetraveler.room.RoomReference
 import com.spacetraveler.room.RoomReferenceSet
+import com.spacetraveler.room.RoomMeshRefresh
+import com.pico.spatial.sense.base.AnchorUpdate
+import com.pico.spatial.sense.base.TrackingState
 import com.spacetraveler.platform.EmulatorRuntime
+import com.spacetraveler.platform.DiagnosticsGate
 import com.pico.spatial.sense.mesh.MeshTrackingManager
 import com.pico.spatial.sense.plane.PlaneTrackingManager
 import com.spacetraveler.math.Vec3
@@ -116,7 +120,8 @@ internal class RoomMonitor {
         holdingWindow: () -> Boolean, mountedWindows: () -> List<MountedWindow>,
         mapping: () -> RoomPose?, epoch: () -> Long, onResidual: () -> Unit,
         publish: (RoomScanOutcome) -> Unit,
-    ) {
+    ) = MeshUpdates().use { updates ->
+        val diagnostics = DiagnosticsGate.isEnabled(context)
         var requested = true
         var lastSample = 0L
         var previous: MeshRead? = null
@@ -133,6 +138,8 @@ internal class RoomMonitor {
                 // A missing permission may itself prevent localization. Never wait for a
                 // mapping before offering the existing permission dialog / explicit retry.
                 if (!spatialDataGranted(context)) {
+                    updates.close()
+                    previous = null
                     interrupt()
                     if (requested && permissionAttempt != request) {
                         permissionAttempt = request
@@ -143,15 +150,21 @@ internal class RoomMonitor {
                     delay(2000)
                     continue
                 }
+                // 先订阅再开网格跟踪。订阅不可用时仍按原频率全量读取。
+                updates.subscribe()
                 val frame = mapping()
                 if (frame == null) {
+                    previous = null
                     interrupt()
                     delay(150)
                     continue
                 }
                 fun stale(): Boolean {
                     val invalid = epoch() != ticket || mapping()?.near(frame, .003f, .15f) != true
-                    if (invalid) Log.i("SpaceTraveler", "[ROOM-CAL] discard scan epoch=$ticket")
+                    if (invalid) {
+                        previous = null
+                        Log.i("SpaceTraveler", "[ROOM-CAL] discard scan epoch=$ticket")
+                    }
                     return invalid
                 }
                 if (stable == null) {
@@ -186,33 +199,65 @@ internal class RoomMonitor {
                 } else {
                     val currentRoom = stable ?: continue
                     val eye = viewer()
-                    val loaded = MeshTrackingManager.loadAllAnchors()
-                    val meshes = withContext(Dispatchers.Default) { loaded.mapNotNull { it.snapshot(frame) } }
+                    val readTicket = updates.refresh.ticket
+                    val watching = updates.tracking
+                    val pending = currentRoom.hasPendingChanges || tracked?.hasPendingChanges == true
+                    val heldAtStart = holdingWindow()
+                    val reused = previous?.takeIf { prior ->
+                        prior.samples.isNotEmpty() && prior.frame.near(frame, .003f, .15f) &&
+                            prior.viewer.distanceTo(eye) < .01f &&
+                            updates.refresh.canReuse(
+                                prior.ticket, started - prior.started, watching, heldAtStart, pending,
+                            )
+                    }
+                    // SDK 完成回调仍可能占用主线程。保留原先的请求线程，只把自有几何转换交给后台。
+                    val meshes = if (reused != null) null else {
+                        val loaded = MeshTrackingManager.loadAllAnchors()
+                        withContext(Dispatchers.Default) { loaded.mapNotNull { it.snapshot(frame) } }
+                    }
+                    if (diagnostics) {
+                        Log.i("SpaceTraveler", "ROOM-READ: start=$started full=${meshes != null} " +
+                            "ms=${SystemClock.elapsedRealtime() - started} revision=$readTicket " +
+                            "watching=$watching pending=$pending held=$heldAtStart")
+                    }
                     if (stale()) continue
+                    // 平面和网格是两个来源。天花板、水平面及平面退路仍逐秒读取。
                     val planes = try {
                         PlaneTrackingManager.loadAllAnchors().toList()
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (failure: Exception) {
-                        if (meshes.isEmpty()) throw failure
+                        if (meshes != null && meshes.isEmpty()) throw failure
                         emptyList()
                     }
                     val baseline = references
-                    val (scan, samples, residual) = withContext(Dispatchers.Default) {
-                        // 每轮都读全部锚点。只有观察位置与网格内容均未改变时才复用上次的三角形采样。
-                        val raw = meshes.mapNotNull(::meshSample)
-                        val mesh = previous?.takeIf { it.matches(raw, eye) }?.scan
-                            ?: RoomScan.fromMesh(meshes, eye, verbose = false).also {
-                                previous = MeshRead(raw, eye, it)
-                            }
+                    val (scan, read, residual) = withContext(Dispatchers.Default) {
+                        val snapshot = reused ?: run {
+                            val fresh = checkNotNull(meshes)
+                            val samples = fresh.mapNotNull(::meshSample)
+                            val matching = previous?.takeIf { it.matches(samples, eye) }
+                            val scan = matching?.scan ?: RoomScan.fromMesh(fresh, eye, verbose = false)
+                            // 保留首次三角形采样的眼位，避免小位移累积后仍误判为静止。
+                            MeshRead(samples, matching?.viewer ?: eye, scan, frame, readTicket, started)
+                        }
+                        val mesh = snapshot.scan
                         val walls = if (mesh.hasHostableWall()) mesh else RoomScan.fromSense(planes, eye, frame)
                         val horizontal = (mesh.horizontalSurfaces + RoomScan.horizontalSurfacesFromPlanes(planes, frame))
                             .distinctBy { it.kind }
-                        Triple(walls.copy(horizontalSurfaces = horizontal), raw, consensus(raw, baseline))
+                        Triple(walls.copy(horizontalSurfaces = horizontal), snapshot, consensus(snapshot.samples, baseline))
                     }
-                    if (stable !== currentRoom || stale()) continue
+                    if (stable !== currentRoom || stale()) {
+                        previous = null
+                        continue
+                    }
+                    // 后台分析时若开始持窗或收到更新，丢弃复用结果，立即重新采样。
+                    if (reused != null && (read.ticket != updates.refresh.ticket || holdingWindow() || !updates.tracking)) {
+                        previous = null
+                        continue
+                    }
                     // A rigid residual across unchanged walls is evidence of a stale SDK mesh frame.
                     if (residual != null && !residual.pose.near(RoomPose.Identity, .04f, 2f)) {
+                        previous = null
                         interrupt()
                         onResidual()
                         delay(1000)
@@ -224,7 +269,7 @@ internal class RoomMonitor {
                     val mounted = mountedWindows()
                     // Commit stable observations atomically after the final epoch check.
                     val changed = currentRoom.update(scan, now, holding, mounted)
-                    if (tracked?.update(samples, now) { holding && it.isWall } == true) {
+                    if (tracked?.update(read.samples, now) { holding && it.isWall } == true) {
                         anchors = tracked!!.current.map { it.anchor }
                         remember(tracked!!.current)
                     }
@@ -233,12 +278,15 @@ internal class RoomMonitor {
                         "墙片=${scan.walls.size} 支撑点=${scan.walls.sumOf { it.supportPoints.size }} " +
                         "更新=${changed != null} 耗时=${SystemClock.elapsedRealtime() - started}ms")
                     if (requested || changed != null) published?.let { publish(RoomScanOutcome.ready(it)) }
+                    // 版本若已变化，下一轮会重新读取，只能在比对完整几何后复用三角形采样。
+                    previous = read.takeIf { watching && updates.tracking }
                 }
                 requested = false
                 lastSample = SystemClock.elapsedRealtime()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                previous = null
                 interrupt()
                 Log.w("SpaceTraveler", "ROOM-SCAN: 扫描失败，保留已确认的环境并重试", failure)
             }
@@ -254,7 +302,45 @@ internal class RoomMonitor {
     }
 }
 
-private class MeshRead(val samples: List<MeshSample>, val viewer: Vec3, val scan: RoomScan) {
+/** 每个 RESUMED 周期单独订阅。不保留 SDK 对象，不在事件回调中读取或修改场景。 */
+private class MeshUpdates : AutoCloseable {
+    val refresh = RoomMeshRefresh()
+    private var unsubscribe: (() -> Unit)? = null
+    private var attempted = false
+    /** 状态查询异常也退回全量路径，不能让优化阻塞原有平面退路。 */
+    val tracking get() = unsubscribe != null && runCatching {
+        MeshTrackingManager.state == TrackingState.RUNNING
+    }.getOrDefault(false)
+
+    /** LOADED 是全量读取自身的回执，不能因此触发下一轮读取。 */
+    fun subscribe() {
+        if (attempted) return
+        attempted = true
+        try {
+            val subscription = MeshTrackingManager.subscribeAnchorUpdate { update ->
+                if (update.event != AnchorUpdate.Event.LOADED) refresh.invalidate()
+            }
+            unsubscribe = { subscription.cancel() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w("SpaceTraveler", "ROOM-SCAN: 网格通知不可用，保持逐秒全量扫描", failure)
+        }
+    }
+
+    override fun close() {
+        attempted = false
+        val cancel = unsubscribe ?: return
+        unsubscribe = null
+        runCatching { cancel() }.onFailure { Log.w("SpaceTraveler", "ROOM-SCAN: 取消网格订阅失败", it) }
+    }
+}
+
+/** 仅保存自有网格和该次真实读取的版本、时刻与坐标变换。 */
+private class MeshRead(
+    val samples: List<MeshSample>, val viewer: Vec3, val scan: RoomScan,
+    val frame: RoomPose, val ticket: Long, val started: Long,
+) {
     fun matches(current: List<MeshSample>, eye: Vec3): Boolean =
         viewer.distanceTo(eye) < .01f && samples.size == current.size && samples.indices.all {
             val old = samples[it]

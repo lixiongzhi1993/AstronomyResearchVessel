@@ -1,5 +1,6 @@
 package com.spacetraveler.cockpit
 
+import com.spacetraveler.cockpit.adapter.describeThrottle
 import com.spacetraveler.cockpit.CockpitControlLayout.Button
 import com.spacetraveler.cockpit.CockpitControlLayout.Panel
 import com.spacetraveler.drive.ThrottleLever
@@ -23,6 +24,23 @@ import org.junit.Test
  * 5. 按钮视觉的 `enabled` 集合随档位变化。
  */
 class CockpitControlDeckTest {
+
+    @Test fun hiddenCockpitNeverReportsAStaleSlideAsThePilotInput() {
+        val hidden = describeThrottle(0.61f, visible = false, modelLever = 0.5f, slideZ = 0f)
+        assertTrue(hidden.contains("飞控杆位=0.610"))
+        assertTrue(hidden.contains("回读杆位=—"))
+        assertFalse(hidden.contains("0.500"))
+
+        // 展开后必须仍能发现真正的模型偏差，不能用飞控值冒充关节回读。
+        val lagging = describeThrottle(0.61f, visible = true, modelLever = 0.5f, slideZ = 0f)
+        assertTrue(lagging.contains("回读杆位=0.500"))
+        val deck = CockpitControlDeck()
+        deck.beginAutopilot(0.5f)
+        val after = step(deck, externalLever = 0.61f)
+        assertEquals(0.61f, after.lever, 0f)
+        val shown = describeThrottle(0.61f, true, after.lever, CockpitThrottleMotion.slideOffsetM(after.lever))
+        assertTrue(shown.contains("回读杆位=0.610"))
+    }
 
     /** 60 fps。 */
     private val dt = 1f / 60f

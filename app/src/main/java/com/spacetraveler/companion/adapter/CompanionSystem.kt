@@ -39,6 +39,7 @@ import com.spacetraveler.placement.StoreDeploySlot
 import com.spacetraveler.placement.TabletDeployFrame
 import com.spacetraveler.room.HorizontalKind
 import com.spacetraveler.room.HorizontalSurface
+import com.spacetraveler.platform.RenderReserve
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -138,7 +139,21 @@ class CompanionSystem private constructor(
     /** 两件道具的抓握端口（首次 [propGrabPorts] 时建；随本对象同生共死）。 */
     private var propPorts: List<FurnitureGrabPort>? = null
 
+    // 预热对象不参与指令、抓握、饥饿或动画，召唤成功后才转为在场对象。
+    private var standbyBird: HummingbirdRig? = null
+    private var standbyPerch: PerchRig? = null
+    private val releaseStandby = RenderReserve.onTrim {
+        standbyBird?.dispose()
+        standbyBird = null
+        standbyPerch?.dispose()
+        standbyPerch = null
+        if (!birdRequested) {
+            bird?.dispose()
+            bird = null
+        }
+    }
     private var birdLoading = false
+    private var perchLoading = false
     private var birdRequested = false
 
     /** 饥饿值（唯一写者是本类）。 */
@@ -356,7 +371,19 @@ class CompanionSystem private constructor(
      * @param content 新的场景容器
      */
     fun bindContent(content: SpatialViewContent) {
-        if (this.content !== content) cancelGuide()
+        val perchBase = perchBaseM()
+        val rotation = perchRotation()
+        val changed = this.content !== content
+        if (changed) {
+            cancelGuide()
+            releaseStandby()
+            bird?.dispose()
+            bird = null
+            perch?.dispose()
+            perch = null
+            birdLoading = false
+            perchLoading = false
+        }
         if (this.content == null && micEnabled) speech.start()
         this.content = content
         // 气泡与鸟同一个容器：容器换了要重建（旧实体已随旧容器销毁）
@@ -370,8 +397,7 @@ class CompanionSystem private constructor(
         // 花与栖杆是"已经在世界里"的物件：容器换了要按同一位置重建
         val flowerBase = nectar?.baseM
         if (flowerBase != null) rebuildFlower(flowerBase)
-        val perchBase = perchBaseM()
-        if (perchBase != null) rebuildPerch(perchBase)
+        if (changed && perchBase != null) rebuildPerch(perchBase, rotation)
     }
 
     /**
@@ -1117,6 +1143,8 @@ class CompanionSystem private constructor(
         nectar?.dispose()
         nectar = null
         clearPerch()
+        releaseStandby()
+        content = null
         scope.cancel()
     }
 
@@ -1325,20 +1353,46 @@ class CompanionSystem private constructor(
 
     // ---- 实体装配 -----------------------------------------------------------
 
-    /** 首次召唤时加载蜂鸟（失败只降级，不崩）。 */
+    /** 舱室可用后给首屏高清图留出时间。用户提前召唤时直接走正常路径，不等待预热。 */
+    internal fun prewarm() {
+        val scene = content ?: return
+        scope.launch {
+            delay(8_000L)
+            if (content !== scene || !RenderReserve.enabled || birdRequested || bird != null) return@launch
+            ensureBird()
+        }
+    }
+
     private fun ensureBird() {
         val container = content ?: return
         if (bird != null || birdLoading) return
+        if (standbyBird != null) {
+            if (birdRequested) {
+                bird = standbyBird
+                standbyBird = null
+                Log.i(TAG_BIRD, "BIRD: 复用预热模型")
+            }
+            return
+        }
         birdLoading = true
         scope.launch {
             val rig = HummingbirdRig.load(container)
+            if (!isActive || container !== content) {
+                rig?.dispose()
+                return@launch
+            }
             birdLoading = false
-            bird = rig
-            if (rig == null) {
-                // 技术故障不是鸟的想法：那时蜂鸟根本不在场，气泡画不出来也不该画
-                Log.w(TAG_BIRD, "BIRD: 蜂鸟加载失败（本场景不召唤）")
-            } else {
-                Log.i(TAG_BIRD, "BIRD: 蜂鸟已加载（片段=${rig.clipNames}，缺=${rig.missingClips}）")
+            when {
+                rig == null -> Log.w(TAG_BIRD, "BIRD: 蜂鸟加载失败")
+                birdRequested -> bird = rig
+                RenderReserve.enabled -> {
+                    standbyBird = rig
+                    Log.i(TAG_BIRD, "BIRD: 预热就绪")
+                    // 栖杆与蜂鸟串行，避免两次模型上传占用同一帧。
+                    delay(2_000L)
+                    if (standbyBird === rig && RenderReserve.enabled) ensurePerch()
+                }
+                else -> rig.dispose()
             }
         }
     }
@@ -1353,31 +1407,57 @@ class CompanionSystem private constructor(
         }
     }
 
-    /** 重建栖杆实体。 */
-    private var perchGeneration = 0L
+    /** 加载期间只保留最新位置。收起即撤销目标，迟到的横杆只允许进入隐藏备用区。 */
     private var pendingPerch: Pair<Vec3, FlightQuat>? = null
 
     private fun clearPerch() {
-        perchGeneration++
         pendingPerch = null
-        perch?.dispose()
+        perch?.let {
+            if (RenderReserve.enabled) {
+                it.setVisible(false)
+                standbyPerch = it
+            } else it.dispose()
+        }
         perch = null
     }
 
     private fun rebuildPerch(baseM: Vec3, rotation: FlightQuat = perchRotation()) {
-        val scene = content ?: return
-        clearPerch()
-        val generation = perchGeneration
         pendingPerch = baseM to rotation
+        ensurePerch()
+    }
+
+    private fun ensurePerch() {
+        val scene = content ?: return
+        if (perchLoading || perch != null) return
+        val ready = standbyPerch
+        if (ready != null) {
+            val pose = pendingPerch ?: return
+            ready.moveTo(pose.first, pose.second)
+            ready.setVisible(true)
+            perch = ready
+            standbyPerch = null
+            pendingPerch = null
+            return
+        }
+        perchLoading = true
         scope.launch {
-            val loaded = PerchRig.load(scene, baseM, rotation)
-            if (generation != perchGeneration) {
-                loaded?.dispose()
+            val rig = PerchRig.load(scene, Vec3.ZERO, visible = false)
+            if (!isActive || scene !== content) {
+                rig?.dispose()
                 return@launch
             }
-            perch = loaded
-            if (loaded == null) Log.w(TAG_BIRD, "BIRD: 栖杆实体加载失败")
-            else pendingPerch = null
+            perchLoading = false
+            when {
+                rig == null -> {
+                    pendingPerch = null
+                    Log.w(TAG_BIRD, "BIRD: 栖杆实体加载失败")
+                }
+                pendingPerch != null || RenderReserve.enabled -> {
+                    standbyPerch = rig
+                    if (pendingPerch != null) ensurePerch()
+                }
+                else -> rig.dispose()
+            }
         }
     }
 

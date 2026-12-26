@@ -43,4 +43,15 @@ class ProceduralSkyFallbackTest {
         val backdrops = ProceduralSkyFallback.BakeStatus.entries.map(ProceduralSkyFallback::backdropFor)
         assertEquals("三种阶段必须给出三种不同做法", 3, backdrops.toSet().size)
     }
+
+    @Test
+    fun `直切和折返只复用本星系的已绑天图`() {
+        val first = GalaxySkyBakeOrder.entry("group/g1")
+        val second = GalaxySkyBakeOrder.entry("group/g10")
+        assertEquals(false, ProceduralSkyFallback.canReuse(null, first.galaxyId))
+        assertEquals(true, ProceduralSkyFallback.canReuse(first.key, first.galaxyId))
+        assertEquals(false, ProceduralSkyFallback.canReuse(first.key, second.galaxyId))
+        assertEquals(false, ProceduralSkyFallback.canReuse(second.key, first.galaxyId))
+        assertEquals(true, ProceduralSkyFallback.canReuse(second.key, second.galaxyId))
+    }
 }

@@ -78,7 +78,11 @@ fun createSphereProxyMeshModel(mesh: SphereProxyMesh): MeshModel {
  * @param name 资源名，出现在平台日志里，便于排查"哪个网格泄漏了"
  */
 fun createSphereProxyResource(mesh: SphereProxyMesh, name: String = "SurfaceSphereProxy"): MeshResource =
-    MeshResource.createWithMeshModel(createSphereProxyMeshModel(mesh), unitSphereBoundingBox(), name)
+    uploadSphereProxyModel(createSphereProxyMeshModel(mesh), name)
+
+/** CPU 顶点装箱可预先完成，上传仍只在可见帧执行。 */
+internal fun uploadSphereProxyModel(model: MeshModel, name: String): MeshResource =
+    MeshResource.createWithMeshModel(model, unitSphereBoundingBox(), name)
 
 /**
  * 单位球的包围盒。

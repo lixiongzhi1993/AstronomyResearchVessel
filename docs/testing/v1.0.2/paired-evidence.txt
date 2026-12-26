@@ -1,0 +1,35 @@
+v101 pid=7429 ['unchecked'] 舷窗 2 ['性能监测 开 ✓', '2K 星空'] seconds=65.079
+1798023070.897  7429  7494 W SpaceTraveler: SKY-QUALITY: 贴图注册偏慢 2301ms 档=stars/home_galaxy_equirect_2048.jpg 线程=DefaultDispatcher-worker-1
+1798023091.618  7429  7429 I SpaceTraveler: ROOM-SCAN: 相位=READY 墙=27 来源=sense://mesh-tracking
+1798023083.156  7429  7429 I SpaceTraveler: PORTHOLE-SCENE: 活跃度 id=3 GAZE（夹角 0.0°，活跃上限 69.0°）
+1798023256.914  7429  7429 I SpaceTraveler: EYE-RAY: 读数 起点=(-0.03, 1.65, 0.00) 方向=(0.77, -0.24, -0.59) 可用=true 间隔=165ms 可用样本=5197/5198
+in sample sky swaps=0
+in sample sky bake=0
+logged waits=51
+
+postUpdateStart pid=9439 ['unchecked'] 舷窗 2 ['性能监测 开 ✓', '2K 星空'] seconds=0.000
+1798023293.580  9439  9502 W SpaceTraveler: SKY-QUALITY: 贴图注册偏慢 2257ms 档=stars/home_galaxy_equirect_2048.jpg 线程=DefaultDispatcher-worker-3
+1798023316.393  9439  9439 I SpaceTraveler: ROOM-SCAN: 相位=READY 墙=27 来源=sense://mesh-tracking
+1798023307.837  9439  9439 I SpaceTraveler: PORTHOLE-SCENE: 活跃度 id=3 GAZE（夹角 0.0°，活跃上限 69.0°）
+1798023386.898  9439  9439 I SpaceTraveler: EYE-RAY: 读数 起点=(-0.03, 1.65, 0.00) 方向=(0.77, -0.24, -0.59) 可用=true 间隔=34ms 可用样本=1238/1238
+in sample sky swaps=0
+in sample sky bake=0
+logged waits=0
+
+v102 pid=10987 ['unchecked'] 舷窗 2 ['性能监测 开 ✓', '2K 星空'] seconds=65.083
+1798023418.333 10987 11041 W SpaceTraveler: SKY-QUALITY: 贴图注册偏慢 2142ms 档=stars/home_galaxy_equirect_2048.jpg 线程=DefaultDispatcher-worker-3
+1798023449.850 10987 10987 I SpaceTraveler: ROOM-SCAN: 相位=READY 墙=27 来源=sense://mesh-tracking
+1798023430.784 10987 10987 I SpaceTraveler: PORTHOLE-SCENE: 活跃度 id=3 GAZE（夹角 0.0°，活跃上限 69.0°）
+1798023773.172 10987 10987 I SpaceTraveler: EYE-RAY: 读数 起点=(-0.03, 1.65, 0.00) 方向=(0.77, -0.24, -0.59) 可用=true 间隔=51ms 可用样本=6739/6740
+in sample sky swaps=0
+in sample sky bake=0
+logged waits=63
+
+v102b pid=14417 ['unchecked'] 舷窗 2 ['性能监测 开 ✓', '2K 星空'] seconds=65.109
+1798023809.289 14417 14460 W SpaceTraveler: SKY-QUALITY: 贴图注册偏慢 2770ms 档=stars/home_galaxy_equirect_2048.jpg 线程=DefaultDispatcher-worker-2
+1798023832.528 14417 14417 I SpaceTraveler: ROOM-SCAN: 相位=READY 墙=27 来源=sense://mesh-tracking
+1798023823.131 14417 14417 I SpaceTraveler: PORTHOLE-SCENE: 活跃度 id=3 GAZE（夹角 0.0°，活跃上限 69.0°）
+1798024106.065 14417 14417 I SpaceTraveler: EYE-RAY: 读数 起点=(-0.03, 1.65, 0.00) 方向=(0.77, -0.24, -0.59) 可用=true 间隔=62ms 可用样本=5705/5706
+in sample sky swaps=0
+in sample sky bake=0
+logged waits=62

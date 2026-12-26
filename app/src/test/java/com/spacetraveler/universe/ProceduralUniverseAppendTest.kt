@@ -108,6 +108,6 @@ class ProceduralUniverseAppendTest {
     fun `配方版本是显式常量`() {
         // 版本号本身没有行为，但它是"同 id 换脸"的唯一可追溯依据：
         // 有人改了密度常数却忘了 +1 时，这里至少能提醒他看一遍判据注释。
-        assertEquals("改配方必须同步 +1（判据见 ProceduralRecipe.kt）", 1, PROCEDURAL_RECIPE_VERSION)
+        assertEquals("改配方必须同步 +1（判据见 ProceduralRecipe.kt）", 2, PROCEDURAL_RECIPE_VERSION)
     }
 }

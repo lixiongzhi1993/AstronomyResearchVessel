@@ -14,6 +14,21 @@ import org.junit.Test
  * 收早了玩家找不到控制，收晚了控制条一直挡画面。
  */
 class MediaBarStateTest {
+    @Test
+    fun visibilityChangesNotifyWindowEvenAfterTheLastPlaybackFrame() {
+        val changes = mutableListOf<Boolean>()
+        val bar = MediaBarState(3f) { changes.add(it) }
+        bar.summon()
+        bar.summon()
+        bar.tick(3.1f, pointerOnBar = false, draggingTrack = false, playing = true)
+        bar.summon()
+        bar.tick(60f, pointerOnBar = false, draggingTrack = false, playing = false)
+        assertEquals(listOf(true, false, true), changes)
+        bar.dismiss()
+        bar.dismiss()
+        assertEquals(listOf(true, false, true, false), changes)
+    }
+
 
     @Test
     fun `播放中四秒无交互后自动收起`() {

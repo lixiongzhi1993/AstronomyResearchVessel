@@ -142,6 +142,9 @@ class ChartStarField(
             built
         }
 
+        /** 只走与恒星场一致的随机前缀，避免为读取盘面法线而在帧线程生成整盘恒星。 */
+        fun diskOf(pgc: Int): ChartStarField = build(pgc, 0)
+
         /**
          * 建星场。
          *

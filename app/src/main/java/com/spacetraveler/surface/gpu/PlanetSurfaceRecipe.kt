@@ -1,5 +1,6 @@
 package com.spacetraveler.surface.gpu
 
+import com.spacetraveler.planet.SurfaceStyle
 import com.spacetraveler.celestial.appearance.PlanetAppearance
 import com.spacetraveler.celestial.appearance.SurfaceKind
 import com.spacetraveler.celestial.terrain.LandformRecipe
@@ -54,7 +55,7 @@ import com.spacetraveler.celestial.photometry.SunAngularSize
  * @param bandTurbulence 气巨带纹湍流强度
  * @param stormStrength 气巨涡旋强度
  * @param hasAtmosphere 是否有大气（影响环境光、天空色与雾色）
- * @param hazeColor 临边大气散射色（线性光，按气候档取 `GroundSkyPalette.daySkyOf`）：
+ * @param hazeColor 临边大气散射色（线性光，按气层取 `GroundSkyPalette.daySkyOf`）：
  *   火星是暖尘、类地是青蓝。夜面加权在着色器的 `psApplyLimbHaze` 里做，
  *   所以这里传**满白昼**色。写死地球蓝的后果：火星整圈临边发蓝（2026-11-18）。
  */
@@ -124,6 +125,8 @@ data class PlanetSurfaceRecipe(
     val stormStrength: Double,
     val hasAtmosphere: Boolean,
     val hazeColor: PaletteColor,
+    val limbStrength: Float = 1f,
+    val surfaceStyle: SurfaceStyle? = null,
 ) {
 
     /** 着色器是否吃气巨分支（`kind > 0.5`）。 */
@@ -426,7 +429,8 @@ data class PlanetSurfaceRecipe(
                 seaLevelM = SurfaceTerrain.seaLevelMeters,
                 cloudCoverage = appearance.cloudCoverage,
                 palette = padPalette(appearance),
-                seed = body.seed,
+                // 岩质 GPU 高度仍须对齐 CPU 地形；气体带纹与代理共用外观种子。
+                seed = if (appearance.kind == SurfaceKind.GAS) body.appearanceSeed else body.seed,
                 kind = appearance.kind,
                 bandFrequency = appearance.bandFrequency,
                 bandTurbulence = appearance.bandTurbulence,
@@ -442,9 +446,11 @@ data class PlanetSurfaceRecipe(
                         atmosphere.tauOzoneRgb[1],
                         atmosphere.tauOzoneRgb[2],
                     ),
-                // 临边雾色与地面雾色、天空穹顶同一个来源（气候档），这样 T2/T3 交界处不会换色
+                // 外圈强度与内部大气色分开，低气柱的天空不能生成和浓霾一样厚的边。
+                limbStrength = if (body.hasAtmosphere) body.scattering?.strength ?: 1f else 0f,
+                surfaceStyle = body.surface?.style,
                 hazeColor =
-                    GroundSkyPalette.daySkyOf(body.climate).let {
+                    GroundSkyPalette.daySkyOf(body).let {
                         PaletteColor(it.red.toDouble(), it.green.toDouble(), it.blue.toDouble())
                     },
             )

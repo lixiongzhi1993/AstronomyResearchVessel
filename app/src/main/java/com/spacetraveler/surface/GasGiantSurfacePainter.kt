@@ -62,10 +62,10 @@ class GasGiantSurfacePainter(
     private val atmosphere: DeepAtmosphereProfile = DeepAtmosphereProfile.forPlanet(kind)
 
     /** 光谱海 / 云墙 / 云团格子 + 下降剖面（与 GPU 窗面同一份色板）。 */
-    private val skin: GasGiantSeaSkin = GasGiantSeaSkin.of(body.seed, GasGiantDescent.of(atmosphere))
+    private val skin: GasGiantSeaSkin = GasGiantSeaSkin.of(body.appearanceSeed, GasGiantDescent.of(atmosphere))
 
     /** 云墙噪声（与配方同一颗种子；构造一次，热循环里只读）。 */
-    private val noise = ValueNoise3(body.seed)
+    private val noise = ValueNoise3(body.appearanceSeed)
 
     /** 相对流体层顶的眼睛高程（米，≥ 0）；构造时算一次。 */
     private val eyeAltitudeM: Double = (eyeDistanceM - radiusM).coerceAtLeast(0.0)

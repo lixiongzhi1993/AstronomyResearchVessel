@@ -1,12 +1,11 @@
-﻿package com.spacetraveler.surface
+package com.spacetraveler.surface
 
 import com.spacetraveler.celestial.appearance.CloudDeck
 import com.spacetraveler.celestial.appearance.CloudField
-import com.spacetraveler.celestial.noise.ValueNoise3
-import com.spacetraveler.celestial.shading.PlanetSurfaceShader
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.Icosphere
 import com.spacetraveler.math.LinearRgb
+import com.spacetraveler.math.MutableLinearRgb
 import com.spacetraveler.math.PhaseBasis
 import com.spacetraveler.math.SkyToBodyFrame
 import com.spacetraveler.math.phaseBasisOf
@@ -142,6 +141,7 @@ object SphereProxy {
         // 高度表取该天体的云壳（火星 15–25 km 等），与 T2 / T3 同一份。
         val clouds = CloudField.Sampler(body.seed, CloudDeck.of(AtmosphereProfile.of(body)))
         val cloudFootprintRad = edgeAngleRad(subdivision)
+        val albedo = RockyAlbedo(body)
         return buildColored(subdivision = subdivision, atlasFaceSize = atlasFaceSize, textured = shadeOnly) { direction ->
             vertexColorAt(
                 field = field,
@@ -154,6 +154,7 @@ object SphereProxy {
                 skinFrame = skinFrame,
                 cloudFootprintRad = cloudFootprintRad,
                 shadeOnly = shadeOnly,
+                albedo = albedo,
             )
         }
     }
@@ -190,9 +191,11 @@ object SphereProxy {
         sunDirection: DoubleVec3,
         kind: PlanetSurfaceKind = PlanetSurfaceKind.GAS_GIANT,
         skinFrame: SkyToBodyFrame? = null,
-    ): SphereProxyMesh =
-        buildColored(subdivision = subdivision) { direction ->
+    ): SphereProxyMesh {
+        val sampler = PlanetTextureSampler(body, kind, hd = false)
+        return buildColored(subdivision = subdivision) { direction ->
             bandedShellColorAt(
+                sampler = sampler,
                 body = body,
                 sunDirection = sunDirection,
                 direction = direction,
@@ -200,6 +203,7 @@ object SphereProxy {
                 skinFrame = skinFrame,
             )
         }
+    }
 
     /**
      * 气巨 / 冰巨单个顶点的颜色（`celestial` 气巨配方 + Lambert），供 [buildBandedShell] 与单测使用。
@@ -217,17 +221,13 @@ object SphereProxy {
         direction: DoubleVec3,
         kind: PlanetSurfaceKind = PlanetSurfaceKind.GAS_GIANT,
         skinFrame: SkyToBodyFrame? = null,
+        sampler: PlanetTextureSampler = PlanetTextureSampler(body, kind, hd = false),
     ): LinearRgb {
         val bodyDirection = skinFrame?.toBody(direction) ?: direction
         val bodySunDirection = skinFrame?.toBody(sunDirection) ?: sunDirection
-        val appearance = PlanetAppearanceSource.appearanceOf(kind, body)
-        val shaded =
-            PlanetSurfaceShader.sample(
-                appearance = appearance,
-                noise = ValueNoise3(appearance.seed),
-                normal = bodyDirection,
-            )
-        val biome = PlanetAppearanceSource.toLinearRgb(shaded.color.r, shaded.color.g, shaded.color.b)
+        val color = MutableLinearRgb()
+        sampler.sampleInto(bodyDirection.x, bodyDirection.y, bodyDirection.z, color)
+        val biome = color.toLinearRgb()
         return SurfaceColorizer.shade(
             biome = biome,
             normal = bodyDirection,
@@ -403,6 +403,7 @@ object SphereProxy {
          * 所以 `图集(biome, 云) × shade(白)` 等于旧实现先分别受光再混云。
          */
         shadeOnly: Boolean = false,
+        albedo: RockyAlbedo = RockyAlbedo(body),
     ): LinearRgb {
         // 皮肤 / 云 / 地形高度只认天体固定系（BUG-0149 根因 C）：先整体换系，
         // 之后的运算（点积、叉积）在旋转下不变，所以光照与几何都不受影响。
@@ -425,10 +426,10 @@ object SphereProxy {
                     hasAtmosphere = body.hasAtmosphere,
                 )
             } else {
-                proceduralVertexColorAt(field, body, bodySunDirection, bodyDirection)
+                proceduralVertexColorAt(field, body, bodySunDirection, bodyDirection, albedo)
             }
         if (cloudSampler == null || !body.hasAtmosphere) return shaded
-        val appearance = PlanetAppearanceSource.appearanceOf(PlanetSurfaceKind.ROCKY, body)
+        val appearance = albedo.appearance
         if (appearance.cloudCoverage <= 0.001) return shaded
         // 云：T1 只有顶点色（间距 1–4°），只能用云场的**包络带**——中细带在这一带
         // 本来就没有像素可放。用同一套种子 ⇒ 12° 换到 T2 时云系位置不跳。
@@ -498,9 +499,10 @@ object SphereProxy {
         body: BodyScale,
         sunDirection: DoubleVec3,
         direction: DoubleVec3,
+        albedo: RockyAlbedo,
     ): LinearRgb {
         // 底色与 T2 共用 [baseColorAt]：换带时同一点的颜色差异只可能来自采样密度
-        val biome = baseColorAt(field, body, direction)
+        val biome = baseColorAt(field, body, direction, albedo)
         // 代理不烘距离雾：它本身就是天体，雾由外层（背景/收边）负责
         return SurfaceColorizer.shade(
             biome = biome,
@@ -531,11 +533,25 @@ object SphereProxy {
      * @param direction **天体固定系**的单位方向
      * @return 线性 RGB 底色
      */
-    fun baseColorAt(field: TerrainHeightField, body: BodyScale, direction: DoubleVec3): LinearRgb {
-        val continentRangeM = field.amplitudeM.coerceAtLeast(MIN_CONTINENT_RANGE_M)
-        val heightRatio = field.continentHeightM(direction) / continentRangeM
-        val appearance = PlanetAppearanceSource.appearanceOf(PlanetSurfaceKind.ROCKY, body)
-        return SurfaceColorizer.biomeColor(heightRatio = heightRatio, appearance = appearance)
+    fun baseColorAt(
+        field: TerrainHeightField,
+        body: BodyScale,
+        direction: DoubleVec3,
+        albedo: RockyAlbedo = RockyAlbedo(body),
+    ): LinearRgb {
+        val out = MutableLinearRgb()
+        baseColorInto(field, direction, albedo, out)
+        return out.toLinearRgb()
+    }
+
+    /** 图集热循环复用取色器和输出容器，避免逐纹素重建配方。 */
+    internal fun baseColorInto(
+        field: TerrainHeightField,
+        direction: DoubleVec3,
+        albedo: RockyAlbedo,
+        out: MutableLinearRgb,
+    ) {
+        albedo.sampleOrbitalInto(field, direction.x, direction.y, direction.z, out)
     }
 
     /**
@@ -543,7 +559,7 @@ object SphereProxy {
      * `litColor = mix(白, haze × 1.5 + 0.25, 0.35)` 同一条口径，换带时云色不跳。
      */
     internal fun cloudColorFor(body: BodyScale): LinearRgb {
-        val sky = GroundSkyPalette.daySkyOf(body.climate)
+        val sky = GroundSkyPalette.daySkyOf(body)
         return LinearRgb(
             mixFloat(CLOUD_WHITE, sky.red * 1.5f + 0.25f, HAZE_MIX),
             mixFloat(CLOUD_WHITE, sky.green * 1.5f + 0.25f, HAZE_MIX),
@@ -576,13 +592,5 @@ object SphereProxy {
 
     /** 云色往散射色混合的比例：与 `CloudField.HAZE_MIX` 同值。 */
     private const val HAZE_MIX: Double = 0.35
-
-    /**
-     * 大陆层动态范围的下限（米）。
-     *
-     * 只用来避免"振幅极小 → 除零得到 NaN"。1 m 远小于任何真实天体的起伏，
-     * 出现在这里只是防御性兜底，不参与任何取舍。
-     */
-    private const val MIN_CONTINENT_RANGE_M = 1.0
 
 }

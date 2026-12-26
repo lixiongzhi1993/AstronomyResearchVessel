@@ -1,0 +1,13 @@
+"role","state","blocked","ms"
+"Spatial_Main","D","",434.140000
+"Spatial_Main","Running","",47.817000
+"Spatial_Main","R","",17.360000
+"Spatial_Main","R+","",14.016000
+"Thread-5","S","",513.332000
+"app","S","",512.266000
+"app","Running","",0.927000
+"app","R","",0.139000
+"compositor","S","",360.532000
+"compositor","Running","",77.699000
+"compositor","R","",56.531000
+"compositor","R+","",18.571000

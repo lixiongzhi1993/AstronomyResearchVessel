@@ -51,8 +51,10 @@ class NearbyCollectSourceTest {
             "半径必须等于 bodyScaleOf 的那一份（实测 ${descriptor.identity.radiusKm} km）",
             abs(descriptor.identity.radiusKm - scale.radiusM / 1000.0) < 1e-9,
         )
-        // 种子：地形 / 色板 / 云量的唯一输入，必须逐位相同
-        assertEquals("外观种子必须与窗外那颗同一个", scale.seed, descriptor.appearance.seed)
+        // 旧高清资产与 v2 程序纹理分别寻址，归档再取出时两条路径均须保留。
+        assertEquals("外观种子必须与窗外那颗同一个", scale.appearanceSeed, descriptor.appearance.seed)
+        assertEquals(scale.seed, descriptor.assetSeed)
+        assertEquals(descriptor, BodyDescriptorCodec.decode(BodyDescriptorCodec.encode(descriptor)))
         // 外观配方：同一颗 `BodyScale` + 同一类别 ⇒ 逐字段相同
         assertEquals(
             "外观配方必须与近域渲染同源",
@@ -103,7 +105,8 @@ class NearbyCollectSourceTest {
         val descriptor = requireNotNull(NearbyCollectSource.descriptorOf(target))
         assertEquals("卫星档案类别", "MOON", descriptor.identity.bodyClass)
         assertEquals("卫星一律固体", PlanetLanding.landingClassOf(system.id, moon).name, descriptor.identity.landingClass)
-        assertEquals("卫星种子与地形同源", scale.seed, descriptor.appearance.seed)
+        assertEquals("卫星种子与飞行外观同源", scale.appearanceSeed, descriptor.appearance.seed)
+        assertEquals(scale.seed, descriptor.assetSeed)
         assertEquals(
             "卫星外观走 ROCKY",
             PlanetAppearanceSource.appearanceOf(PlanetSurfaceKind.ROCKY, scale),

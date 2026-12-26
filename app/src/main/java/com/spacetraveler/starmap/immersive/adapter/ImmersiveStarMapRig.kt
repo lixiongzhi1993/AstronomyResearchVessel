@@ -1,4 +1,4 @@
-﻿package com.spacetraveler.starmap.immersive.adapter
+package com.spacetraveler.starmap.immersive.adapter
 
 import com.spacetraveler.platform.addRoomEntity
 import com.spacetraveler.platform.removeRoomEntity
@@ -1375,6 +1375,7 @@ class ImmersiveStarMapRig(
     /** 菜单贴片：边界圈右侧，正对玩家；内容变了才重新光栅化。 */
     private fun updateMenu(scene: ImmersiveChartScene) {
         val selection: ImmersiveSceneSelection = scene.selection?.takeUnless { scene.lock?.animating == true } ?: run {
+            menuTextureGate.want("")
             menuVisible = false
             menuCurrent = false
             menu?.showOrHide(false)
@@ -1432,19 +1433,20 @@ class ImmersiveStarMapRig(
                     menuTextureGate.abandon(ticket)
                     return@post
                 }
-                if (!menuTextureGate.finish(ticket, signature)) {
-                    // 过期（玩家已换选中 / 收起了菜单）：不绑，直接退役。下一帧会以最新内容再产一次
-                    TextureBinding.retire(texture, "沉浸星图-菜单过期")
-                    return@post
-                }
-                val material = menuMaterial
-                if (material != null) {
-                    TextureBinding.bindBaseColor(material, texture, site = "沉浸星图-菜单贴图")
-                }
-                // 换下来的旧图退役（延迟关闭）：平台可能还有写入在排队，直接 close 会崩
-                TextureBinding.retire(menuTexture, "沉浸星图-菜单旧图")
-                menuTexture = texture
-                builtMenuSignature = signature
+                menuTextureGate.publish(
+                    ticket, signature,
+                    bind = {
+                        val material = menuMaterial
+                        material != null && TextureBinding.bindBaseColor(material, texture, site = "沉浸星图-菜单贴图")
+                    },
+                    discard = { TextureBinding.retire(texture, "沉浸星图-菜单未采用") },
+                    commit = {
+                        val previous = menuTexture
+                        menuTexture = texture
+                        builtMenuSignature = signature
+                        TextureBinding.retire(previous, "沉浸星图-菜单旧图")
+                    },
+                )
             }
         }
     }
@@ -1462,7 +1464,7 @@ class ImmersiveStarMapRig(
     ): com.pico.spatial.core.ecs.resource.TextureResource? =
         try {
             val startedAt = System.nanoTime()
-            val texture = com.pico.spatial.core.ecs.resource.TextureResource.create(bitmap)
+            val texture = com.spacetraveler.platform.ResourceSubmissions.register("Panel") { com.pico.spatial.core.ecs.resource.TextureResource.create(bitmap) }
             // 一行一条：菜单 / HUD 内容不频繁变，这条日志就是"注册确实不在主线程"的取证点
             Log.i(
                 TAG,
@@ -1480,6 +1482,7 @@ class ImmersiveStarMapRig(
     /** 立方体外 HUD：玩家靠近某面时才出现；页 / 航线 / 搜索状态变化才重新光栅化。 */
     private fun updateHud(scene: ImmersiveChartScene, viewerLocalM: Vec3) {
         val pose = scene.hud ?: run {
+            hudTextureGate.want("")
             hudVisibility(false)
             hudCursor?.showOrHide(false)
             hudHover?.showOrHide(false)
@@ -1493,33 +1496,8 @@ class ImmersiveStarMapRig(
         }
         // 调试导出要求"这一帧立刻重画一次"，所以它也算一次内容变化
         hudTextureGate.want(signature)
-        val dumpRequested = hudDumpRequested
-        if (dumpRequested) {
-            // 调试后门：导出要"当下这一份"位图，且调用方在等文件 —— 同步做完。
-            // 0.8 s 的停顿只发生在调试指令上，产品路径不会走到这里。
-            hudDumpRequested = false
-            val startedAt = System.nanoTime()
-            val bitmap = textures.renderHud(
-                scene = scene,
-                tab = hudTab, search = searchPage,
-                selectedStopId = selectedStopId,
-            )
-            textures.dumpBitmap(bitmap, "hud")
-            runCatching {
-                val texture = com.pico.spatial.core.ecs.resource.TextureResource.create(bitmap)
-                bitmap.recycle()
-                val material = hudMaterial
-                if (material != null) {
-                    TextureBinding.bindBaseColor(material, texture, site = "沉浸星图-HUD贴图")
-                }
-                TextureBinding.retire(hudTexture, "沉浸星图-HUD旧图")
-                hudTexture = texture
-                builtHudSignature = signature
-            }.onFailure { Log.w(TAG, "IMMERSIVE: HUD 贴图创建失败 -> ${it.message}") }
-            logBuild("HUD 贴图（调试导出）", startedAt)
-        } else if (signature != builtHudSignature) {
-            // 单飞 + 最新优先：翻页 / 搜索里连点时只保一张在产，结果过期就丢
-            if (!hudTextureGate.isInFlight) submitHudTexture(scene, signature)
+        if ((hudDumpRequested || signature != builtHudSignature) && !hudTextureGate.isInFlight) {
+            submitHudTexture(scene, signature)
         }
         hud?.components[TransformComponent::class.java]?.apply {
             setPosition(pose.centerM.toVector3())
@@ -1572,7 +1550,10 @@ class ImmersiveStarMapRig(
             selectedStopId = selectedStopId,
         )
         logBuild("HUD 贴图光栅", startedAt)
+        val export = hudDumpRequested
+        hudDumpRequested = false
         chartTextureRegisterExecutor.execute {
+            if (export) textures.dumpBitmap(bitmap, "hud")
             val texture = createChartTexture(bitmap, "HUD")
             chartTextureRegisterHandler.post {
                 if (released) {
@@ -1584,17 +1565,20 @@ class ImmersiveStarMapRig(
                     hudTextureGate.abandon(ticket)
                     return@post
                 }
-                if (!hudTextureGate.finish(ticket, signature)) {
-                    TextureBinding.retire(texture, "沉浸星图-HUD过期")
-                    return@post
-                }
-                val material = hudMaterial
-                if (material != null) {
-                    TextureBinding.bindBaseColor(material, texture, site = "沉浸星图-HUD贴图")
-                }
-                TextureBinding.retire(hudTexture, "沉浸星图-HUD旧图")
-                hudTexture = texture
-                builtHudSignature = signature
+                hudTextureGate.publish(
+                    ticket, signature,
+                    bind = {
+                        val material = hudMaterial
+                        material != null && TextureBinding.bindBaseColor(material, texture, site = "沉浸星图-HUD贴图")
+                    },
+                    discard = { TextureBinding.retire(texture, "沉浸星图-HUD未采用") },
+                    commit = {
+                        val previous = hudTexture
+                        hudTexture = texture
+                        builtHudSignature = signature
+                        TextureBinding.retire(previous, "沉浸星图-HUD旧图")
+                    },
+                )
             }
         }
     }

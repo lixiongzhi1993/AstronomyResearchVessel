@@ -1,0 +1,230 @@
+﻿ID,类别,包,SHA256,前置或预期,实际,结论,本地证据（相对报告目录）
+HE01,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,未预授权，手和眼分开请求,初始手、眼均未授权，系统依次弹窗。授权后 26 关节服务可用，HUD 取眼追，首进程末次可用样本 320/321。,通过,hand-results.json | hand-events.log | release/original-package.txt
+HE02,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,撤权冷启、拒绝后进舱,撤权冷启，明确拒绝手和眼，两项均为 false，HUD 报眼追无数据，座舱仍可用。,通过,release/denied.log | release/denied-permissions.txt
+HE03,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,同进程恢复授权,测试端恢复授权，进程 8739 不变，双权限及服务恢复，眼追 220/221。仅验证模拟器的恢复路径。,通过,release/restored.log | hand-results.json
+HE04,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,真实双手操作与视线协同,模拟器没有佩戴者提供的真实指骨、视线和误触样本。,阻塞,hand-results.json
+R01,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,独立空档安装并校验,初始无本应用，主 ABI 为 arm64-v8a。安装后 base.apk 的 SHA-256 与正式包相同。,通过,release/original-hash.txt | release/avd.txt
+R02,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,默认入口冷启可交互,MAIN 冷启 11.800 秒，开场操作实际进入驾驶舱。首轮与辅助包构建有重叠，首屏连拍偏暗，另有座舱成像。,通过,release/main-start.txt | release/firstScreen-ui.json | release/first-cabin.png
+R03,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,取消教程再启动,取消教程后同版重启，复选框回读 unchecked。,通过,release/unchecked-ui.json | release/deniedscreen-ui.json
+R04,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,拒绝录音仍可使用座舱,拒绝录音后仍能打开座舱并使用主屏。,通过,release/first-cabin-permissions.txt | release/first-cabin-ui.json
+R05,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,空间扫描与首次建窗,实扫网格 READY，27 面墙，初始舷窗一扇，截图可见窗外星空。,通过,release/first-cabin.log | release/first-cabin.png
+R06,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,四边形新建并保存,在形状页选四边，新增并保存后主屏显示舷窗 2。,通过,release/square-act.json | release/windowAfter-ui.json
+R07,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,冷启重读本次存档,重启后回读两扇舷窗。,通过,release/afterMic-ui.json | release/persist.log
+R08,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,驾驶台全停,点击全停，驾驶台回读已悬停、0 km/s、杆位 50%。运动中全停另测。,通过,release/allStop-act.json | release/flightCheck-ui.json
+R09,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,帮助页往返,打开帮助并返回，随后进入唱片页。,通过,release/helpCheck-ui.json | release/helpBack-act.json
+R10,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,天体唱片列表与详情,唱片列表和详情显示地球，T5、3.5 cm、109.5 MB。,通过,release/recordShelf-ui.json
+R11,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,商店查看珍藏品,商城列出钢琴、琵琶和蜂鸟，价格均为 0。,通过,release/shopShelf-ui.json
+R12,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,按需授权读取本地视频,系统按需授权读取视频，库中可见 1 个本地样片。,通过,release/localDialog-ui.json | release/playSample-ui.json
+R13,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,本地平面视频播放到结束并退出,本机视频准备、开始和播放结束事件完整，1280×720 片长 12 秒。ENDED 后返回浏览页。,通过,release/playing.log | release/backMedia-ui.json | release/navApp-ui.json
+R14,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,火星锁定并保存，起航后退出再进导航,锁定火星，保存首站并起航。退出再进导航可见火星锁定和停止航线。,通过,release/startMars-act.json | release/checkMars-ui.json
+R15,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,火星飞越到达并清空运行状态,火星飞越达到观测距离，航线已结束，1/1 站，0 跳过。,通过,release/arrived.log | release/live.log
+R16,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,进入设置重新校准,点击重新校准后显示位置正常，返回主屏。,通过,release/manual-act.json | release/manualResult-ui.json
+R17,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,性能开关开、采集、还原,性能监测开关回读有效，导出多段逐帧数据，手动关后回读为关。,通过,release/monitorOffCheck-ui.json | release-stats.csv
+R18,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,星图检索 1014、锁定星系群,检索 1014 并选中，重开导航显示已锁定星系群 PGC 1014。,通过,release/pgcResults-ui.json | release/pgcLock-act.json | release/lockedNav0-ui.json
+R19A,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,自动跨团到达 PGC 1014,正常入口跨团约 215 秒，位置链落在 1014/g0/s4，停靠速度为 0，导航页显示已结束、1/1、跳过 0。,通过,release/pgc-events.log | release/pgcStatus-ui.json
+R20,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,退出跃迁的语音与实际速度档位一致,退出跃迁时 1798018104.786 的档位为 SUBLIGHT，4 ms 后记录 slow stream=25，符合提示映射。未接听音设备。,通过,release/pgc-events.log
+R21,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,主场景无故障退出或 ANR,原包观测期未检出崩溃或 ANR，退出记录为强制停止。重进长帧单列性能风险。,通过,release/exit-final.txt | release/events.log | events.csv
+R22,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,保留数据从 1.0.1 升到 1.0.2，读回两扇舷窗,旧签名包 13 建两扇舷窗，同签名覆盖到 14，首次进舱仍为两扇。两次安装后分别核对设备端哈希。,通过,upgrade/old-hash.txt | upgrade/update-hash.txt | upgrade/v101Home-ui.json | upgrade/postUpdateStartHome-ui.json
+R23,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,升级前取消的新手教程仍为未勾选,旧版初次取消教程，旧版重启和新版首次启动的复选框均为 unchecked。,通过,upgrade/initial101unchecked-ui.json | upgrade/v101-ui.json | upgrade/postUpdateStart-ui.json
+R24,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,在升级后的新版取消教程再冷启,升级后已经是未选状态，按该状态进舱再冷启，仍是 unchecked。没有重复切换复选框。,通过,upgrade/postUpdateStartunchecked-ui.json | upgrade/v102-ui.json | upgrade/new.out
+R25,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,正常入口完成手捏唱片、手背停鸟、驾驶抓杆、HUD 定位,真实手抓与平台眼手动作依赖佩戴设备，辅助包的模拟输入另列。,阻塞,hand-results.json
+R26,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,普通入口全程地表起降、星图实体变换、商店交易、巡游、媒体接管,正式包只跑过部分入口。完整起降、星图、交易、蜂鸟及视频接管另在隔离辅助包验证。,未测,release/live.log
+R27,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,旧版同机位画质对照与头显双眼检查,可比较模拟器截图，无法验证头显双眼、材质高档路径和立体观感。,阻塞,release/first-cabin.png
+R28,签名原包,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,真机权限、真机麦克风识别、双眼舒适度、帧时及热稳定性,没有连接或操作头显，未测真机声控、热稳定性与帧时间。,阻塞,release/avd.txt
+HE05,专项,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,眼追命中平板后两次直接捏合，长按不重复,注入右手，眼追两次命中同一 tablet。首次展开，二次收起，长按和松开均未重复。,通过,perf/hand2.out | perf/edges-retry.txt
+HE06,专项,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,眼追脱靶捏合不触发,指针移开后回读命中为无，模拟捏合、保持和松开三次回读均为收到视野外。,通过,perf/hand2.out
+HE07,专项,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,平台 GAZE_PINCH 的按下释放各两次,调试 GAZE_PINCH 分两轮按下和释放，每轮切换一次，展开和隐藏后均稳定。,通过,perf/hand2.out | perf/edges-retry.txt
+BIRD1,专项,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,房间网格、巡游差异和船内栖停,巡航记录 5 个不同网格航点，第三处栖停为真，进入栖停待机后继续巡视。,通过,perf/patrol-evidence.log | perf/patrol.out
+BIRD2,专项,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,遮挡空间中的实际飞行无穿模,能看到网格航点和路径读数，缺少障碍物遮挡下连续实景视角，无法排除穿模。,阻塞,perf/patrol.out
+A1,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,冷启空间可读且扫描有墙,空间网格 READY，27 面墙，1 扇真实窗，监听数 4。,通过,readback/clean-A1.txt
+A2,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,重扫两次监听不增长,重扫两轮后仍为 27 面墙、1 扇窗、4 个监听。,通过,readback/clean-A2.txt
+A3,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,演示跳过保存后恢复,演示房间明确跳过写盘，重试后重现真实窗 1。,通过,readback/clean-A3.txt
+A5,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,重扫后应回到真实墙,恢复非演示网格，READY，前墙为 REAL。,通过,readback/clean-A5.txt
+B1,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,编辑器各页切换,各页切换，末页回读复制真实窗。,通过,readback/clean-B1.txt
+B2,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,叠加受限可撤销,8 次请求上限为 6，撤销和重做计数在 5 与 6 间切换。,通过,readback/clean-B2.txt
+B3,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,移窗换墙删除撤销,右移 3 厘米，换右墙，删除后撤销，保存成功 2 扇。,通过,readback/clean-B3.txt
+C1,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,主页驾驶帮助返回,驾驶与帮助退出后回到 Home。,通过,readback/clean-C1.txt
+C2,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,语言字号切换并保留英文,字号 0.9、1.15、1.0，英文设置回读正确。,通过,readback/clean-C2.txt
+C3,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,画质与视界切换,流畅 2K，精细和标准 4K，注视分区及视界开关生效。,通过,readback/clean-C3.txt
+D1,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,杆位与模式回中,完成滚转、横移和转向，0.60 回中到 0.50。,通过,readback/clean-D1.txt
+D2,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,抓移松手与起落架,移动推杆 5 厘米后松手锁定，起落架放下、收起、恢复自动。,通过,readback/clean-D2.txt
+D3,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,屏幕点击与平板刹停,中间屏点中空白，页保持信息，全停后杆位 0.50、速度 0。标签实测见 D6。,通过,readback/clean-D3.txt
+D6,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,切换附着屏,坐标命中定位和驾驶，最终页为驾驶。,通过,readback/clean-D6.txt
+E1,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,HUD展收定位与指针,展开 4/4，指针和位置有回读。GAZE_PINCH 动作另外核验。,通过,readback/clean-E1.txt | perf/hand2.out
+E2,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,导航球锚点及瞄准,导航球半径 5 米，锚点可见，瞄准后方位 55.5°。,通过,readback/clean-E2.txt
+G1,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,星图旋转缩放与图层,首次在沉浸模式没有桌面实体，切到沙盘复查后图层显隐、视半径和旋转均生效。,通过,readback/clean-G1.txt | readback/desktop-W01.txt
+G2,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,搜索收藏,检索 1014，收藏成功，清单计数 1。,通过,readback/clean-G2.txt
+G6,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,选中背景并展开,展开后状态 EXPANDED，可选层为星系团。,通过,readback/clean-G6.txt
+G7,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,展开后确认同目标两次，核对站数,同一目标 PGC 5064336 确认两次，草稿保持 1 站。,通过,readback/clean-G7.txt
+G8,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,星图搜索与缩放,初测等 4 秒仍在搜索，重测在可缩放状态操作，等待 32 秒后打开并锁定 1014。,通过,readback/clean-G8.txt | readback/conditions-CK01.txt
+L1,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,购买限购与取放,蜂鸟购入 1/1，二次购买被拒，收藏卡与地球收藏状态回读。,通过,readback/clean-L1.txt
+L2,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,召唤对话和补给,即时查询时未加载完。延长等待后，蜂鸟响应唤醒、前往花蜜，饱食度上升。,通过,readback/clean-L2.txt | readback/conditions-CK02.txt | readback/unmodified-U03.txt
+L3,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,过来后绕指、丢手伴飞、落手背、掌心、重入及超时,绕指、丢手等待、手背和掌心停留、重新绕指，超时后转巡视飞行。,通过,readback/clean-L3.txt
+L4,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,栖杆升高 12 厘米并原位恢复,位置高度 0.46→0.58→0.46 米，水平位置保持。,通过,readback/clean-L4.txt
+L5,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,口语改写与日常问答、无唤醒词不执行,5 次改写提问分别出现检索结果 ID，未唤醒的“过来”未执行。使用文字注入。,通过,readback/clean-L5.txt | perf/live.log
+M1,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,召唤与切换乐器,唱片机已召唤，乐器从 piano 切到 pipa，5 颗天体。,通过,readback/clean-M1.txt
+M2,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,天体制盘与收起,地球已有唱片，拒绝覆盖。4 张演示唱片均生成，有字节数，随后收起。,通过,readback/clean-M2.txt | perf/live.log
+M4,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,唱片试听和音效,直接按地球名称播放无效。模拟手抓地球上轨后，用 2cfc7bf8 开始播放，连续两次确认 playing 和 focus。星体音源有渲染请求，未听音。,通过,readback/clean-M4.txt | perf/earthGrip.out
+M8,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,浏览器控制与影院,浏览首页 100%，导航显隐与影院状态正确，窗口态拒绝沉浸点击。,通过,readback/clean-M8.txt
+H1,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,目标与航线增删启动,移除地球后保留火星，起航后为 SEEKING 1/1。,通过,readback/clean-H1.txt
+H2,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,运行中锁定当前站，摇杆接管,运行中拒删当前站，摇杆接管后运行变为 false。,通过,readback/clean-H2.txt
+R3,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,摇杆切断,火星自动驾驶运行时摇杆接管，运行标记由真转假。,通过,readback/clean-R3.txt
+R4,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,平板切断,平板接管后退出自动驾驶。,通过,readback/clean-R4.txt
+R5,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,抓杆切断,实际抓移 joystick.lever 后退出自动驾驶。,通过,readback/clean-R5.txt
+R6,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,全停切断,全停后退出航线，复读杆位 0.50，速度 0。,通过,readback/clean-R6.txt
+R19,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,推杆接管并保留手动杆位,初测自动驾驶终止，但全停前杆位从 0.61 回到 0.50。X22 及 CK08 三轮超巡均保留 0.61，初次异常未稳定复现。,失败,readback/clean-R19.txt | readback/supplement-X22.txt | readback/conditions-CK08.txt
+N0,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,保留航线与设置,保留火星一站，读回英文，舷窗存档成功。,通过,readback/clean-N0.txt
+N1,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,调试冷启后读回语言和航线，飞行与布置按测试配置处理,冷启就绪后语言为 English，火星一站和一扇舷窗在，随后恢复中文。,通过,readback/clean-N1.txt
+I1,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,分级与注视,分级为 auto，注视半角改到 8° 并回读，强制休眠后恢复自动。本窗口眼动显示无。,通过,readback/clean-I1.txt
+I2,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,近行星与卫星,地球和月球均能定位。初次截屏未对准窗，重试可见月面。,通过,readback/clean-I2.txt | perf/conditions/CK04.png
+J1,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,气巨降落限制,气巨行星附近无可解析地形，返回 NO_TERRAIN 并保持 FLIGHT。,通过,readback/clean-J1.txt
+J2,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,地球高空姿态和取消,地球 1000 米进入接近，取消后回到 FLIGHT/IDLE。,通过,readback/clean-J2.txt
+J6,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,地球接近,100 米开始，LEVEL，目标悬停 5 米。,通过,readback/clean-J6.txt
+J9,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,降至 5 m 并停靠,DOCKED，地球离地 5.0 米，锁存为真。,通过,readback/clean-J9.txt
+J11,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,停靠后限制,跃迁和中止均被拒，仍停靠在 5 米。,通过,readback/clean-J11.txt
+K1,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,光滑球面模式拒绝出舱,光滑球面模式明确拒绝出舱，停靠保持。,通过,readback/clean-K1.txt
+J12,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,起飞,起飞时锁存解除，进入 TAKEOFF，离地高度上升。,通过,readback/clean-J12.txt
+J13,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,离地复核,首查仍为上升中，73.2 米。S10 延长至 25 秒后达到 100 米，回到 FLIGHT，锁存解除。,通过,readback/clean-J13.txt | readback/retest-S10.txt
+D4,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,超巡和跃迁档覆盖解除,超巡、锁定恒星际跃迁、保持和恢复自动有对应状态。,通过,readback/clean-D4.txt
+H3,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,星系锁定加速与中止,原场景目标不可选。出界再锁定银河系，加速后全停归零。shipops abort 仅用于地表接近。,通过,readback/clean-H3.txt | readback/supplement-X07.txt | readback/conditions-CK05.txt
+I3,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,星系逼近,逼近演示在首次长截图期间结束，重试时确认模型可提前停止。,通过,readback/clean-I3.txt | readback/conditions-CK07.txt
+I4,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,星系离开,离别演示进入运行，停止后模型隐藏。,通过,readback/clean-I4.txt
+I5,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,天球切换与失败回退,程序化切换后主动注入失败，日志明确改为黑底。属于故障注入。,通过,readback/clean-I5.txt | perf/conditions/log.txt
+H4,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,越界后重查,越界后层级清除，可重新搜到银河系，边界跟踪退出。,通过,readback/clean-H4.txt
+I6,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,黑洞和致密天体,黑洞测试系含中子星和白矮星，补测透镜贴图完成替换。,通过,readback/clean-I6.txt | perf/conditions/log.txt | perf/conditions/CK06.png
+P1,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,资源和开关回读,模块、CPU、内存及调度可读。此处压力 CRITICAL，降级 2，窗外仍标记全精度。,通过,readback/clean-P1.txt
+S00,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,冷启等飞行就绪,冷启轮询后飞行会话就绪，亚光速零速。 835 个间隔，均值 24.309 Hz，P95 83.333 ms。,通过,readback/retest-S00.txt | probe-stats.csv
+S01,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,放出驾驶组件,推杆抓取后 X 从 −0.50 到 −0.45 米，关节就位。 51 个间隔，均值 23.721 Hz，P95 66.667 ms。,通过,readback/retest-S01.txt | probe-stats.csv
+S02,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,摇杆抓移接管,已在 1014，无火星，替代航线在抓杆前已结束。另在太阳系复验 X21。 40 个间隔，均值 14.724 Hz，P95 100.0 ms。,阻塞,readback/retest-S02.txt | probe-stats.csv
+S03,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,推杆接管回读,替代目标 70324，接管后航线终止，亚光速读回 0.61。与火星超巡场景分别统计。 76 个间隔，均值 16.703 Hz，P95 100.0 ms。,通过,readback/retest-S03.txt | probe-stats.csv
+S04,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,HUD星图实体放出再搜索,HUD 放出沉浸星图，缩放 1.149 倍，松手后半径保留 0.862 米。沙盘另测。 123 个间隔，均值 18.589 Hz，P95 100.0 ms。,通过,readback/retest-S04.txt | probe-stats.csv
+S06,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,完成搜索,等待搜索结束后打开结果，明确锁定 PGC 1014。 661 个间隔，均值 18.77 Hz，P95 100.0 ms。,通过,readback/retest-S06.txt | probe-stats.csv
+S07,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,星图与驾驶组件收起,星图和驾驶三件套均回读收起，抓握已松开。 72 个间隔，均值 21.709 Hz，P95 83.333 ms。,通过,readback/retest-S07.txt | probe-stats.csv
+S08,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,收藏与蜂鸟,蜂鸟在场，花蜜摆至平板旁。卡数为零时拒绝收藏。 97 个间隔，均值 14.092 Hz，P95 200.0 ms。,通过,readback/retest-S08.txt | probe-stats.csv
+S09,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,唱片未入轨时拒绝播放,对存在但未上轨的 2cfc7bf8，选择和播放均被拒。 182 个间隔，均值 19.963 Hz，P95 66.667 ms。,通过,readback/retest-S09.txt | probe-stats.csv
+S10,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,停靠起飞全程,地球停靠后起飞，升到 100 米，最后 FLIGHT/IDLE 且锁存为假。 880 个间隔，均值 17.898 Hz，P95 83.333 ms。,通过,readback/retest-S10.txt | probe-stats.csv
+S11,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,真实跨团航线,首站 PGC 1014，目标锁定并进入 SEEKING 1/1，零跳过。 1088 个间隔，均值 22.349 Hz，P95 100.0 ms。,通过,readback/retest-S11.txt | probe-stats.csv
+S12,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,等待最终落位,最终 FINISHED 1/1，0 跳过，草稿清空，上次结束为真，速度 0。 4310 个间隔，均值 19.743 Hz，P95 100.0 ms。,通过,readback/retest-S12.txt | probe-stats.csv
+S14,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,最终资源,停船时 PSS 652.9 MB，CPU 单核口径 53.7%，状态可读。 5 个间隔，均值 21.429 Hz，P95 50.0 ms。,通过,readback/retest-S14.txt | probe-stats.csv
+V10,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,显示平板后取用花蜜,取用消耗库存后 3 秒，在场蜂鸟仍反馈没有花蜜，无法执行来吃饭。后续 V11 已加载。 164 个间隔，均值 15.644 Hz，P95 116.667 ms。,失败,readback/control-V10.txt | probe-stats.csv
+V11,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,关平板后复查,关平板稍后可读到花蜜坐标和盛开状态。 44 个间隔，均值 19.701 Hz，P95 66.667 ms。,通过,readback/control-V11.txt | probe-stats.csv
+V12,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,未入轨唱片播放保护,未上轨的地球唱片 2cfc7bf8 不允许直接播放。 196 个间隔，均值 17.193 Hz，P95 83.333 ms。,通过,readback/control-V12.txt | probe-stats.csv
+V14,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,从 PGC 1014 返航太阳系,目标为太阳，运行中 SEEKING 1/1，进入返程。 47 个间隔，均值 12.0 Hz，P95 150.0 ms。,通过,readback/control-V14.txt | probe-stats.csv
+V15,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,返航落位与清单,返程 FINISHED 1/1，草稿 0，零跳过，零速。途中逐帧序号 10369 至 10375 缺失，帧统计仅含有效相邻样本。 2094 个间隔，均值 18.6 Hz，P95 100.0 ms。,通过,readback/control-V15.txt | perf/control/log.txt | probe-stats.csv
+V16,辅助回放,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,太阳系内连续飞越地球与太阳,从地球到太阳，最终 FINISHED 2/2，零跳过，清单清空。 2608 个间隔，均值 18.044 Hz，P95 100.0 ms。,通过,readback/control-V16.txt | probe-stats.csv
+U00,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,无插桩冷启,无插桩包重启，27 面墙 READY，PSS 580.3 MB。,通过,readback/unmodified-U00.txt
+U01,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,轨道基线,重置后观察 18 秒，末次 PSS 583.6 MB，单核口径 44.5%。,通过,readback/unmodified-U01.txt
+U02,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,冷启抓复查,再次冷启，零速、操纵杆居中，PSS 592.3 MB。,通过,readback/unmodified-U02.txt
+U03,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,花蜜加载与回读,等 25 秒后花可用，蜂鸟饱食到 99，来吃饭触发采蜜。,通过,readback/unmodified-U03.txt
+U04,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,收起后复查,收起平板后蜂鸟任务仍在，随后收鸟，飞船保持静止。,通过,readback/unmodified-U04.txt
+U05,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,退出星图后首屏,平板退出后画面可见房间和太阳圆面。,通过,perf/unmodified/log.txt | perf/unmodified/U05.png
+X01,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,重新获取房间并等待完成,重试令牌 2，最终 READY，实墙 27。,通过,readback/supplement-X01.txt
+X02,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,平板切到星图后挂载实体,当前为沉浸模式，沙盘未建立，显隐命令被拒。切换模式复验见 W01。,阻塞,readback/supplement-X02.txt
+X20,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,重建太阳系接管前置,回到地球近旁，零速且驾驶关节就位。,通过,readback/supplement-X20.txt
+X21,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,摇杆抓移接管,火星运行中拒绝删除首站，摇杆偏转 11.61°，退出航线。,通过,readback/supplement-X21.txt
+X22,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,推杆接管回读,火星超巡中推杆接管，航线终止，回读 0.610。全停后转亚光速归零。,通过,readback/supplement-X22.txt
+X03,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,超巡与亚光速全停,超巡 28426.5 km/s 全停，2 秒后转亚光速且速度为零。,通过,readback/supplement-X03.txt
+X04,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,房间侧地球,房间侧窗处于注视档，看到远方地球，超巡仍有位移。,通过,readback/supplement-X04.txt | perf/supplement/X04.png
+X05,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,木星正面,窗内可见木星红白条纹。,通过,readback/supplement-X05.txt | perf/supplement/X05.png
+X06,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,土星与环,大视角只看到条带，W04 减小角径可见球体和细线，无法单独确认环面遮挡效果。,阻塞,readback/supplement-X06.txt | perf/supplement/X06.png | perf/desktop/W04.png
+X07,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,出界后星系可检索和中止,出界后锁定银河系并加速。地表中止按预期拒绝，实际全停复读见 CK05。,通过,readback/supplement-X07.txt | readback/conditions-CK05.txt
+X08,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,冷启读取唱片存档,重启后 5 张天体收藏仍在，巨渊 4a32a69b 等唱片可读。,通过,readback/supplement-X08.txt
+Z01,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,清理唱片和重读性能开关,性能统计开启后记录 67 帧，再次关闭。,通过,readback/fixed-Z01.txt
+Z02,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,超巡全停后观察 12 秒,超巡约 10337 km/s，2 秒、12 秒两次回读均为亚光速零速。,通过,readback/fixed-Z02.txt
+Z03,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,固定亚光速后二次对准地球,零速对准地球，主画面处于近夜半球，可见部分云带，白昼另测。,通过,readback/fixed-Z03.txt | perf/fixed/Z03.png
+Z04,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,二次对准木星,零速对准木星后可见红白条纹。,通过,readback/fixed-Z04.txt | perf/fixed/Z04.png
+Z05,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,二次对准土星,零速对准土星后可见黄褐色云带，近景裁掉星环。,通过,readback/fixed-Z05.txt | perf/fixed/Z05.png
+Z06,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,回到默认策略,舷窗及速度档都恢复自动，平板设置页可读。,通过,readback/fixed-Z06.txt
+W01,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,桌面星图冷重载,设置切换桌面后冷启，桌面图层显隐成功，视半径 652 kly，偏航 71.5°。,通过,readback/desktop-W01.txt | perf/deskOnverify-ui.json
+W02,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,白昼地表与大窗,地表近景可见浅色云层和地貌，舷窗大画面有输出。,通过,readback/desktop-W02.txt | perf/desktop/W02.png
+W03,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,地球近景复验,地球近景偏暗，可见局部云带。固定白昼对照另测。,通过,readback/desktop-W03.txt | perf/desktop/W03.png
+W04,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,土星 10 度视角检查,10° 角径确认，土星球面和条带可见，星环侧视难辨。,通过,readback/desktop-W04.txt | perf/desktop/W04.png | perf/desktop/log.txt
+W05,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,恢复档位与设置,档位和舷窗恢复自动，设置页已回读星图模式为沉浸式。,通过,readback/desktop-W05.txt | perf/deskOffverify-ui.json
+Y01,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,从本地网页识别视频,首轮仅等 7 秒，页面仍为 0%，未检出视频，接管失败。后续 Y04 和 Q11 单独复测。,阻塞,readback/video-Y01.txt
+Y02,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,暂停 seek 续播、沉浸控制和关闭,首轮无播放页，暂停和定位未生效。另用 SEEK3 完整复查。,阻塞,readback/video-Y02.txt
+Y04,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,暂停后确认 6 秒定位再播放,已识别 1 个视频并接管。暂停时显示 6.0 秒，重播两秒后变为 1.8 秒。原片只有 0 与 10.417 秒两个关键帧。,失败,readback/verify-Y04.txt | perf/keyframes.txt
+Y05,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,固定地球坐标白昼,仍在沉浸播放，地球命令被拒，截图为色条。另测 Q01。,阻塞,readback/verify-Y05.txt | perf/verify/Y05.png
+Y06,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,原机位切到晨昏线,同一沉浸态，未实际切换晨昏，色条截图作废。另测 Q02。,阻塞,readback/verify-Y06.txt | perf/verify/Y06.png
+Y07,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,恢复光照并以超巡进入驾驶页,驾驶页操作被沉浸播放拦截。另测 Q03。,阻塞,readback/verify-Y07.txt
+Q04,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,明确退出沉浸再关闭媒体,日志报告沉浸已退出，但连续三条命令仅排队，下一步重启，无法确认该次关闭完成。,阻塞,readback/recheck-Q04.txt | perf/recheck/log.txt
+Q00,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,离开沉浸播放器后重新进入舱内,重新启动后进舱，窗切到房间侧，接下来实际拍到地球。,通过,readback/recheck-Q00.txt
+Q01,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,固定坐标白昼,固定坐标相位 60°，地球陆地和海岸明亮。,通过,readback/recheck-Q01.txt | perf/recheck/Q01.png
+Q02,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,原机位切到晨昏线,同机位相位 0°，地球明暗分界移动。,通过,readback/recheck-Q02.txt | perf/recheck/Q02.png
+Q03,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,恢复光照并以超巡进入驾驶页,恢复真实光照及自动控制，驾驶页显示超巡约 10337 km/s。,通过,readback/recheck-Q03.txt
+Q10,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,普通网页基线,普通页加载 100%，视频数和可接管均为零。,通过,readback/isolate-Q10.txt
+Q11,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,含视频页静置,同服务含视频页完成加载，发现且可接管 1 个视频。,通过,readback/isolate-Q11.txt
+Q12,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,视频接管后在播放中调整进度,180° 沉浸播放中 seek 60% 后 2 秒仅到 1.8 秒，远低于目标 7.2 秒，暂停和续播有效。,失败,readback/isolate-Q12.txt
+Q13,辅助回放,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,退出沉浸并确认回舱,退出后仍有非沉浸播放读数，关闭再查飞船状态，已回到驾驶舱。,通过,readback/isolate-Q13.txt
+STOP1,专项,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,亚光速驾驶页点击全停,在驾驶页以 21.3 km/s 亚光速点击全停。两次复读均为零速，杆位 0.50。,通过,perf/stopped-result.txt | perf/stopCruise.out | perf/stopped-ui.json
+STOP2,专项,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,超巡驾驶页点击全停,两次近地预置会先落回亚光速。改在更远处，点击前确认超巡 1061.6 km/s。驾驶页全停，回读亚光速零速和杆位 0.50，后续稳定。,通过,perf/stop3.out | perf/fastCheck-result.txt | perf/fastCheckafter-ui.json | perf/stop2again.out
+M10,专项,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,抓取实体唱片上轨，横拉 25 cm，边界、松手续播和切歌,模拟抓取地球唱片上轨，25 厘米范围可调节，0 和 100% 截断。40% 放手读回 40.61%，末端换曲后进度 0.75%。,通过,perf/earthGrip.out | perf/earthtest.out | perf/extra.jsonl
+M11,专项,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,绿带固定在铃下，自转方向与进度一致,捏合时球心和铃底不动，0、12、50、100% 时自转分别 31°、74°、211°、31°，进度带跟随。,通过,perf/earthtest.out | perf/earth-12.png | perf/earth-50.png | perf/earth-100.png
+GPU1,专项,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,媒体接管不崩溃,诊断包网页接管及连续三次播放回舱，无应用或同包 GPU 子进程崩溃和 ANR 记录。未覆盖真实头显。,通过,perf/events.log | perf/returnQA/log.txt | events.csv
+T00,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,开局与预热，采集完整窗口,冷启和预热，含引擎等待。最长间隔前的主线程帧体仅 1.13 ms。 141 个间隔，均值 5.747 Hz，P95 516.667 ms。,通过,readback/profile-T00.txt | perf/profile/log.txt | probe-stats.csv
+T01,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,初始地球轨道，采集完整窗口,地球轨道，不含首轮预热。 379 个间隔，均值 18.903 Hz，P95 100.0 ms。,通过,perf/profile/log.txt | probe-stats.csv
+T02,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,轨道资源读数，采集完整窗口,读资源和重置，仅作短窗口观测。 4 个间隔，均值 21.818 Hz，P95 66.667 ms。,通过,readback/profile-T02.txt | perf/profile/log.txt | probe-stats.csv
+T03,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,平板首次挂载，采集完整窗口,打开平板，经过驾驶、设置返回 Home。 65 个间隔，均值 17.031 Hz，P95 116.667 ms。,通过,readback/profile-T03.txt | perf/profile/log.txt | probe-stats.csv
+T04,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,平板常驻，采集完整窗口,平板常驻观测。 249 个间隔，均值 20.607 Hz，P95 83.333 ms。,通过,perf/profile/log.txt | probe-stats.csv
+T05,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,沉浸星图展开，采集完整窗口,背景辐射展开，状态进入 EXPAND。 61 个间隔，均值 17.346 Hz，P95 83.333 ms。,通过,readback/profile-T05.txt | perf/profile/log.txt | probe-stats.csv
+T06,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,星图常驻，采集完整窗口,星图常驻观测。 390 个间隔，均值 25.942 Hz，P95 66.667 ms。,通过,perf/profile/log.txt | probe-stats.csv
+T07,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,缩放与检索，采集完整窗口,缩放 1.25 倍，4 秒时检索仍忙，窗口完整。搜索结果另验 S06。 143 个间隔，均值 22.228 Hz，P95 66.667 ms。,通过,readback/profile-T07.txt | perf/profile/log.txt | probe-stats.csv
+T08,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,退出星图，采集完整窗口,重置星图，隐藏平板后为亚光速零速。 123 个间隔，均值 22.778 Hz，P95 66.667 ms。,通过,readback/profile-T08.txt | perf/profile/log.txt | probe-stats.csv
+T09,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,恢复后基线，采集完整窗口,恢复后基线。 323 个间隔，均值 26.879 Hz，P95 66.667 ms。,通过,perf/profile/log.txt | probe-stats.csv
+T10,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,HUD关切换，采集完整窗口,HUD 关闭，面板隐藏。 62 个间隔，均值 29.524 Hz，P95 50.0 ms。,通过,readback/profile-T10.txt | perf/profile/log.txt | probe-stats.csv
+T11,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,HUD关，采集完整窗口,HUD 关闭稳态。 299 个间隔，均值 24.779 Hz，P95 66.667 ms。,通过,perf/profile/log.txt | probe-stats.csv
+T12,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,HUD开切换，采集完整窗口,HUD 打开，四面板展开。 56 个间隔，均值 26.667 Hz，P95 83.333 ms。,通过,readback/profile-T12.txt | perf/profile/log.txt | probe-stats.csv
+T13,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,HUD开，采集完整窗口,HUD 打开稳态。 314 个间隔，均值 26.022 Hz，P95 66.667 ms。,通过,perf/profile/log.txt | probe-stats.csv
+T14,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,天空关切换，采集完整窗口,暂停天空主线程更新，不隐藏图像。 50 个间隔，均值 24.59 Hz，P95 66.667 ms。,通过,readback/profile-T14.txt | perf/profile/log.txt | probe-stats.csv
+T15,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,天空关，采集完整窗口,天空更新暂停稳态。 302 个间隔，均值 25.062 Hz，P95 66.667 ms。,通过,perf/profile/log.txt | probe-stats.csv
+T16,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,天空开切换，采集完整窗口,天空主线程更新恢复。 50 个间隔，均值 24.0 Hz，P95 66.667 ms。,通过,readback/profile-T16.txt | perf/profile/log.txt | probe-stats.csv
+T17,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,天空开，采集完整窗口,天空更新开启稳态。 291 个间隔，均值 24.116 Hz，P95 66.667 ms。,通过,perf/profile/log.txt | probe-stats.csv
+T18,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,天体关切换，采集完整窗口,暂停天体主线程更新。 46 个间隔，均值 21.563 Hz，P95 100.0 ms。,通过,readback/profile-T18.txt | perf/profile/log.txt | probe-stats.csv
+T19,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,天体关，采集完整窗口,天体更新暂停稳态。 267 个间隔，均值 22.188 Hz，P95 66.667 ms。,通过,perf/profile/log.txt | probe-stats.csv
+T20,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,天体开切换，采集完整窗口,恢复天体主线程更新。 46 个间隔，均值 21.732 Hz，P95 66.667 ms。,通过,readback/profile-T20.txt | perf/profile/log.txt | probe-stats.csv
+T21,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,天体开，采集完整窗口,天体更新恢复稳态。 239 个间隔，均值 19.917 Hz，P95 83.333 ms。,通过,perf/profile/log.txt | probe-stats.csv
+T22,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,降落准备，采集完整窗口,地球接近准备进入 LEVEL，最长间隔前一帧体 1797 ms。 17 个间隔，均值 4.533 Hz，P95 1933.333 ms。,通过,readback/profile-T22.txt | perf/profile/log.txt | probe-stats.csv
+T23,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,进近降落，采集完整窗口,进近到 DOCKED，5 米锁存。 356 个间隔，均值 17.338 Hz，P95 100.0 ms。,通过,readback/profile-T23.txt | perf/profile/log.txt | probe-stats.csv
+T24,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,停靠，采集完整窗口,停靠稳态。 247 个间隔，均值 16.467 Hz，P95 116.667 ms。,通过,perf/profile/log.txt | probe-stats.csv
+T25,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,起飞，采集完整窗口,起飞进入 TAKEOFF，10 秒观测时 86.7 米，锁存解除。 191 个间隔，均值 18.634 Hz，P95 100.0 ms。,通过,readback/profile-T25.txt | perf/profile/log.txt | probe-stats.csv
+T26,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,远航准备，采集完整窗口,远航重启，锁定 PGC 1014 并准备出发。 1019 个间隔，均值 22.273 Hz，P95 83.333 ms。,通过,readback/profile-T26.txt | perf/profile/log.txt | probe-stats.csv
+T27,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,自动导航离场，采集完整窗口,离场，检查航线状态。 127 个间隔，均值 12.271 Hz，P95 133.333 ms。,通过,readback/profile-T27.txt | perf/profile/log.txt | probe-stats.csv
+T28,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,跃迁与到达，采集完整窗口,跃迁执行及落位。 4306 个间隔，均值 20.233 Hz，P95 83.333 ms。,通过,readback/profile-T28.txt | perf/profile/log.txt | probe-stats.csv
+T29,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,到站后，采集完整窗口,到站观测。 242 个间隔，均值 16.115 Hz，P95 100.0 ms。,通过,perf/profile/log.txt | probe-stats.csv
+T30,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,采样结束，采集完整窗口,读资源并关闭切片。 7 个间隔，均值 19.091 Hz，P95 116.667 ms。,通过,readback/profile-T30.txt | perf/profile/log.txt | probe-stats.csv
+T31,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,停船稳态长样本，采集完整窗口,全停后长样本。 1269 个间隔，均值 19.468 Hz，P95 83.333 ms。,通过,readback/profile-T31.txt | perf/profile/log.txt | probe-stats.csv
+S05,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,星图已放出稳态，采集完整窗口,星图驻留观测。 301 个间隔，均值 20.044 Hz，P95 83.333 ms。,通过,perf/retest/log.txt | probe-stats.csv
+S13,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,到达后稳态，采集完整窗口,落位后稳态。 395 个间隔，均值 19.766 Hz，P95 83.333 ms。,通过,perf/retest/log.txt | probe-stats.csv
+V00,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,现有落点状态，采集完整窗口,当前落点，关闭内置切片。 79 个间隔，均值 22.899 Hz，P95 83.333 ms。,通过,readback/control-V00.txt | perf/control/log.txt | probe-stats.csv
+V01,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,调试切片关，采集完整窗口,关闭切片观测。 343 个间隔，均值 22.816 Hz，P95 66.667 ms。,通过,perf/control/log.txt | probe-stats.csv
+V02,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,调试切片开，采集完整窗口,切片开启过渡。 69 个间隔，均值 22.873 Hz，P95 83.333 ms。,通过,readback/control-V02.txt | perf/control/log.txt | probe-stats.csv
+V03,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,切片开，采集完整窗口,开启切片观测。 347 个间隔，均值 23.108 Hz，P95 66.667 ms。,通过,perf/control/log.txt | probe-stats.csv
+V04,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,切片关切换，采集完整窗口,切片关闭过渡。 64 个间隔，均值 21.099 Hz，P95 66.667 ms。,通过,readback/control-V04.txt | perf/control/log.txt | probe-stats.csv
+V05,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,切片关，采集完整窗口,切片关闭观测。 341 个间隔，均值 22.733 Hz，P95 66.667 ms。,通过,perf/control/log.txt | probe-stats.csv
+V06,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,舷窗 C 档切换，采集完整窗口,舷窗活动等级切到 C。 74 个间隔，均值 23.368 Hz，P95 66.667 ms。,通过,readback/control-V06.txt | perf/control/log.txt | probe-stats.csv
+V07,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,C 档对照，采集完整窗口,舷窗 C 档对照。 349 个间隔，均值 23.164 Hz，P95 66.667 ms。,通过,perf/control/log.txt | probe-stats.csv
+V08,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,恢复，采集完整窗口,自动活动等级恢复。 68 个间隔，均值 21.818 Hz，P95 83.333 ms。,通过,readback/control-V08.txt | perf/control/log.txt | probe-stats.csv
+V09,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,恢复后，采集完整窗口,恢复自动后观测。 331 个间隔，均值 21.969 Hz，P95 83.333 ms。,通过,perf/control/log.txt | probe-stats.csv
+V13,统计窗口,Probe,6240F1512B8835938AAC8E95E35C85950CF67CBEDE0C62DD93179B7E36B01C19,收尾，采集完整窗口,收尾资源读数。 2 个间隔，均值 10.0 Hz，P95 133.333 ms。,通过,readback/control-V13.txt | perf/control/log.txt | probe-stats.csv
+FPS01,性能验收,Release,B24237A6A2A712DBF17A2EB46640A022D88A2C1FA336347454BC1868AB2D78AD,同存档双窗静置帧时间无明显回退,同一测试实例的双窗、2K 星空和相同视角，旧版 44.44 Hz。新版两次冷启后为 19.63 和 21.31 Hz，P95 由 33.33 增至 83.33 ms。均未发生天空烘焙或换图。,失败,upgrade-stats.csv | paired-evidence.txt | upgrade/v101Compare.png | upgrade/v102Compare.png | upgrade/v102bCompare.png | resources.csv
+SKY01,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,同星系起点恢复与太阳附近背景,太阳附近半径 8.15 kpc，当前桶和窗外天图一致。,通过,readback/sky102-SKY01.txt
+SKY02,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,银河系内高速位移及停船,银河系内前进 760.110 光年，半径 8.354 kpc，未越界。旧图仍在，生成请求已变化。,通过,readback/sky102-SKY02.txt
+SKY03,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,后台烘焙和停船追赶,停船约 11.2 秒后换入 2048×1024 跟随图，注册 3160 ms，距当前半径约 0.054 kpc，未到再次烘焙阈值。,通过,readback/sky102-SKY03.txt | perf/sky102/log.txt
+NEW01,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,画质与视界恢复,精细和标准均为 4K，注视分区关后复开。,通过,readback/extra102-NEW01.txt
+NEW02,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,折返地球的资源复用,地球、木星、地球三个回合均有资源读数，未暴露贴图缓存命中标记，不能判定是否复用。,阻塞,readback/extra102-NEW02.txt | perf/extra102/log.txt
+NEW03,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,云层海岸及近景,固定位置观察到陆地、海岸及暗侧轮廓，恢复自动光照。仅验模拟器图像。,通过,readback/extra102-NEW03.txt | perf/extra102/NEW03.png
+BACK01,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,保留太阳附近的飞船与窗,重启后飞船零速，窗存档和网页均在，识别出 1 个视频。,通过,readback/returnQA-BACK01.txt
+BACK04,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,首次180度回舱,从沉浸播放 3.5 秒退出，回到 IDLE，座舱和窗可查。,通过,readback/returnQA-BACK04.txt
+BACK05,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,原页再次180度回舱,同页第二次从 3.5 秒退出，回到 IDLE，座舱状态可查。,通过,readback/returnQA-BACK05.txt
+BACK06,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,原页第三次180度回舱,同页第三次从 3.3 秒退出，回到 IDLE，座舱状态可查。,通过,readback/returnQA-BACK06.txt
+BACK07,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,检查返回网页与关闭,再次进入普通网页，0 个视频，关闭后飞船状态可查。,通过,readback/returnQA-BACK07.txt
+SEEK1,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,每半秒关键帧的网页样片，暂停后定位,短关键帧对照暂停定位到 6.0 秒，恢复两秒后实际播放 8.0 秒。,通过,readback/seek102-SEEK1.txt | perf/short-frames.txt
+SEEK2,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,同片播放中调整进度,定位前仍为 IDLE，随后播放到 7.7 秒、暂停在 8.1 秒。缺少已在播放时触发的前置证据。,阻塞,readback/seek102-SEEK2.txt
+SEEK3,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,长关键帧样片完整接管与进度重试,长关键帧原片定位到 4.2 秒，恢复 1 秒后回读 1.1 秒，复现位置回退。,失败,readback/seek102-SEEK3.txt | perf/keyframes.txt
+CK01,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,星图挂载并等候搜索,展开后滑块缩放至 1.231 倍，32 秒后检索成功并锁定 1014。,通过,readback/conditions-CK01.txt
+CK02,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,蜂鸟与花蜜加载,花蜜出现后执行采蜜，饱食度从 19 到 99。,通过,readback/conditions-CK02.txt
+CK03,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,唱片实际编号上轨,直接选择未上轨的地球唱片失败。改用模拟手抓出平板后放至唱片机，轨道数由 1 到 2，用实际唱片 ID 前缀开始播放，回读正常。,通过,readback/conditions-CK03.txt | perf/earthGrip.out | perf/earthtest.out
+CK08,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,连续三次火星推杆接管,重复发起火星航线三次，超巡接管后全部解除自动驾驶，三次均回读杆位 0.610。,通过,readback/conditions-CK08.txt
+CK04,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,地球与月球同窗,地球附近转至月球，窗口可见月面纹理。,通过,readback/conditions-CK04.txt | perf/conditions/CK04.png
+CK05,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,银河系外重试锁定和中止,越界后重试，锁定银河系，加速到 200 km/s，执行全停后速度回零，目标仍在。,通过,readback/conditions-CK05.txt
+CK06,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,黑洞模型场景与渲染,黑洞、中子星和白矮星载入，6 帧透镜贴图已换上，正对暗区。,通过,readback/conditions-CK06.txt | perf/conditions/log.txt | perf/conditions/CK06.png
+CK07,扩展,Perf,0438F2BB878D78F9CFFE1351BD1DC99F7DA081F7BD389303F89989AAB595FF23,近场星系模型与天空回退,模型逼近可停，注入天图失败后 SKY-PROFILE 记录切换黑底。,通过,readback/conditions-CK07.txt | perf/conditions/log.txt

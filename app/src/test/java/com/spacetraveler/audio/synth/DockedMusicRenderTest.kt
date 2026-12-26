@@ -1,6 +1,7 @@
 package com.spacetraveler.audio.synth
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 /**
@@ -10,6 +11,44 @@ import org.junit.Test
  * 交织顺序、16 bit 量化、越界样本的处理。渲染本身的确定性由交接文档的 SHA-256 验收覆盖。
  */
 class DockedMusicRenderTest {
+
+    @Test
+    fun seamlessLoopReusesBothChannelsAndExcludesTailFromMasterAndPcm() {
+        val mix = StereoMix(7)
+        val left = mix.left
+        val right = mix.right
+        for (frame in 0..6) {
+            mix.addWithSend(frame, frame.toDouble(), -frame.toDouble(), 0.5)
+        }
+        // 末帧在交叉淡化终点几乎静音。错误地把它算入母带峰值会改变整个循环音量。
+        left[6] = 100.0
+        DockedGrand.foldTailInPlace(mix, 4)
+
+        assertSame(left, mix.left)
+        assertSame(right, mix.right)
+        assertEquals(4, mix.length)
+        assertEquals(4.0, left[0], 0.0)
+        assertEquals(-4.0, right[0], 0.0)
+        assertEquals(6.0 / kotlin.math.sqrt(2.0), left[1], 1e-12)
+        assertEquals(2.0, left[2], 1e-12)
+        assertEquals(3.0, left[3], 0.0)
+        assertEquals(left[1], mix.peak(), 1e-12)
+        assertEquals(0.0, mix.sendLeft[1], 0.0)
+        assertEquals(0.0, mix.sendRight[3], 0.0)
+        assertEquals(16, DockedMusicRender.toPcm16LittleEndian(mix).size)
+    }
+
+    @Test
+    fun loopShorterThanItsTailNeverReadsPastTheFirstContinuation() {
+        val mix = StereoMix(5)
+        mix.left[1] = 0.125
+        mix.left[2] = 0.75
+        mix.left[4] = 100.0
+        DockedGrand.foldTailInPlace(mix, 2)
+        assertEquals(2, mix.length)
+        assertEquals(0.75, mix.left[0], 0.0)
+        assertEquals(0.125, mix.left[1], 0.0)
+    }
 
     /** 把一小段双声道数据写成字节，验证交织顺序是 `L R L R`。 */
     @Test

@@ -3,8 +3,7 @@ package com.spacetraveler.media
 import kotlin.math.roundToLong
 
 /**
- * 播放阶段。命名对齐平台的 `CypressMediaPlayerCallback` 与官方样例的 `PlaybackState`，
- * 少一个 `BUFFERING`：平台回调没有 buffering 事件，自造一个只会变成永远停在那个状态。
+ * 控制条和窗口共享的播放阶段。解码器缓冲期间保留用户选择的播放或暂停状态。
  */
 enum class MediaPlaybackPhase {
 
@@ -110,7 +109,7 @@ const val DEFAULT_VOLUME_PERCENT: Int = 70
  *
  * ## 为什么要有这一层
  *
- * 平台的 `CypressMediaPlayer` 是"真值"，但它没有可订阅的状态；界面又不能在每次重组时
+ * 平台的 `MediaPlayer` 是"真值"，但它没有可订阅的状态；界面又不能在每次重组时
  * 去轮询 `getCurrentPosition()`（那是每帧一次跨进程调用）。所以这里存一份**可测的状态**，
  * 平台的每个回调进来只做一次纯状态转移；界面只读 [snapshot]。
  *

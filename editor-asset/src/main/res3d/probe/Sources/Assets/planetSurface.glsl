@@ -3545,6 +3545,7 @@ void planetSurface(
     // 自己的远景底色图集（`BodySkinAtlas` 的等距圆柱版），0 = 只有真 DEM 天体才采贴图。
     // 与 `demRealElevation` **分开**：后者决定高程通道走不走真 DEM，改它会把几何一起改掉。
     float skinAtlas,
+    vec3 surfaceOptics,
     out vec3 colorOut)
 {
     // 种子：4 段 16 位拼成 64 位（顺序与 Kotlin 侧 `PlanetSurfaceRecipe.seedWords` 一致：
@@ -3927,7 +3928,7 @@ void planetSurface(
         float gasBand = 0.5 + 0.32 * sin(35.0 * gasLat + 0.7 * sin(hitDirection.x * 8.0))
             + 0.15 * sin(112.0 * gasLat + 2.0 * hitDirection.z);
         vec3 gasColor = mix(p1, p3, gasBand);
-        if (skinAtlas > 1.5) gasColor = clamp(probeAlbedoColor, 0.0, 1.0);
+        if (skinAtlas > 0.5) gasColor = clamp(probeAlbedoColor, 0.0, 1.0);
         float gasMu = max(0.0, dot(hitDirection, viewDirBody));
         float gasDay = max(0.0, dot(hitDirection, sunDirBody));
         colorOut = gasColor * (0.12 + 0.88 * sqrt(gasDay)) * (0.55 + 0.45 * gasMu);
@@ -4030,11 +4031,66 @@ void planetSurface(
         albedo = psLandAlbedo(
             biome, normal, hitDirection, heightRatio, p4, surfaceDetail, rockiness);
     }
-    vec3 shaded = psShadeTerrain(albedo, normal, sunDirBody, hasAtmosphere);
+    // 保留碰撞高度、DEM 和贴地水线。远景按体固反照率保留图集中的海岸。
+    // 同一半角的小天体每像素覆盖的米数更少。用相对高度过渡，避免水星和谷神星漏进近地分支。
+    float orbital = (demRealElevation > 0.5) ? 0.0 : smoothstep(0.003, 0.055, eyeAltitudeM / radius);
+    vec3 lightNormal = normal;
+    if (demRealElevation < 0.5 && orbital > 0.0)
+    {
+        lightNormal = normalize(mix(normal, hitDirection, 0.92 * orbital));
+        if (skinAtlas < 1.5)
+        {
+            // 等待图集时在单位球上倾斜采样，每层旋转并扭曲下一层，不使用屏幕坐标。
+            vec3 q = vec3(0.80 * hitDirection.x + 0.60 * hitDirection.z,
+                          0.60 * hitDirection.x - 0.80 * hitDirection.z, hitDirection.y);
+            float warp = psValueNoise(q.yzx * 3.7, seed) - 0.5;
+            vec3 coord = q * 5.7 + vec3(1.6, -0.8, 1.15) * warp;
+            float erosion = 0.0;
+            float strata = 0.0;
+            float gain = 0.50;
+            for (int layer = 0; layer < 6; layer++)
+            {
+                float f = psValueNoise(coord, seed) - 0.5;
+                erosion += gain * f;
+                strata += (0.16 - abs(f)) * (0.12 + 0.055 * float(layer));
+                coord = vec3(1.6 * coord.y + 1.2 * coord.z, 1.6 * coord.z - 1.2 * coord.y, 2.0 * coord.x)
+                      + vec3(11.6, 5.2, 3.8) + vec3(0.61, -0.57, 0.41) * f;
+                gain *= 0.73;
+            }
+            float tone = clamp(0.49 + erosion + 0.34 * warp, 0.0, 1.0);
+            vec3 rockBase = mix(mix(p1, p2, min(2.0 * tone, 1.0)), p3, max(2.0 * tone - 1.0, 0.0));
+            if (skinAtlas > 0.5)
+                rockBase = clamp(probeAlbedoColor, 0.0, 1.0) * clamp(1.0 + 0.28 * erosion + 1.35 * strata, 0.60, 1.40);
+            else if (seaLevel01 > 0.0)
+                rockBase = psBiome(tone * 2.0 - 1.0, seaLevel01, p0, p1, p2, p3, p4);
+            albedo = mix(albedo, rockBase * surfaceDetail, orbital);
+        }
+    }
+    vec3 shaded = psShadeTerrain(albedo, lightNormal, sunDirBody, hasAtmosphere);
+    // 远景不再用 GPU 高度二次切海岸。冷启动与 O1/O2 图集均以蓝绿海色权重限制日光反射。
+    if (orbital > 0.0 && seaLevel01 > 0.0 && skinAtlas < 1.5)
+    {
+        float marine = smoothstep(0.04, 0.32, (albedo.b - albedo.r) / max(0.002, albedo.b + albedo.r));
+        float spec = max(0.0, dot(reflect(-sunDirBody, hitDirection), viewDirBody));
+        shaded += vec3(0.31, 0.34, 0.36) * (orbital * marine * pow(spec, 95.0));
+    }
+    // 暖色高亮区模拟熔融物自发光，暗色冷却壳不发光。金属仅在受光面出现粗糙镜面反射。
+    if (surfaceOptics.x > 0.0)
+    {
+        float hot = smoothstep(0.08, 0.53, albedo.r - albedo.b) * smoothstep(0.10, 0.62, albedo.r);
+        shaded += vec3(0.66, 0.165, 0.022) * (hot * surfaceOptics.x);
+    }
+    if (surfaceOptics.y > 0.0)
+    {
+        float reflected = max(0.0, dot(reflect(-sunDirBody, lightNormal), viewDirBody));
+        float ore = smoothstep(0.04, 0.50, albedo.r + albedo.b);
+        float gloss = pow(reflected, 12.0 + 32.0 * ore) * max(0.0, dot(lightNormal, sunDirBody));
+        shaded += mix(vec3(0.07), albedo, 0.7) * (surfaceOptics.y * gloss * (0.3 + 0.7 * ore));
+    }
 
     // 临边大气：视线越掠射空气层越厚。无大气天体不做这一项（月面边缘不该有雾）。
     float mu = clamp(dot(hitDirection, viewDirBody), 0.0, 1.0);
-    float limbHaze = (hasAtmosphere > 0.5) ? psLimbHaze(mu) : 0.0;
+    float limbHaze = (hasAtmosphere > 0.5) ? psLimbHaze(mu) * surfaceOptics.z : 0.0;
 
     if (debugMode > 8.5 && debugMode < 9.5)
     {
@@ -4046,7 +4102,7 @@ void planetSurface(
 
     // 水面：高度比低于海平面 → 水下地形之上的一层水（波浪法线 + 深度吸收 + 近岸泡沫）。
     float seaRatio = seaLevel01 * 2.0 - 1.0;
-    if (heightRatio < seaRatio && skinAtlas < 1.5)
+    if (orbital < 1.0 && heightRatio < seaRatio && skinAtlas < 1.5)
     {
         // 水深用**米**算：`height` 是相对海平面的米数（负 = 水下），见 `psHeightM`。
         // 早先按"占全振幅的比例"归一化，9 km/px 下整片大陆架都停在 0.2–0.4，
@@ -4069,6 +4125,7 @@ void planetSurface(
         // 海面同样要被云盖住：早先云只写在陆地分支里，于是"整片海无云" ⇒ 从外太空看
         // 云层与地面没有任何耦合（用户 2026-11-18「云层/地面没有层次感」）。
         vec3 ocean = mix(seabed, water, mix(0.45, 0.97, waterFrac));
+        ocean = mix(ocean, shaded, orbital);
         // 取证档 10–12（水面分支）：放在上云之前，量的是"云之前"的底色。
         if (debugMode > 9.5 && debugMode < 10.5) { colorOut = ocean; return; }
         if (debugMode > 10.5 && debugMode < 11.5)

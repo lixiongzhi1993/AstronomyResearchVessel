@@ -19,11 +19,23 @@ import kotlin.math.sqrt
  * `left/right` 是干声，`sendLeft/sendRight` 是混响发送；
  * 生成器逐层写入，最后统一过一次混响，避免每层各建一套混响。
  */
-class StereoMix(val length: Int) {
+class StereoMix(length: Int) {
+    /** 有效帧数。循环折尾之后底层数组仍保留渲染尾音的容量。 */
+    var length: Int = length
+        private set
+
     val left = DoubleArray(length)
     val right = DoubleArray(length)
     val sendLeft = DoubleArray(length)
     val sendRight = DoubleArray(length)
+
+    /** 母带完成后保留前 [frames] 帧，发送总线恢复为空，避免再分配四条整曲数组。 */
+    internal fun finishLoop(frames: Int) {
+        require(frames in 0..length)
+        length = frames
+        sendLeft.fill(0.0, 0, frames)
+        sendRight.fill(0.0, 0, frames)
+    }
 
     fun add(index: Int, l: Double, r: Double) {
         left[index] += l

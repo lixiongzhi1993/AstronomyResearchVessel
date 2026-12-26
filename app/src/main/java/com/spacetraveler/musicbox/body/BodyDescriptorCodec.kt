@@ -3,6 +3,7 @@ package com.spacetraveler.musicbox.body
 import com.spacetraveler.celestial.appearance.AtmosphereSpec
 import com.spacetraveler.celestial.appearance.LightSpec
 import com.spacetraveler.celestial.appearance.PlanetAppearance
+import com.spacetraveler.planet.SurfaceStyle
 import com.spacetraveler.celestial.appearance.PlanetPreset
 import com.spacetraveler.celestial.appearance.SurfaceKind
 import com.spacetraveler.celestial.color.LinearColor
@@ -88,6 +89,8 @@ object BodyDescriptorCodec {
             "appearance" to appearanceToJson(appearance),
             "stellarTemperatureK" to descriptor.stellarTemperatureK?.json(),
             "ringArgb" to descriptor.ringArgb?.json(),
+            "surfaceStyle" to descriptor.surfaceStyle?.name?.json(),
+            "assetSeed64" to descriptor.assetSeed.takeIf { it != appearance.seed }?.toString()?.json(),
             // 无环时**整段省略**：省 200+ 字节，且"缺 rings"就是"没有环"（设计 §4.3）
             "rings" to descriptor.rings?.let { ringsToJson(it) },
             "model" to
@@ -164,6 +167,8 @@ object BodyDescriptorCodec {
             bake = bake,
             size = size,
             stellarTemperatureK = root.double("stellarTemperatureK"),
+            surfaceStyle = root.string("surfaceStyle")?.let { SurfaceStyle.valueOf(it) },
+            assetSeed = root.string("assetSeed64")?.toLong() ?: appearance.seed,
             ringArgb = root.string("ringArgb")?.also { require(rings != null && BodyRing.validMap(it)) },
         )
     }

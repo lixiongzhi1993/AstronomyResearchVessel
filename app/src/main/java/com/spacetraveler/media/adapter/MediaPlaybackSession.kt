@@ -5,7 +5,7 @@ import android.util.Log
 
 /**
  * 一次多媒体会话的**进程级持有者**：让「系统显示屏窗口」与「沉浸 Stage」共用**同一个**
- * `CypressMediaPlayer`。
+ * `MediaPlayer`。
  *
  * ## 为什么必须共享，而不是各建一个
  *

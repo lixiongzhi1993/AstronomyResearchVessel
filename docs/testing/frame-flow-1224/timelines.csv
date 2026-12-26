@@ -1,0 +1,13 @@
+run,name,n,max_ms
+A03,/system/bin/surfaceflinger,1270,50.523
+A06,/system/bin/surfaceflinger,1287,141.032
+A06,com.android.permissioncontroller,1,64.582
+A07,/system/bin/surfaceflinger,665,77.14
+C03,/system/bin/surfaceflinger,870,810.275
+C06,/system/bin/surfaceflinger,792,716.037
+C06,com.android.permissioncontroller,1,99.249
+C07,/system/bin/surfaceflinger,499,134.562
+D03,/system/bin/surfaceflinger,774,351.226
+D06,/system/bin/surfaceflinger,781,25.651
+D06,com.android.permissioncontroller,1,101.045
+D07,/system/bin/surfaceflinger,503,154.519

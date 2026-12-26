@@ -136,13 +136,18 @@ object ChartFlightMap {
         if (planet == null) {
             val moon = system.moons.firstOrNull { it.name == target.id }
             val tint = SystemSkyLayout.tintOf(PlanetKind.TERRESTRIAL, moon?.equilibriumTemperatureK ?: 0.0)
-            return ImmersiveBody(seed, ImmersiveFogColor(tint.red, tint.green, tint.blue), ImmersiveSurfaceKind.ROCK, Vec3.UP)
+            val scale = moon?.let { PlanetLanding.bodyScaleOf(system.id, it) }
+            return ImmersiveBody(
+                scale?.appearanceSeed ?: seed, ImmersiveFogColor(tint.red, tint.green, tint.blue),
+                ImmersiveSurfaceKind.ROCK, Vec3.UP, scale = scale,
+            )
         }
         val scale = PlanetLanding.bodyScaleOf(planet)
         val tint = SystemSkyLayout.tintOf(planet)
         return ImmersiveBody(
-            seed, ImmersiveFogColor(tint.red, tint.green, tint.blue), surfaceOf(planet, scale.climate), Vec3.UP,
+            scale.appearanceSeed, ImmersiveFogColor(tint.red, tint.green, tint.blue), surfaceOf(planet, scale.climate), Vec3.UP,
             planetSeed = scale.seed.takeIf { system.id == SolarSystem.ID },
+            scale = scale,
         )
     }
 

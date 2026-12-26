@@ -69,14 +69,14 @@ class PlanetLimbHalo(
     private val entityName: String,
 ) {
 
-    /** 单位四边形网格（object 空间 ±0.5，uv0 铺满 0–1）。 */
-    private var mesh: MeshResource? = null
+    /** 只记录本件独占的资源。共享四边形和光晕贴图由舷窗世界释放。 */
+    private var ownedMesh: MeshResource? = null
 
     /** 加法材质（白基色 × 圆环贴图；基色随大气色改写）。 */
     private var material: UnlitMaterial? = null
 
     /** 圆环贴图（白环 + 黑底；黑在加法下等于"没有"）。 */
-    private var texture: TextureResource? = null
+    private var ownedTexture: TextureResource? = null
 
     /** 场景里的那一个实体。 */
     private var entity: Entity? = null
@@ -112,39 +112,28 @@ class PlanetLimbHalo(
      *
      * @return 是否可用
      */
-    fun show(): Boolean {
-        if (entity != null) return true
-        val builtMesh =
-            runCatching {
-                MeshResource.createWithMeshModel(
-                    createHaloQuadMeshModel(),
-                    BoundingBox(Vector3.ZERO, Vector3(PLANET_HALO_QUAD_BOUNDING_EXTENT, PLANET_HALO_QUAD_BOUNDING_EXTENT, 0.01f)),
-                    entityName,
-                )
-            }.onFailure {
-                Log.w(TAG, "HALO: 四边形网格建件失败 -> ${it.javaClass.simpleName}: ${it.message}")
-            }.getOrNull() ?: return false
-        mesh = builtMesh
+    fun show(): Boolean = show(null)
 
-        val bitmap =
-            runCatching { buildHaloRingBitmap(PLANET_HALO_TEXTURE_PX) }
-                .onFailure { Log.w(TAG, "HALO: 圆环位图光栅化失败 -> ${it.message}") }
-                .getOrNull()
-        if (bitmap == null) {
+    internal fun show(shared: SkyDiscGeometry?): Boolean {
+        if (entity != null) return true
+        val builtMesh = shared?.halo ?: runCatching {
+            createHaloMesh(entityName).also { ownedMesh = it }
+        }.onFailure {
+            Log.w(TAG, "HALO: 四边形网格建件失败 -> ${it.javaClass.simpleName}: ${it.message}")
+        }.getOrNull() ?: return false
+        val builtTexture = shared?.ring ?: runCatching {
+            val bitmap = buildHaloRingBitmap(PLANET_HALO_TEXTURE_PX, directional = true)
+            try {
+                TextureResource.create(bitmap).also { ownedTexture = it }
+            } finally {
+                bitmap.recycle()
+            }
+        }.onFailure {
+            Log.w(TAG, "HALO: 圆环贴图建件失败 -> ${it.javaClass.simpleName}: ${it.message}")
+        }.getOrNull() ?: run {
             close()
             return false
         }
-        val builtTexture =
-            runCatching { TextureResource.create(bitmap) }
-                .onFailure { Log.w(TAG, "HALO: 圆环贴图上传失败 -> ${it.javaClass.simpleName}: ${it.message}") }
-                .getOrNull()
-        if (builtTexture == null) {
-            bitmap.recycle()
-            close()
-            return false
-        }
-        bitmap.recycle()
-        texture = builtTexture
 
         val builtMaterial =
             runCatching {
@@ -210,6 +199,7 @@ class PlanetLimbHalo(
         normalStage: Vector3,
         flatRadiusM: Float,
         hazeColor: PaletteColor,
+        strength: Float,
     ) {
         if (entity == null && !show()) return
         if (!(flatRadiusM > 0f)) return
@@ -220,9 +210,9 @@ class PlanetLimbHalo(
         this.flatRadiusM = flatRadiusM
         val nextTint =
             Color4(
-                (hazeColor.red * PLANET_HALO_GAIN).toFloat(),
-                (hazeColor.green * PLANET_HALO_GAIN).toFloat(),
-                (hazeColor.blue * PLANET_HALO_GAIN).toFloat(),
+                (hazeColor.red * PLANET_HALO_GAIN * strength).toFloat(),
+                (hazeColor.green * PLANET_HALO_GAIN * strength).toFloat(),
+                (hazeColor.blue * PLANET_HALO_GAIN * strength).toFloat(),
                 1f,
             )
         if (nextTint != tint) {
@@ -241,6 +231,8 @@ class PlanetLimbHalo(
      * @param visible `true` = 挪回摆位处；`false` = 挪到 [PLANET_HALO_PARKED_HEIGHT_M]
      */
     fun setVisible(visible: Boolean) {
+        // 建件时已停放，place 每帧跟随圆面。显隐没有变化就不再重复提交同一个变换。
+        if (this.visible == visible) return
         this.visible = visible
         if (!visible) park() else applyTransform()
     }
@@ -301,21 +293,21 @@ class PlanetLimbHalo(
         }
         entity = null
         hostedWorld = null
-        mesh?.let { current ->
+        ownedMesh?.let { current ->
             runCatching { current.close() }
                 .onFailure { Log.w(TAG, "HALO: 释放网格失败 -> ${it.message}") }
         }
-        mesh = null
+        ownedMesh = null
         material?.let { current ->
             runCatching { current.close() }
                 .onFailure { Log.w(TAG, "HALO: 释放材质失败 -> ${it.message}") }
         }
         material = null
-        texture?.let { current ->
+        ownedTexture?.let { current ->
             runCatching { current.close() }
                 .onFailure { Log.w(TAG, "HALO: 释放贴图失败 -> ${it.message}") }
         }
-        texture = null
+        ownedTexture = null
         centerStageM = null
         visible = false
     }
@@ -388,6 +380,13 @@ internal const val PLANET_HALO_TEXTURE_PX = 256
 /** 四边形网格包围盒的半边长（object 空间）：单位四边形 ±0.5，实际尺寸靠缩放。 */
 private const val PLANET_HALO_QUAD_BOUNDING_EXTENT = 0.5f
 
+internal fun createHaloMesh(name: String): MeshResource =
+    MeshResource.createWithMeshModel(
+        createHaloQuadMeshModel(),
+        BoundingBox(Vector3.ZERO, Vector3(PLANET_HALO_QUAD_BOUNDING_EXTENT, PLANET_HALO_QUAD_BOUNDING_EXTENT, 0.01f)),
+        name,
+    )
+
 /** 停放高度（米，Stage 坐标 Y）：与圆面的停放高度同为 −50 m。 */
 private const val PLANET_HALO_PARKED_HEIGHT_M = -50f
 
@@ -451,7 +450,7 @@ fun limbHaloGlow(radiusInDiscRadii: Double): Double {
  * @param sizePx 边长（像素；取偶数，中心落在四个像素交界，环不会偏向一侧）
  * @return 新位图（调用方负责 `recycle()`）
  */
-fun buildHaloRingBitmap(sizePx: Int): Bitmap {
+fun buildHaloRingBitmap(sizePx: Int, directional: Boolean = false): Bitmap {
     val size = sizePx.coerceAtLeast(8)
     val pixels = IntArray(size * size)
     for (y in 0 until size) {
@@ -460,7 +459,12 @@ fun buildHaloRingBitmap(sizePx: Int): Bitmap {
         for (x in 0 until size) {
             val u = ((x + 0.5f) / size) * 2f - 1f
             val radiusInDiscRadii = sqrt((u * u + v * v).toDouble()) * PLANET_HALO_RADIUS_RATIO
-            val level = (limbHaloGlow(radiusInDiscRadii) * 255.0).toInt().coerceIn(0, 255)
+            // 圆面的 +X 对准恒星投影。窄化外沿，背光侧保留微弱的多次散射。
+            val glow = limbHaloGlow(radiusInDiscRadii)
+            val mask = if (directional) {
+                glow * glow * (0.12 + 0.88 * (0.5 + 0.5 * u * PLANET_HALO_RADIUS_RATIO).coerceIn(0.0, 1.0))
+            } else glow
+            val level = (mask * 255.0).toInt().coerceIn(0, 255)
             pixels[y * size + x] = (0xFF shl 24) or (level shl 16) or (level shl 8) or level
         }
     }

@@ -37,7 +37,7 @@ internal val HostSurface.hasMeshSupport: Boolean
 private const val EPS = .001f
 
 /** 投影相隔不足 1 mm 视作同一点。找到一个底边和一个离开该线的点即可结束。 */
-private class Support(val snap: WallSnap, val offset: Float) {
+private open class SupportTriangle {
     val points = ArrayList<Point2>(3)
     fun add(p: Point2): Boolean {
         val a = points.firstOrNull()
@@ -54,6 +54,19 @@ private class Support(val snap: WallSnap, val offset: Float) {
         points.add(p)
         return points.size == 3
     }
+}
+
+private class Support(val snap: WallSnap, val offset: Float) : SupportTriangle()
+
+/** 复核原墙时只接受本面的实测点，不用补丁矩形推断缺失的墙皮。 */
+internal fun HostSurface.supportsSavedFootprint(footprint: SnapFootprint): Boolean {
+    if (!isWall || supportPoints.size < 3) return false
+    val triangle = SupportTriangle()
+    for (sample in supportPoints) {
+        val point = footprint.project(sample, WALL_SNAP_MAX_DISTANCE_M) ?: continue
+        if (triangle.add(point)) return true
+    }
+    return false
 }
 
 private fun HostSurface.collectSupport(footprint: SnapFootprint, depth: Float, hits: Support) {

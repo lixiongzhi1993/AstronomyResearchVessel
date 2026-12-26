@@ -56,6 +56,66 @@ class PortholePlacementTest {
         assertEquals(saved, recoverMountedWalls(listOf(saved), listOf(unrelated)).records.single())
     }
 
+    @Test fun refittedEmulatorWallNeedsThreeMeasuredPointsInTheSavedWindow() {
+        // 同一房间两次拟合的中心深度相差 28 cm。只有原轮廓附近的实测点可以补证。
+        val original = window(1).copy(host = wall.hostPlane.copy(mountedFrame = frame))
+        val glass = window(3).floating(inFrontOfViewer(eye, Vec3.FORWARD, .58f))
+        val snapshot = PortholeSnapshot(listOf(original, glass), 4)
+        val rekeyed = frame.copy(originM = frame.originM + frame.normalAxis * .28f)
+        val points = outline.take(3).map { frame.toWorld(it, .16f) }
+        val live = HostSurface(SurfaceKind.FRONT, rekeyed, rekeyed.toHostPlane(PlaneId(42)), supportPoints = points)
+        fun restore(vararg surfaces: HostSurface, verified: Boolean = true): List<PortholeRecord> {
+            val session = PortholeEditSession(PortholeRegistry()).apply { walls = surfaces.toList() }
+            val records = session.restoreLayout(snapshot, eye, Vec3.FORWARD, verified)
+            assertEquals(glass, records.last())
+            if (records.first().isAttachedToWall) {
+                assertEquals(frame, session.framesByPlane[PlaneId(42)])
+                assertEquals(original.outline, records.first().outline)
+            } else {
+                assertEquals(original, session.recordsForSave(true).first())
+            }
+            return records
+        }
+        assertEquals(PlaneId(42), restore(live).first().host?.planeId)
+        assertFalse(restore(live, verified = false).first().isAttachedToWall)
+        assertFalse(restore(live.copy(supportPoints = emptyList())).first().isAttachedToWall)
+        assertFalse(restore(live.copy(supportPoints = points.take(2))).first().isAttachedToWall)
+        val line = (-1..1).map { frame.toWorld(Point2(it * .1f, 0f), .16f) }
+        assertFalse(restore(live.copy(supportPoints = line)).first().isAttachedToWall)
+        val otherSide = points.map { it + frame.normalAxis * .05f }
+        assertFalse(restore(live.copy(supportPoints = otherSide)).first().isAttachedToWall)
+        assertFalse(restore(live.copy(supportPoints = points.map { it + Vec3.RIGHT })).first().isAttachedToWall)
+        assertFalse(restore(live, live.copy(hostPlane = rekeyed.toHostPlane(PlaneId(43)))).first().isAttachedToWall)
+    }
+
+    @Test fun tiltedFrontWallRetainsOriginalAxesOnlyWithLocalSupport() {
+        // StRCBUpgrade 的 #15888935 / #15935064 记录，方向按日志重建，采样点在下方单独构造。
+        fun front(origin: Vec3, n: Vec3, width: Float): PlaneFrame {
+            val normal = n.normalized()
+            val right = Vec3.cross(Vec3.UP, normal).normalized()
+            return PlaneFrame(origin, right, Vec3.cross(normal, right), normal, width, 1.7f)
+        }
+        val a = front(Vec3(.02f, 2.01f, -4.74f), Vec3(.06f, .08f, 1f), 3.27f)
+        val b = front(Vec3(.03f, 2.02f, -4.46f), Vec3(.08f, -.06f, 1f), 3.265f)
+        val anchor = Point2(-.019f, -.357f)
+        val stored = window(1).copy(
+            host = a.toHostPlane(PlaneId(15888935)).copy(mountedFrame = a),
+            anchor = anchor, outline = outline.map { it + anchor },
+        )
+        val fit = HostSurface(SurfaceKind.FRONT, b, b.toHostPlane(PlaneId(15935064)))
+        assertTrue(kotlin.math.abs(Vec3.dot(a.toWorld(anchor) - b.originM, b.normalAxis)) > WALL_SNAP_MAX_DISTANCE_M)
+        val points = listOf(Point2(-.2f, -.4f), Point2(.12f, -.28f), Point2(.07f, -.53f)).map { a.toWorld(it, .18f) }
+        fun restored(surface: HostSurface) = recoverMountedWalls(listOf(stored), listOf(surface)).records.single()
+        assertEquals(stored, restored(fit))
+        val recovery = recoverMountedWalls(listOf(stored), listOf(fit.copy(supportPoints = points)))
+        val actual = recovery.records.single()
+        assertEquals(fit.planeId, actual.host?.planeId)
+        assertEquals(a, recovery.surfaces.single().frame)
+        assertEquals(stored.outline, actual.outline)
+        assertEquals(anchor, actual.anchor)
+        assertEquals(stored, restored(fit.copy(supportPoints = points.map { it + a.normalAxis * .04f })))
+    }
+
     @Test fun missingWallWithIdenticalSizeNeverClaimsFloatingViewport() {
         val other = wall.copy(hostPlane = frame.toHostPlane(PlaneId(42)))
         for (surfaces in listOf(listOf(other), emptyList())) {

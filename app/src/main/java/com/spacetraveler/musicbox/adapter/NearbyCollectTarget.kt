@@ -226,6 +226,8 @@ object NearbyCollectSource {
                     collectedAtMs = System.currentTimeMillis(),
                 ),
             appearance = PlanetAppearanceSource.appearanceOf(kind = appearanceKind, body = scale),
+            assetSeed = scale.seed,
+            surfaceStyle = scale.surface?.style,
             // 离线环带与用户外观包在后台定格，未提供图片时沿用程序星环。
             rings = rings,
             model = BodyModelSpec(hasRingMesh = rings != null),

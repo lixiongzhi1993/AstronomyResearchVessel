@@ -1,0 +1,152 @@
+"section","at_ms","proc","thr","state","overlap_ms"
+"thread_states",3687950.412000,"com.pico.xr.openxr_runtime","GPU completion","S",294.754000
+"thread_states",3687950.412000,"com.pico.xr.openxr_runtime","GPU completion","R+",42.412000
+"thread_states",3687950.412000,"com.pico.xr.openxr_runtime","GPU completion","R",3.109000
+"thread_states",3687950.412000,"com.pico.xr.openxr_runtime","GPU completion","Running",0.715000
+"thread_states",3687950.412000,"com.pico.spatial.runtime","Spatial_Main","R",147.685000
+"thread_states",3687950.412000,"com.pico.spatial.runtime","Spatial_Main","R+",130.537000
+"thread_states",3687950.412000,"com.pico.spatial.runtime","Spatial_Main","Running",45.309000
+"thread_states",3687950.412000,"com.pico.spatial.runtime","Spatial_Main","S",17.459000
+"thread_states",3687950.412000,"com.pico.spatial.runtime","Thread-5","R+",158.807000
+"thread_states",3687950.412000,"com.pico.spatial.runtime","Thread-5","S",77.683000
+"thread_states",3687950.412000,"com.pico.spatial.runtime","Thread-5","R",63.270000
+"thread_states",3687950.412000,"com.pico.spatial.runtime","Thread-5","Running",41.230000
+"thread_states",3687950.412000,"com.pico.xr.openxr_runtime","compositor","R+",221.977000
+"thread_states",3687950.412000,"com.pico.xr.openxr_runtime","compositor","R",71.306000
+"thread_states",3687950.412000,"com.pico.xr.openxr_runtime","compositor","Running",31.702000
+"thread_states",3687950.412000,"com.pico.xr.openxr_runtime","compositor","S",16.005000
+"thread_states",3686141.470000,"com.pico.xr.openxr_runtime","GPU completion","S",280.045000
+"thread_states",3686141.470000,"com.pico.xr.openxr_runtime","GPU completion","R",2.469000
+"thread_states",3686141.470000,"com.pico.xr.openxr_runtime","GPU completion","Running",0.389000
+"thread_states",3686141.470000,"com.pico.spatial.runtime","Spatial_Main","R",165.654000
+"thread_states",3686141.470000,"com.pico.spatial.runtime","Spatial_Main","R+",50.206000
+"thread_states",3686141.470000,"com.pico.spatial.runtime","Spatial_Main","Running",49.555000
+"thread_states",3686141.470000,"com.pico.spatial.runtime","Spatial_Main","S",17.487000
+"thread_states",3686141.470000,"com.pico.spatial.runtime","Thread-5","R+",214.910000
+"thread_states",3686141.470000,"com.pico.spatial.runtime","Thread-5","Running",35.745000
+"thread_states",3686141.470000,"com.pico.spatial.runtime","Thread-5","R",32.237000
+"thread_states",3686141.470000,"com.pico.spatial.runtime","Thread-5","S",0.010000
+"thread_states",3686141.470000,"com.pico.xr.openxr_runtime","compositor","R+",200.486000
+"thread_states",3686141.470000,"com.pico.xr.openxr_runtime","compositor","R",51.897000
+"thread_states",3686141.470000,"com.pico.xr.openxr_runtime","compositor","Running",24.207000
+"thread_states",3686141.470000,"com.pico.xr.openxr_runtime","compositor","S",6.312000
+"thread_states",3674620.689000,"com.pico.xr.openxr_runtime","GPU completion","S",235.510000
+"thread_states",3674620.689000,"com.pico.xr.openxr_runtime","GPU completion","R",2.560000
+"thread_states",3674620.689000,"com.pico.xr.openxr_runtime","GPU completion","R+",1.936000
+"thread_states",3674620.689000,"com.pico.xr.openxr_runtime","GPU completion","Running",0.337000
+"thread_states",3674620.689000,"com.pico.spatial.runtime","Spatial_Main","S",124.471000
+"thread_states",3674620.689000,"com.pico.spatial.runtime","Spatial_Main","Running",60.193000
+"thread_states",3674620.689000,"com.pico.spatial.runtime","Spatial_Main","R+",29.264000
+"thread_states",3674620.689000,"com.pico.spatial.runtime","Spatial_Main","R",26.415000
+"thread_states",3674620.689000,"com.pico.spatial.runtime","Thread-5","R+",116.550000
+"thread_states",3674620.689000,"com.pico.spatial.runtime","Thread-5","R",57.630000
+"thread_states",3674620.689000,"com.pico.spatial.runtime","Thread-5","Running",38.141000
+"thread_states",3674620.689000,"com.pico.spatial.runtime","Thread-5","D",28.022000
+"thread_states",3674620.689000,"com.pico.xr.openxr_runtime","compositor","R+",108.525000
+"thread_states",3674620.689000,"com.pico.xr.openxr_runtime","compositor","R",78.780000
+"thread_states",3674620.689000,"com.pico.xr.openxr_runtime","compositor","Running",36.646000
+"thread_states",3674620.689000,"com.pico.xr.openxr_runtime","compositor","S",16.392000
+"thread_states",3673003.606000,"com.pico.xr.openxr_runtime","GPU completion","S",212.202000
+"thread_states",3673003.606000,"com.pico.xr.openxr_runtime","GPU completion","R",0.926000
+"thread_states",3673003.606000,"com.pico.xr.openxr_runtime","GPU completion","Running",0.643000
+"thread_states",3673003.606000,"com.pico.spatial.runtime","Spatial_Main","D",113.306000
+"thread_states",3673003.606000,"com.pico.spatial.runtime","Spatial_Main","Running",63.953000
+"thread_states",3673003.606000,"com.pico.spatial.runtime","Spatial_Main","R",21.601000
+"thread_states",3673003.606000,"com.pico.spatial.runtime","Spatial_Main","R+",14.822000
+"thread_states",3673003.606000,"com.pico.spatial.runtime","Spatial_Main","S",0.088000
+"thread_states",3673003.606000,"com.pico.spatial.runtime","Thread-5","S",135.221000
+"thread_states",3673003.606000,"com.pico.spatial.runtime","Thread-5","R+",53.593000
+"thread_states",3673003.606000,"com.pico.spatial.runtime","Thread-5","Running",17.223000
+"thread_states",3673003.606000,"com.pico.spatial.runtime","Thread-5","R",7.638000
+"thread_states",3673003.606000,"com.pico.spatial.runtime","Thread-5","D",0.096000
+"thread_states",3673003.606000,"com.pico.xr.openxr_runtime","compositor","Running",69.157000
+"thread_states",3673003.606000,"com.pico.xr.openxr_runtime","compositor","R",51.604000
+"thread_states",3673003.606000,"com.pico.xr.openxr_runtime","compositor","R+",48.748000
+"thread_states",3673003.606000,"com.pico.xr.openxr_runtime","compositor","S",44.262000
+"thread_states",3691512.636000,"com.pico.xr.openxr_runtime","GPU completion","S",200.543000
+"thread_states",3691512.636000,"com.pico.xr.openxr_runtime","GPU completion","Running",0.478000
+"thread_states",3691512.636000,"com.pico.xr.openxr_runtime","GPU completion","R",0.163000
+"thread_states",3691512.636000,"com.pico.xr.openxr_runtime","GPU completion","R+",0.058000
+"thread_states",3691512.636000,"com.pico.spatial.runtime","Spatial_Main","Running",67.340000
+"thread_states",3691512.636000,"com.pico.spatial.runtime","Spatial_Main","R+",56.895000
+"thread_states",3691512.636000,"com.pico.spatial.runtime","Spatial_Main","S",43.347000
+"thread_states",3691512.636000,"com.pico.spatial.runtime","Spatial_Main","R",33.660000
+"thread_states",3691512.636000,"com.pico.spatial.runtime","Thread-5","S",115.011000
+"thread_states",3691512.636000,"com.pico.spatial.runtime","Thread-5","Running",47.129000
+"thread_states",3691512.636000,"com.pico.spatial.runtime","Thread-5","R",29.485000
+"thread_states",3691512.636000,"com.pico.spatial.runtime","Thread-5","R+",9.617000
+"thread_states",3691512.636000,"com.pico.xr.openxr_runtime","compositor","R",74.158000
+"thread_states",3691512.636000,"com.pico.xr.openxr_runtime","compositor","R+",66.219000
+"thread_states",3691512.636000,"com.pico.xr.openxr_runtime","compositor","Running",42.986000
+"thread_states",3691512.636000,"com.pico.xr.openxr_runtime","compositor","S",17.879000
+"thread_states",3690293.446000,"com.pico.xr.openxr_runtime","GPU completion","S",183.763000
+"thread_states",3690293.446000,"com.pico.xr.openxr_runtime","GPU completion","R",15.206000
+"thread_states",3690293.446000,"com.pico.xr.openxr_runtime","GPU completion","Running",0.569000
+"thread_states",3690293.446000,"com.pico.spatial.runtime","Spatial_Main","R",117.990000
+"thread_states",3690293.446000,"com.pico.spatial.runtime","Spatial_Main","Running",44.282000
+"thread_states",3690293.446000,"com.pico.spatial.runtime","Spatial_Main","S",31.363000
+"thread_states",3690293.446000,"com.pico.spatial.runtime","Spatial_Main","R+",5.903000
+"thread_states",3690293.446000,"com.pico.spatial.runtime","Thread-5","S",90.238000
+"thread_states",3690293.446000,"com.pico.spatial.runtime","Thread-5","R+",52.335000
+"thread_states",3690293.446000,"com.pico.spatial.runtime","Thread-5","Running",35.732000
+"thread_states",3690293.446000,"com.pico.spatial.runtime","Thread-5","R",21.232000
+"thread_states",3690293.446000,"com.pico.xr.openxr_runtime","compositor","R+",84.216000
+"thread_states",3690293.446000,"com.pico.xr.openxr_runtime","compositor","R",47.863000
+"thread_states",3690293.446000,"com.pico.xr.openxr_runtime","compositor","S",34.380000
+"thread_states",3690293.446000,"com.pico.xr.openxr_runtime","compositor","Running",33.078000
+"thread_states",3673729.679000,"com.pico.xr.openxr_runtime","GPU completion","S",191.045000
+"thread_states",3673729.679000,"com.pico.xr.openxr_runtime","GPU completion","R",3.374000
+"thread_states",3673729.679000,"com.pico.xr.openxr_runtime","GPU completion","Running",0.901000
+"thread_states",3673729.679000,"com.pico.spatial.runtime","Spatial_Main","D",86.833000
+"thread_states",3673729.679000,"com.pico.spatial.runtime","Spatial_Main","R",47.905000
+"thread_states",3673729.679000,"com.pico.spatial.runtime","Spatial_Main","Running",47.192000
+"thread_states",3673729.679000,"com.pico.spatial.runtime","Spatial_Main","R+",10.284000
+"thread_states",3673729.679000,"com.pico.spatial.runtime","Spatial_Main","S",3.107000
+"thread_states",3673729.679000,"com.pico.spatial.runtime","Thread-5","S",149.360000
+"thread_states",3673729.679000,"com.pico.spatial.runtime","Thread-5","Running",34.242000
+"thread_states",3673729.679000,"com.pico.spatial.runtime","Thread-5","R",8.699000
+"thread_states",3673729.679000,"com.pico.spatial.runtime","Thread-5","R+",3.018000
+"thread_states",3673729.679000,"com.pico.xr.openxr_runtime","compositor","S",58.579000
+"thread_states",3673729.679000,"com.pico.xr.openxr_runtime","compositor","R+",56.040000
+"thread_states",3673729.679000,"com.pico.xr.openxr_runtime","compositor","Running",55.538000
+"thread_states",3673729.679000,"com.pico.xr.openxr_runtime","compositor","R",25.164000
+"thread_states",3670108.944000,"com.pico.xr.openxr_runtime","GPU completion","S",194.612000
+"thread_states",3670108.944000,"com.pico.spatial.runtime","Spatial_Main","S",139.069000
+"thread_states",3670108.944000,"com.pico.spatial.runtime","Spatial_Main","Running",42.675000
+"thread_states",3670108.944000,"com.pico.spatial.runtime","Spatial_Main","R",7.663000
+"thread_states",3670108.944000,"com.pico.spatial.runtime","Spatial_Main","R+",5.206000
+"thread_states",3670108.944000,"com.pico.spatial.runtime","Thread-5","R+",104.056000
+"thread_states",3670108.944000,"com.pico.spatial.runtime","Thread-5","R",63.905000
+"thread_states",3670108.944000,"com.pico.spatial.runtime","Thread-5","Running",26.651000
+"thread_states",3670108.944000,"com.pico.xr.openxr_runtime","compositor","D",131.326000
+"thread_states",3670108.944000,"com.pico.xr.openxr_runtime","compositor","R",62.696000
+"thread_states",3670108.944000,"com.pico.xr.openxr_runtime","compositor","Running",0.590000
+"thread_states",3685007.814000,"com.pico.xr.openxr_runtime","GPU completion","S",182.674000
+"thread_states",3685007.814000,"com.pico.xr.openxr_runtime","GPU completion","R",3.760000
+"thread_states",3685007.814000,"com.pico.xr.openxr_runtime","GPU completion","Running",0.199000
+"thread_states",3685007.814000,"com.pico.spatial.runtime","Spatial_Main","S",67.338000
+"thread_states",3685007.814000,"com.pico.spatial.runtime","Spatial_Main","Running",55.155000
+"thread_states",3685007.814000,"com.pico.spatial.runtime","Spatial_Main","R",45.665000
+"thread_states",3685007.814000,"com.pico.spatial.runtime","Spatial_Main","R+",18.475000
+"thread_states",3685007.814000,"com.pico.spatial.runtime","Thread-5","R+",72.732000
+"thread_states",3685007.814000,"com.pico.spatial.runtime","Thread-5","R",64.141000
+"thread_states",3685007.814000,"com.pico.spatial.runtime","Thread-5","Running",41.036000
+"thread_states",3685007.814000,"com.pico.spatial.runtime","Thread-5","S",8.723000
+"thread_states",3685007.814000,"com.pico.xr.openxr_runtime","compositor","R+",160.499000
+"thread_states",3685007.814000,"com.pico.xr.openxr_runtime","compositor","R",16.710000
+"thread_states",3685007.814000,"com.pico.xr.openxr_runtime","compositor","Running",9.424000
+"thread_states",3695306.946000,"com.pico.xr.openxr_runtime","GPU completion","S",183.461000
+"thread_states",3695306.946000,"com.pico.xr.openxr_runtime","GPU completion","Running",0.124000
+"thread_states",3695306.946000,"com.pico.xr.openxr_runtime","GPU completion","R",0.049000
+"thread_states",3695306.946000,"com.pico.spatial.runtime","Spatial_Main","R+",120.709000
+"thread_states",3695306.946000,"com.pico.spatial.runtime","Spatial_Main","R",36.617000
+"thread_states",3695306.946000,"com.pico.spatial.runtime","Spatial_Main","Running",26.209000
+"thread_states",3695306.946000,"com.pico.spatial.runtime","Spatial_Main","S",0.099000
+"thread_states",3695306.946000,"com.pico.spatial.runtime","Thread-5","S",108.387000
+"thread_states",3695306.946000,"com.pico.spatial.runtime","Thread-5","R",63.868000
+"thread_states",3695306.946000,"com.pico.spatial.runtime","Thread-5","R+",8.318000
+"thread_states",3695306.946000,"com.pico.spatial.runtime","Thread-5","Running",3.060000
+"thread_states",3695306.946000,"com.pico.xr.openxr_runtime","compositor","R",88.554000
+"thread_states",3695306.946000,"com.pico.xr.openxr_runtime","compositor","R+",57.239000
+"thread_states",3695306.946000,"com.pico.xr.openxr_runtime","compositor","Running",20.412000
+"thread_states",3695306.946000,"com.pico.xr.openxr_runtime","compositor","S",17.428000

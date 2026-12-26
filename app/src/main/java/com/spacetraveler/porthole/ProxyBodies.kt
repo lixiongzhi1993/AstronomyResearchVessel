@@ -147,8 +147,8 @@ internal const val REDSHIFT_CURTAIN_ENTITY_NAME = "WarpRedshiftCurtainFront"
 /**
  * 红移 / 蓝移遮罩**后片**（红移）实体名。
  *
- * 两片是独立实体：上载按顶点线性计费且只能主线程（KB 06 §7.4.1），
- * 首建或回退时每帧只换一片，见 `PortholeSpace.showRedshiftCurtainHalf`。
+ * 两片是独立实体。首建分帧，稳定期只在后台更新脱离实体的备用网格。
+ * 实体换绑和姿态始终在场景线程，见 `CurtainPairRenderer`。
  */
 internal const val REDSHIFT_CURTAIN_REAR_ENTITY_NAME = "WarpRedshiftCurtainRear"
 

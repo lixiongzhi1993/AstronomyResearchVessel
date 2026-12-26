@@ -5,12 +5,11 @@ import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.TransformComponent
-import com.pico.spatial.core.ecs.VideoPlayerComponent
+import com.pico.spatial.core.ecs.VideoComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MaterialCullingMode
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.VideoMaterial
-import com.pico.spatial.core.ecs.video.CypressMediaPlayer
 import com.pico.spatial.core.ecs.video.DisplayMode
 import com.pico.spatial.core.ecs.video.VideoDimensionMode
 import com.spacetraveler.debug.perf.ProbeMeter
@@ -33,16 +32,10 @@ import com.spacetraveler.window.probe.WindowLayerDepthProbe
  * "播放前屏幕一直保持平直形态"。所以窗口只画**平面预览**（由
  * `MediaProjection.windowCarrier()` 决定用单眼还是左右），球一定在 Stage 里。
  *
- * ## 一个播放器、一个实体、只换网格
+ * ## 每个片源保留一个输出和一个窗口实体
  *
- * 平台 `VideoPlayerComponent(player, mesh, material)` 绑的是"播放器 → 网格"，
- * 所以换投影只换网格与材质，**不换播放器、不重建实体**。
- *
- * 这不是"顺手优化"，是实测出来的硬要求（2026-12-06 模拟器）：
- * 早先的做法是"销毁实体 + 新建实体"，切到左右格式后平台打印
- * `NativeVideoPlayerWrapper: state 3 is invalid`，随后 `onError`，画面永远停在错误态。
- * 原因是被销毁的 `VideoPlayerComponent` 会让引擎回收原生播放器状态，
- * 而播放器对象仍在被复用。改成 `setMesh` / `setMaterial` 原地换件后同一播放器继续可用。
+ * VideoComponent 通过材质采样共享的视频输出。换投影只更新网格与材质，
+ * 保留当前实体、解码器和播放位置。换片源才切换输出。
  *
  * ## 线程
  *
@@ -53,11 +46,12 @@ import com.spacetraveler.window.probe.WindowLayerDepthProbe
  */
 class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
 
-    /** 挂到场景里的实体；**整个会话只建一次**（换投影不重建）。 */
+    /** 当前片源挂到场景里的实体。换投影时沿用。 */
     private var entity: Entity? = null
 
     /** 实体上那个视频组件；换网格 / 材质时直接改它的属性。 */
-    private var component: VideoPlayerComponent? = null
+    private var component: VideoComponent? = null
+    private var boundMaterial: VideoMaterial? = null
 
     /** 实体上的位姿：探针改偏置时直接写它的 z（米）。 */
     private var transform: TransformComponent? = null
@@ -77,23 +71,22 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
     /** 场景内容句柄：`SpatialView.initial` 给的，建实体时要用。 */
     private var content: SpatialViewContent? = null
 
-    /** 当前绑在组件上的播放器实例（换源时平台要求换实例，所以要能识别"换了个人"）。 */
-    private var boundPlayer: CypressMediaPlayer? = null
+    /** 视频材质正在采样的输出。 */
+    private var boundOutput: MediaVideoOutput? = null
 
     /**
      * 挂到场景（幂等：`SpatialView` 的 `content` lambda 每次重组都会重跑）。
      *
-     * 除了"实体是否已建"，还要比**播放器实例**：换源会换实例（见 `MediaPlayerRig.open`），
-     * 实例变了就必须重建组件，否则画面绑在一个已经 close 掉的播放器上。
+     * 换源时 [MediaPlayerRig] 会关闭旧纹理。输出变化后必须重新绑定视频组件。
      *
      * @param content 平台给的场景句柄（加实体的唯一入口）
-     * @param player 共用播放器
+     * @param output 与球面共享的视频输出
      */
-    fun attach(content: SpatialViewContent, player: CypressMediaPlayer) {
+    fun attach(content: SpatialViewContent, output: MediaVideoOutput) {
         this.content = content
-        if (entity != null && boundPlayer === player) return
+        if (entity != null && boundOutput === output) return
         if (entity != null) destroyEntity()
-        ProbeMeter.measure("video.rebuild") { rebuild(player, project = projection) }
+        ProbeMeter.measure("video.rebuild") { rebuild(output, project = projection) }
     }
 
     /** 换源前解绑（`MediaPlayerSink.onPlayerDetached`）。保留 [content] 供重建。 */
@@ -102,9 +95,9 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
     }
 
     /** 换源后用新实例重建（`MediaPlayerSink.onPlayerAttached`）。 */
-    override fun onPlayerAttached(player: CypressMediaPlayer) {
+    override fun onPlayerAttached(output: MediaVideoOutput) {
         if (content == null) return
-        ProbeMeter.measure("video.rebuild") { rebuild(player, project = projection) }
+        ProbeMeter.measure("video.rebuild") { rebuild(output, project = projection) }
     }
 
     /**
@@ -112,10 +105,10 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
      *
      * @return 真的换了时 true
      */
-    fun setProjection(next: MediaProjection, player: CypressMediaPlayer): Boolean {
+    fun setProjection(next: MediaProjection, output: MediaVideoOutput): Boolean {
         if (next == projection && entity != null) return false
         projection = next
-        ProbeMeter.measure("video.rebuild") { rebuild(player, project = next) }
+        ProbeMeter.measure("video.rebuild") { rebuild(output, project = next) }
         return true
     }
 
@@ -127,14 +120,14 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
      *
      * 尺寸真变了才换网格，避免每次重组都重造。
      */
-    fun setPanelSize(widthM: Float, heightM: Float, player: CypressMediaPlayer) {
+    fun setPanelSize(widthM: Float, heightM: Float, output: MediaVideoOutput) {
         val changed =
             kotlin.math.abs(widthM - panelWidthM) > SIZE_EPSILON_M ||
                 kotlin.math.abs(heightM - panelHeightM) > SIZE_EPSILON_M
         panelWidthM = widthM
         panelHeightM = heightM
         if (!changed) return
-        rebuild(player, project = projection)
+        rebuild(output, project = projection)
     }
 
     /** 场景销毁（窗口关闭 / 切走过场）：释放实体与网格。播放器由 `MediaPlayerRig` 自己释放。 */
@@ -146,10 +139,10 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
     /**
      * 建好实体（首次）或原地换网格（后续）。
      *
-     * @param player 共用播放器
+     * @param output 与球面共享的视频输出
      * @param project 目标预览投影（平面）
      */
-    private fun rebuild(player: CypressMediaPlayer, project: MediaProjection) {
+    private fun rebuild(output: MediaVideoOutput, project: MediaProjection) {
         val scene = content
         if (scene == null) {
             Log.i(TAG, "MEDIA-SCREEN: 场景句柄还没到，等 attach 再建")
@@ -170,16 +163,24 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
             return
         }
         val freshMaterial = buildMaterial(project)
+        runCatching { output.bind(freshMaterial) }.onFailure {
+            runCatching { freshMesh.close() }
+            Log.w(TAG, "MEDIA-SCREEN: 无法绑定视频纹理", it)
+            session.onError("无法绑定视频纹理")
+            return
+        }
         val existing = component
         if (existing != null) {
-            // 原地换件：不动播放器、不动实体（见类注释里那条 `state 3 is invalid` 的实测）。
+            // 窗口尺寸或投影改变时沿用解码器和实体。
             existing.setMesh(freshMesh)
             existing.setMaterial(freshMaterial)
+            runCatching { boundMaterial?.unbindSurfaceRenderTexture() }
+            boundMaterial = freshMaterial
             existing.setDisplayMode(displayModeOf(project))
             // 旧网格已经不在渲染图里了，主动关掉，否则每切一次投影就漏一块顶点/索引。
             mesh?.let { runCatching { it.close() } }
             mesh = freshMesh
-            boundPlayer = player
+            boundOutput = output
             Log.i(TAG, "MEDIA-SCREEN: 已换预览面 投影=${project.logName} ${panelWidthM}x${panelHeightM}m")
             return
         }
@@ -196,7 +197,7 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
             position = Vector3(0f, 0f, WindowLayerDepthProbe.biasM)
         }
         fresh.components.set(freshTransform)
-        val created = VideoPlayerComponent(player, freshMesh, freshMaterial)
+        val created = VideoComponent(freshMesh, freshMaterial)
         // `DisplayMode` 挂在**组件**上（`VideoMaterial` 只有打包方式与剔除面）：
         // 立体预览要让平台按眼别取半幅，否则左右两半会被压进同一只眼。
         created.setDisplayMode(displayModeOf(project))
@@ -205,9 +206,10 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
             .onFailure { Log.w(TAG, "MEDIA-SCREEN: addEntity 失败 -> ${it.message}") }
         entity = fresh
         component = created
+        boundMaterial = freshMaterial
         transform = freshTransform
         mesh = freshMesh
-        boundPlayer = player
+        boundOutput = output
         // 登记到探针：`media probe` 读实际尺寸 / 偏置，`media probe z0` 复现共面栅格做 A/B。
         WindowLayerDepthProbe.register(
             key = PROBE_KEY,
@@ -246,7 +248,9 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
         entity?.let { runCatching { it.destroy() } }
         entity = null
         component = null
-        boundPlayer = null
+        runCatching { boundMaterial?.unbindSurfaceRenderTexture() }
+        boundMaterial = null
+        boundOutput = null
         // `MeshResource` 是 `Resource`（`Closeable`），没有 `destroy()`；不关掉会把显存里的
         // 顶点/索引留着（每次换投影都会新建一块，来回切几次就攒起来了）。
         mesh?.let { runCatching { it.close() } }

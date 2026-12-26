@@ -182,6 +182,16 @@ class PlanetSurfaceShaderParityTest {
         }
     }
 
+    @Test
+    fun `轨道海陆边界只取外观场且近地恢复米制水面`() {
+        for (file in listOf(production, lite)) {
+            val source = sourceOf(file)
+            assertTrue("${file.name} 冷加载海岸必须使用扰动后的外观场", source.contains("psBiome(tone * 2.0 - 1.0, seaLevel01"))
+            assertTrue("${file.name} 轨道视图不能用接触高度覆盖海岸", source.contains("orbital < 1.0 && heightRatio < seaRatio"))
+            assertTrue("${file.name} 近地水面需要连续过渡", source.contains("mix(ocean, shaded, orbital)"))
+        }
+    }
+
     /**
      * BUG-0121 回归锁：水深必须以**米**为单位，不能再按高程振幅归一化。
      *
@@ -406,9 +416,9 @@ class PlanetSurfaceShaderParityTest {
             )
             assertTrue(
                 "${file.name} 的主函数必须在 colorOut 之前接收 vec3 hazeColor、六个探针端口、demRealElevation 开关（P3）、" +
-                    "五个地貌槽（P2-B5b）、V1 的云带 / 天空光学三端口与 V7 的日盘角径端口",
+                    "五个地貌槽（P2-B5b）、V1 的云带 / 天空光学三端口、日盘角径、皮肤图集和表面光学端口",
                 Regex(
-                    """vec3\s+hazeColor\s*,\s*vec3\s+probeTexColor\s*,\s*vec3\s+probeUvColor\s*,\s*vec3\s+probeDemColor\s*,\s*vec3\s+probeDemMapColor\s*,\s*vec3\s+probeDemNorth\s*,\s*vec3\s+probeDemSouth\s*,\s*vec3\s+probeDemEast\s*,\s*vec3\s+probeDemWest\s*,\s*float\s+demRealElevation\s*,\s*vec3\s+probeAlbedoColor\s*,\s*vec3\s+landformCraterLarge\s*,\s*vec3\s+landformCraterSmall\s*,\s*vec3\s+landformCanyon\s*,\s*vec3\s+landformVolcano\s*,\s*vec3\s+landformDune\s*,\s*vec3\s+cloudDeck\s*,\s*vec3\s+cloudDeckEdge\s*,\s*vec3\s+ozoneTau\s*,\s*float\s+sunHalfAngleDeg\s*,(?:\s|//[^\n]*\n)*float\s+skinAtlas\s*,\s*out\s+vec3\s+colorOut""",
+                    """vec3\s+hazeColor\s*,\s*vec3\s+probeTexColor\s*,\s*vec3\s+probeUvColor\s*,\s*vec3\s+probeDemColor\s*,\s*vec3\s+probeDemMapColor\s*,\s*vec3\s+probeDemNorth\s*,\s*vec3\s+probeDemSouth\s*,\s*vec3\s+probeDemEast\s*,\s*vec3\s+probeDemWest\s*,\s*float\s+demRealElevation\s*,\s*vec3\s+probeAlbedoColor\s*,\s*vec3\s+landformCraterLarge\s*,\s*vec3\s+landformCraterSmall\s*,\s*vec3\s+landformCanyon\s*,\s*vec3\s+landformVolcano\s*,\s*vec3\s+landformDune\s*,\s*vec3\s+cloudDeck\s*,\s*vec3\s+cloudDeckEdge\s*,\s*vec3\s+ozoneTau\s*,\s*float\s+sunHalfAngleDeg\s*,(?:\s|//[^\n]*\n)*float\s+skinAtlas\s*,\s*vec3\s+surfaceOptics\s*,\s*out\s+vec3\s+colorOut""",
                 ).containsMatchIn(source),
             )
             assertTrue(
@@ -426,14 +436,18 @@ class PlanetSurfaceShaderParityTest {
             Regex("""float3\s+inputs:Default_32\b""").findAll(sceneText).count(),
         )
         assertEquals(
-            "输出端口必须顺延到 Default_53（P0 / P1 / P2 / P3 七条连线 + P2-B4 反照率 + P2-B5b 五个地貌槽 + V1 三个云带 / 天空端口 + V7 日盘角径 + P1b 皮肤图集开关）",
+            "输出端口必须顺延到 Default_54，53 为熔融、金属和散射参数",
             2,
-            Regex("""color3f\s+outputs:Default_53\b""").findAll(sceneText).count(),
+            Regex("""color3f\s+outputs:Default_54\b""").findAll(sceneText).count(),
         )
         assertEquals(
-            "UnlitSurface 必须接到 Default_53",
+            "UnlitSurface 必须接到 Default_54",
             2,
-            sceneText.split("CustomFunction.outputs:Default_53").size - 1,
+            sceneText.split("CustomFunction.outputs:Default_54").size - 1,
+        )
+        assertEquals(
+            "两个材质的光学参数端口必须一致", 2,
+            sceneText.split("float3 inputs:Default_53 = (0, 0, 1)").size - 1,
         )
         assertEquals(
             "两份材质都要有 P1b 的皮肤图集开关端口 float inputs:Default_52（连线到 SkinAtlas 节点）",

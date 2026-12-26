@@ -1,6 +1,8 @@
 package com.spacetraveler.starmap.immersive
 
 import com.spacetraveler.math.SeededNoise
+import com.spacetraveler.planet.PlanetSurfaceKind
+import com.spacetraveler.surface.PlanetTextureSampler
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -16,6 +18,13 @@ internal object ImmersiveSurface {
         require(global == null || global.size == WIDTH * HEIGHT)
         val seed = body.seed
         val base = body.color
+        val scale = body.scale?.takeIf { it.surface != null && global == null }
+        val kind = when (body.surface) {
+            ImmersiveSurfaceKind.GAS_GIANT -> PlanetSurfaceKind.GAS_GIANT
+            ImmersiveSurfaceKind.ICE_GIANT -> PlanetSurfaceKind.ICE_GIANT
+            else -> PlanetSurfaceKind.ROCKY
+        }
+        val sampler = scale?.let { PlanetTextureSampler(it, kind, hd = false) }
         val phase = SeededNoise.hashToUnit(seed, 2, 7, 1) * 2 * PI
         val pixels = IntArray(WIDTH * HEIGHT)
         for (row in 0 until HEIGHT) {
@@ -34,6 +43,11 @@ internal object ImmersiveSurface {
                     pixels[row * WIDTH + column] = rgb(
                         ((pixel ushr 16) and 255) * scale, ((pixel ushr 8) and 255) * scale, (pixel and 255) * scale,
                     )
+                    continue
+                }
+                // 专属全球图优先。其余飞行天体复用同一球面采样器。
+                if (sampler != null) {
+                    pixels[row * WIDTH + column] = (0xFF shl 24) or sampler.rgb(x, y, z, shade)
                     continue
                 }
                 val field = SeededNoise.fbm(seed, x, y, z, 3.6, 5)

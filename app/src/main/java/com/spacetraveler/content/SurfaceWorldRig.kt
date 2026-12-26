@@ -2630,7 +2630,7 @@ class SurfaceWorldRig(
                     if (seaFloor) {
                         GasGiantSeaFloor.daySkyColorOf(handover.surfaceKind, body)
                     } else {
-                        GroundSkyPalette.daySkyOf(body.climate)
+                        GroundSkyPalette.daySkyOf(body)
                     },
                 // 云感知（W7）：阴天穹顶与环境光一起压暗去饱和
                 cloudCoverage01 = atmosphere.cloudCoverage01,

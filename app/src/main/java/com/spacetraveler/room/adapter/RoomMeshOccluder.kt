@@ -47,7 +47,7 @@ import kotlinx.coroutines.CancellationException
  * - **遮挡体本身可能被别的东西挡**（例如镜头贴墙时）：与真实房间同一份几何，不会更差。
  */
 class RoomMeshOccluder private constructor(
-    /** 所有遮挡体节点（每个网格锚点一个；重建网格时保留锚点原始三角形）。 */
+    /** 所有遮挡体节点（同区域的小网格共享节点，保留每个原始锚点）。 */
     private val nodes: MutableList<OccluderNode>,
     private val root: Entity,
     private val material: ShaderGraphMaterial,
@@ -60,7 +60,7 @@ class RoomMeshOccluder private constructor(
 ) {
 
     /** 遮挡是否生效（`cockpit occluder off` 之后为 `false`，退回 CPU 件级判定）。 */
-    val occluderCount get() = nodes.size
+    val occluderCount get() = nodes.sumOf { it.batch.sources.size }
     private var enabled = true
     var active: Boolean = false
         private set
@@ -94,7 +94,7 @@ class RoomMeshOccluder private constructor(
     /**
      * 把**舷窗吸附区内的墙体**从深度遮挡里挖掉（2026-12-03 用户：舷窗玻璃鼓在墙外被墙挡住）。
      *
-     * 做法：只重建**与吸附区相交**的锚点网格，其余锚点保持 SDK 直接加载的那份。
+     * 做法：只重建**与吸附区相交**的渲染组，其余组保持原网格。
      * 判定是纯函数 [PortholeAperture.shouldCarveTriangle]，见那里的口径。
      *
      * 幂等：每次都从锚点原始三角形重新筛，不会"挖两次洞变大"。因此可以在
@@ -112,11 +112,12 @@ class RoomMeshOccluder private constructor(
             if (closed || requestedHoles != apertures || appliedHoles == apertures) return
             appliedHoles = null
             if (apertures.isEmpty()) {
-                if (restoreCarvedNodes(emptySet())) appliedHoles = emptyList()
-                carvedApertureCount = 0
+                if (restoreCarvedNodes(emptySet())) {
+                    appliedHoles = emptyList()
+                    carvedApertureCount = 0
+                }
                 return
             }
-            carvedApertureCount = apertures.size
             val carveStartNanos = System.nanoTime()
             // ① 快速排除：包围盒离所有窗心都超过"外接圆柱 + 半厚"的锚点，一定没有该挖的三角形。
             //    这一步等价于原实现里扫完发现 `carved == 0`（都不重建），只是不用真扫。
@@ -125,7 +126,7 @@ class RoomMeshOccluder private constructor(
                     val bounds = node.bounds ?: return@filter true // 没有盒 = 宁可多扫，不漏挖
                     apertures.any { aperture -> bounds.mayTouch(aperture) }
                 }
-            val skippedByBounds = nodes.size - candidates.size
+            val skippedByBounds = occluderCount - candidates.sumOf { it.batch.sources.size }
             // ② 几何扫描（顶点变换 + 逐三角形判定）一律在 IO：48 个锚点里真正被切到的
             //    一次要几百毫秒，留在主线程就是一帧 2 s（BUG-0356）。这里只产出纯数据。
             var complete = true
@@ -166,11 +167,14 @@ class RoomMeshOccluder private constructor(
                         createMsTotal += createMs
                     }
             }
-            if (complete && !closed && requestedHoles == apertures) appliedHoles = apertures
+            if (complete && !closed && requestedHoles == apertures) {
+                appliedHoles = apertures
+                carvedApertureCount = apertures.size
+            }
             Log.i(
                 TAG_ROOM_OCCLUDER,
                 "ROOM-OCC: 舷窗挖孔 吸附区=${apertures.size} 重建锚点=$rebuilt 挖掉三角形=$carvedTriangles" +
-                    " 锚点总数=${nodes.size} 预筛跳过=$skippedByBounds 建网格合计=%.1fms 总耗时=%.1fms".format(
+                    " 锚点总数=$occluderCount 组数=${nodes.size} 预筛跳过=$skippedByBounds 建网格合计=%.1fms 总耗时=%.1fms".format(
                         java.util.Locale.US,
                         createMsTotal,
                         (System.nanoTime() - carveStartNanos) / 1_000_000.0,
@@ -182,18 +186,22 @@ class RoomMeshOccluder private constructor(
     /** 移窗或删窗后补回旧开孔。使用已确认的快照，避免按 UUID 重新加载尚在计时的环境变化。 */
     private fun restoreCarvedNodes(stillCarved: Set<OccluderNode>): Boolean {
         var success = true
+        var restored = 0
         for (node in nodes) {
             if (node.mesh === node.originalMesh || node in stillCarved) continue
             runCatching {
+                check(node.originalMesh.valid)
                 checkNotNull(node.entity.components[ModelComponent::class.java]).mesh = node.originalMesh
                 val old = node.mesh
                 node.mesh = node.originalMesh
+                restored++
                 runCatching { old.close() }
             }.onFailure {
                 success = false
                 Log.w(TAG_ROOM_OCCLUDER, "ROOM-OCC: 舷窗挖孔恢复失败 ${node.anchor.anchorUUID} -> ${it.message}")
             }
         }
+        if (restored > 0) Log.i(TAG_ROOM_OCCLUDER, "ROOM-OCC: 舷窗补墙 恢复组数=$restored 完成=$success")
         return success
     }
 
@@ -287,6 +295,7 @@ class RoomMeshOccluder private constructor(
             if (closed || requestedHoles != holes) return 0.0
             val mesh = checkNotNull(pending)
             val old = plan.node.mesh
+            plan.node.retainOriginal()
             checkNotNull(plan.node.entity.components[ModelComponent::class.java]).mesh = mesh
             plan.node.mesh = mesh
             pending = null
@@ -329,7 +338,7 @@ class RoomMeshOccluder private constructor(
 
     /** 一行状态读数（`cockpit status` 追加）。 */
     fun describe(): String =
-        "深度遮挡=${if (active) "开" else "关"} 锚点=$occluderCount" +
+        "深度遮挡=${if (active) "开" else "关"} 锚点=$occluderCount 组数=${nodes.size}" +
             "（剔承重=$skippedCount 建失败=$failedCount" +
             " 含承重面=${if (includeStructural) "是" else "否"}" +
             " 舷窗挖孔=$carvedApertureCount）"
@@ -338,51 +347,49 @@ class RoomMeshOccluder private constructor(
     fun close() {
         closed = true
         for (node in nodes) {
-            runCatching { node.entity.destroy() }
-                .onFailure { Log.w(TAG_ROOM_OCCLUDER, "ROOM-OCC: 遮挡体释放失败 -> ${it.message}") }
+            node.release()
         }
         runCatching { root.destroy() }
     }
 
-    /** Unchanged anchors keep their mesh, transform and carved openings. No raw
-     * reload of unrelated furniture when a single chair finishes moving. */
-    internal suspend fun refresh(anchors: List<RoomMesh>, currentEpoch: () -> Boolean): Boolean {
-        val current = nodes.associateBy { it.anchor.anchorUUID }
-        val wanted = anchors.associateBy { it.anchorUUID }
-        val changed = anchors.filter { current[it.anchorUUID]?.anchor !== it }
-        return carveMutex.withLock {
-            val loaded = loadAnchorMeshes(changed)
-            if (closed || !currentEpoch()) {
-                loaded.forEach { runCatching { it.mesh?.close() } }
-                return@withLock false
-            }
-            if (changed.isNotEmpty() || current.keys != wanted.keys) appliedHoles = null
-            var complete = true
-            for (node in nodes.toList()) {
-                if (node.anchor.anchorUUID in wanted) continue
-                nodes.remove(node)
-                node.entity.destroy()
-            }
-            for (item in loaded) {
-                val mesh = item.mesh
-                val anchor = item.anchor
-                if (mesh == null) {
-                    complete = false
-                    continue
+    /** 仅重建成员有变的组。全部新组准备成功后再同步替换，失败时保持原遮挡与挖孔。 */
+    internal suspend fun refresh(anchors: List<RoomMesh>, currentEpoch: () -> Boolean): Boolean =
+        carveMutex.withLock {
+            if (closed || !currentEpoch()) return@withLock false
+            val wanted = anchors.filter {
+                includeStructural || RoomOccluderPolicy.shouldOcclude(it.dominantSemantic(), false)
+            }.associateBy { it.anchorUUID }
+            val (unchanged, obsolete) = nodes.partition { it.batch.unchanged(wanted) }
+            val retained = unchanged.asSequence()
+                .flatMap { it.batch.sources.asSequence() }.map { it.anchorUUID }.toSet()
+            val changed = wanted.filterKeys { it !in retained }.values.toList()
+            if (obsolete.isEmpty() && changed.isEmpty()) return@withLock true
+            val loaded = loadAnchorMeshes(changed, requestedHoles.orEmpty())
+            val replacements = mutableListOf<OccluderNode>()
+            var published = false
+            try {
+                if (closed || !currentEpoch() || loaded.any { it.mesh == null }) return@withLock false
+                for (item in loaded) {
+                    val mesh = checkNotNull(item.mesh)
+                    val entity = buildOccluderEntity(item.anchor, mesh, material)
+                    replacements += OccluderNode(item.batch, item.anchor, entity, mesh, mesh, item.bounds)
+                    entity.components[ModelComponent::class.java]?.isVisible = enabled
+                    root.addChild(entity)
                 }
-                val entity = buildOccluderEntity(anchor, mesh, material)
-                entity.components[ModelComponent::class.java]?.isVisible = enabled
-                root.addChild(entity)
-                current[anchor.anchorUUID]?.let { old ->
-                    nodes.remove(old)
-                    old.entity.destroy()
+                appliedHoles = null
+                nodes.removeAll(obsolete.toSet())
+                nodes.addAll(replacements)
+                active = enabled && nodes.isNotEmpty()
+                published = true
+                obsolete.forEach { it.release() }
+                true
+            } finally {
+                if (!published) {
+                    replacements.forEach { runCatching { it.entity.destroy() } }
+                    loaded.forEach { runCatching { it.mesh?.close() } }
                 }
-                nodes += OccluderNode(anchor, entity, mesh, mesh, anchorContentBounds(anchor))
             }
-            active = enabled && nodes.isNotEmpty()
-            complete
         }
-    }
 
     companion object {
         /** 重建网格的局部包围盒（每个轴留 1 mm 余量，防平台按盒剔除）。 */
@@ -428,6 +435,7 @@ class RoomMeshOccluder private constructor(
             content: SpatialViewContent,
             anchors: List<RoomMesh>,
             includeStructural: Boolean = false,
+            initialHoles: List<PortholeAperture> = emptyList(),
             currentEpoch: () -> Boolean,
         ): RoomMeshOccluder? {
             val bundle =
@@ -465,7 +473,7 @@ class RoomMeshOccluder private constructor(
                 }
             val skipped = anchors.size - candidates.size
 
-            val loadedMeshes = loadAnchorMeshes(candidates)
+            val loadedMeshes = loadAnchorMeshes(candidates, initialHoles)
             if (!currentEpoch()) {
                 loadedMeshes.forEach { runCatching { it.mesh?.close() } }
                 return null
@@ -491,13 +499,15 @@ class RoomMeshOccluder private constructor(
                         }
                         .getOrNull()
                 if (built == null) {
-                    failed++
+                    runCatching { mesh.close() }
+                    failed += loaded.batch.sources.size
                     continue
                 }
                 // 包围盒只在此刻算一次（顶点与变换是静态快照），之后每次挖孔重算拿它做快速排除。
-                val bounds = anchorContentBounds(loaded.anchor)
+                val bounds = loaded.bounds
                 nodes.add(
                     OccluderNode(
+                        batch = loaded.batch,
                         anchor = loaded.anchor,
                         entity = built,
                         mesh = mesh,
@@ -530,7 +540,7 @@ class RoomMeshOccluder private constructor(
             occluder.setActive(true)
             Log.i(
                 TAG_ROOM_OCCLUDER,
-                "ROOM-OCC: 深度遮挡体已建立 锚点=${anchors.size} 收=${nodes.size} " +
+                "ROOM-OCC: 深度遮挡体已建立 锚点=${anchors.size} 收=${occluder.occluderCount} 组数=${nodes.size} " +
                     "剔承重=$skipped 失败=$failed 含承重面=$includeStructural",
             )
             return occluder
@@ -587,20 +597,39 @@ class RoomMeshOccluder private constructor(
         }
 
         /** Native creation may wait on a renderer fence. Only publish the finished batch on Main. */
-        private suspend fun loadAnchorMeshes(candidates: List<RoomMesh>): List<LoadedAnchorMesh> {
+        private suspend fun loadAnchorMeshes(
+            candidates: List<RoomMesh>,
+            holes: List<PortholeAperture>,
+        ): List<LoadedAnchorMesh> {
             val batch = ArrayList<LoadedAnchorMesh>(candidates.size)
             try {
                 withContext(Dispatchers.IO) {
-                    for (anchor in candidates) {
+                    // 预筛已求出的盒也供独立上传和合批失败的回退路径使用。
+                    val bounds = mutableMapOf<RoomMesh, AnchorBounds>()
+                    suspend fun load(group: OccluderBatch): Boolean {
                         ensureActive()
+                        val anchor = group.geometry()
                         val points = anchor.vertices
+                        val box = bounds[anchor] ?: anchorContentBounds(anchor)
                         val mesh = runCatching {
                             MeshResource.createWithMeshModel(
                                 MeshModel(points, anchor.indices, List(points.size) { Vector3.UP }),
                                 boxOf(points), "RoomOccluder",
                             )
                         }.onFailure { Log.w(TAG_ROOM_OCCLUDER, "ROOM-OCC: 网格上传失败", it) }.getOrNull()
-                        batch += LoadedAnchorMesh(anchor, mesh)
+                        if (mesh == null && group.sources.size > 1) return false
+                        batch += LoadedAnchorMesh(group, box, anchor, mesh)
+                        return true
+                    }
+                    // 整组改写会放大局部挖孔的上传量。预留洞口附近的锚点，其他区域才合批。
+                    val groups = OccluderBatch.partition(candidates) { anchor ->
+                        if (holes.isEmpty()) return@partition false
+                        val box = anchorContentBounds(anchor) ?: return@partition true
+                        bounds[anchor] = box
+                        holes.any { box.mayTouch(it) }
+                    }
+                    for (group in groups) {
+                        if (!load(group)) group.sources.forEach { load(OccluderBatch(listOf(it))) }
                     }
                 }
                 return batch
@@ -630,16 +659,17 @@ class RoomMeshOccluder private constructor(
 }
 
 /**
- * 一个遮挡体节点：锚点原始三角形 + 当前实体 + 当前网格。
+ * 一个遮挡体节点：组内原始三角形 + 当前实体 + 当前网格。
  *
  * 保留 [anchor] 是为了挖孔时能从**原始**三角形重筛（而不是在上一次结果上再挖）。
  *
- * @param anchor 已确认的房间网格快照
+ * @param anchor 当前组的渲染几何。多个锚点共用时，顶点已换到房间坐标系
  * @param entity 挂进场景的遮挡体实体（材质不变，只换网格）
  * @param mesh 当前网格资源；挖孔重建后指向新网格
  * @param originalMesh 快照生成的原始网格；挖过孔之后用来判断"要不要恢复"
  */
 private class OccluderNode(
+    val batch: OccluderBatch,
     val anchor: RoomMesh,
     val entity: Entity,
     var mesh: MeshResource,
@@ -648,11 +678,29 @@ private class OccluderNode(
      * 锚点原始网格在**内容空间**的轴对齐包围盒（米）；数据缺失时为 `null`。
      *
      * 建遮挡体时算一次就够（顶点与变换都是静态快照），之后每次挖孔重算只拿它做
-     * O(1) 快速排除：2026-12-10 实测 48 个锚点里只有 9 个真的会被窗切到，
-     * 另外 39 个全量扫三角形白花约 1.2 s（见 BUG-0356）。
+     * O(1) 快速排除：合批后按组剔除，仍对候选内的每个三角形作精确判定。
+     * 早期逐锚点全量扫描的代价见 BUG-0356。
      */
     val bounds: AnchorBounds?,
-)
+) {
+    private var retained = false
+
+    /** 最后一个组件换绑时 SDK 会回收局部网格。只为实际挖孔的组接管原件，节点释放时归还。 */
+    fun retainOriginal() {
+        if (!retained) {
+            originalMesh.toGlobal()
+            retained = true
+        }
+        check(originalMesh.valid)
+    }
+
+    fun release() {
+        runCatching { entity.destroy() }
+            .onFailure { Log.w(TAG_ROOM_OCCLUDER, "ROOM-OCC: 遮挡体释放失败", it) }
+        if (mesh !== originalMesh) runCatching { mesh.close() }
+        runCatching { originalMesh.close() }
+    }
+}
 
 /**
  * 遮挡体锚点在内容空间的轴对齐包围盒（米）。
@@ -700,6 +748,8 @@ private class CarvePlan(
  * 这个"可空"是刻意的 —— 平台加载卡死时唯一能做的降级就是丢掉那一份。
  */
 private class LoadedAnchorMesh(
+    val batch: OccluderBatch,
+    val bounds: AnchorBounds?,
     val anchor: RoomMesh,
     val mesh: MeshResource?,
 )

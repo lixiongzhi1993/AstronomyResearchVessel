@@ -189,7 +189,7 @@ class CdlodSurfaceRig(
             // 临边大气色：换天体时按新气候档重设（与 TerrainSurfaceRig.attach 同一条来源，
             // `GroundSkyPalette.daySkyOf(climate)` 是 T2 圆面 `hazeColor` 的唯一入口）。
             limbHaze =
-                GroundSkyPalette.daySkyOf(body.climate).let {
+                GroundSkyPalette.daySkyOf(body).let {
                     PaletteColor(it.red.toDouble(), it.green.toDouble(), it.blue.toDouble())
                 }
             Log.i(
@@ -325,7 +325,7 @@ class CdlodSurfaceRig(
                 bodyRadiusM = frame.bodyRadiusM * scale,
                 eyeAboveGroundM = eyeAboveGroundM * scale,
                 hazeColor = limbHaze,
-                strength01 = limbStrength,
+                strength01 = limbStrength * (body?.scattering?.strength ?: 1f),
             )
         } else {
             limbHalo.setVisible(false)

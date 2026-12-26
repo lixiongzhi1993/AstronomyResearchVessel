@@ -39,19 +39,27 @@ import kotlin.math.sin
  * @param tiltDegrees 盘面法线相对天球 +Y 的倾角（度）；0 = 带正好躺在水平面上
  * @param rollDegrees 绕天球 +Y 的滚转（度）：决定带在天空里的走向
  */
-class GalacticFrame(tiltDegrees: Double, rollDegrees: Double) {
+class GalacticFrame(
+    tiltDegrees: Double, rollDegrees: Double, pole: DoubleVec3? = null, center: DoubleVec3? = null,
+) {
+
+    init {
+        require((pole == null) == (center == null)) { "自定义银极与银心必须同时提供" }
+    }
 
     private val tiltRadians: Double = Math.toRadians(tiltDegrees)
     private val rollRadians: Double = Math.toRadians(rollDegrees)
 
     /** 北银极在天球里的方向（单位向量）。 */
-    val poleSky: DoubleVec3 = rotate(DoubleVec3(0.0, 1.0, 0.0))
+    val poleSky: DoubleVec3 = pole?.normalized() ?: rotate(DoubleVec3(0.0, 1.0, 0.0))
 
     /** `l = 0, b = 0`（中心）在天球里的方向：模型 `-X` 的像。 */
-    val centerSky: DoubleVec3 = rotate(DoubleVec3(-1.0, 0.0, 0.0))
+    val centerSky: DoubleVec3 = center?.let { (it - poleSky * it.dot(poleSky)).normalized() }
+        ?: rotate(DoubleVec3(-1.0, 0.0, 0.0))
 
     /** `l = 90°, b = 0` 在天球里的方向：模型 `+Z` 的像。 */
-    private val eastSky: DoubleVec3 = rotate(DoubleVec3(0.0, 0.0, 1.0))
+    private val eastSky: DoubleVec3 = if (center == null && pole == null) rotate(DoubleVec3(0.0, 0.0, 1.0))
+        else poleSky.cross(centerSky).normalized()
 
     /**
      * 天球方向 → 模型方向。

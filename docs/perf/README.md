@@ -5,6 +5,15 @@
 
 | 文件 | 内容 |
 | --- | --- |
+| [v1.0.2 重启后复验](../testing/release-102-stability-1226/report.md) | [预定门槛](../testing/release-102-stability-1226/acceptance.md) · [交互对照](../testing/release-102-stability-1226/compare.html) · [逐项证据](../testing/release-102-stability-1226/cases.csv) |
+| [v1.0.2 正式候选回归](../testing/release-102-1225/report.md) | 同机升级、双窗回调分布、火星与 PGC 1014 换图、功能验收及暂缓发布原因 |
+| [疾驰水幕双缓冲与缓存压力](../testing/curtain-1225/report.md) | 前后片交接、过期恢复、帧末等待、太阳系和程序星系回归 |
+| [资源预备与程序天空复访](../testing/adaptive-1224/report.md) | Debug 交替航线、星点权重与天图备份、帧末跟踪、低帧与定姿画面对照 |
+| [综合性能审查与优化方案](2026-12-24-performance-audit.md) | 16 趟航线、1,601 个帧末切片、程序天空无损缓存实验与实施顺序 · [航次对照](../testing/performance-audit-1224/compare.html) |
+| [项目性能优化指南](optimization-guide.md) | 持续更新的实测优化、低帧定位、飞行限速与缓存策略、画面验收和回退条件 |
+| [非阻塞渲染复测](../testing/nonblocking-1224/report.md) | 两条航线、沉浸式星图、异步几何、网格寿命、跨星系天空与帧末等待 |
+| [非阻塞渲染策略审查](../testing/resource-cache-1224/nonblocking.md) | 核对旧资源复用、交接失败和帧内同步操作，复算后台生成期间的帧间隔 |
+| [程序图集与限速复测](../testing/resource-cache-1224/report.md) | 太阳系和外星系对照、热度表、异步落盘和画质边界 |
 | [`2026-12-07-frame-budget-and-ablation.md`](2026-12-07-frame-budget-and-ablation.md) | 五个场景（舱内 / 浏览器窗口 / 网页视频 / 行星近旁 / 沉浸播放）的帧间隔、帧体、逐组件切片、CPU / GPU / 多核读数；35 段执行顺序与串行依据；逐模块消融与其噪声陷阱；缺口清单 |
 | [`2026-12-07-scheduler-ab-measurement.md`](2026-12-07-scheduler-ab-measurement.md) | 调度器 `perf degrade on/off` 四组 A/B（近地 / 远带 / 进带转场）：收益 −1.0 ± 1.5 ms、为什么接近 0、进带 240 ms/帧的归因；剩余六个可调度方向与排期 |
 | [`2026-12-07-optimization-avenues-research.md`](2026-12-07-optimization-avenues-research.md) | 外部资料与开源实现对照后的优化途径目录（A 度量 / B 可见性 / C 切片 / D 数据流 / E 片元带宽 / F 2D 附件 / G 模拟解耦）：每条的依据、预期、风险、验收；「不做」清单；实验顺序 |

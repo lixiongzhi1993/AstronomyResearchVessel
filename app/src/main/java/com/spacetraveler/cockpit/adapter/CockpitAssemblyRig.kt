@@ -503,16 +503,15 @@ class CockpitAssemblyRig private constructor(
         text.update(readout, visible)
     }
 
-    /** 一行状态读数（调试指令 `cockpit status`）。 */
-    fun describe(): String {
-        val slideZ = slide?.position?.z
+    /**
+     * 一行状态读数。飞控与滑架分别取值，收起期间不读取停更的关节。
+     * T-TEST：只能在设备上取关节姿态 · cockpit status · 取消座舱诊断时删除
+     */
+    fun describe(flightLever: Float?): String {
+        val slideZ = if (summonVisible) slide?.position?.z else null
         val stickAngle = pivot?.quaternion?.let { angleOf(it) }
-        val lever =
-            if (slideZ == null) "—" else String.format(Locale.US, "%.3f", CockpitThrottleMotion.leverOf(slideZ))
         return "COCKPIT · 关节=${if (jointsAvailable) "就位" else "缺失"} " +
-            "杆位=${lastLever.takeIf { it.isFinite() }?.let { String.format(Locale.US, "%.3f", it) } ?: "—"} " +
-            "滑架z=${slideZ?.let { String.format(Locale.US, "%.4f", it) } ?: "—"}m " +
-            "回读杆位=$lever " +
+            describeThrottle(flightLever, summonVisible, lastLever, slideZ) + " " +
             "摇杆角=${stickAngle?.let { String.format(Locale.US, "%.2f", Math.toDegrees(it.toDouble())) } ?: "—"}° " +
             // 模式与两轴偏折：`摇杆角` 只有总角，俯仰与横倾分不出来（用户 2026-12-09 第 1 / 2 条）
             "摇杆模式=${lastStickMode.labelZh} " +
@@ -973,4 +972,17 @@ class GrabFixture(
     fun setQuat(rotation: FlightQuat) {
         transform?.setQuaternion(rotation.toSdkQuat())
     }
+}
+
+/**
+ * T-TEST：区分飞控输入与停更的座舱模型 · cockpit status 及推杆接管回归 · 取消该指令时删除
+ */
+internal fun describeThrottle(flightLever: Float?, visible: Boolean, modelLever: Float, slideZ: Float?): String {
+    fun position(value: Float): String = String.format(Locale.US, "%.3f", value)
+    val control = "飞控杆位=${flightLever?.let(::position) ?: "—"}"
+    if (!visible) return "$control 驾驶组件=收起 杆位=— 滑架z=— 回读杆位=—"
+    val model = if (modelLever.isFinite()) position(modelLever) else "—"
+    val offset = slideZ?.let { String.format(Locale.US, "%.4fm", it) } ?: "—"
+    val readback = slideZ?.let { position(CockpitThrottleMotion.leverOf(it)) } ?: "—"
+    return "$control 驾驶组件=展开 杆位=$model 滑架z=$offset 回读杆位=$readback"
 }

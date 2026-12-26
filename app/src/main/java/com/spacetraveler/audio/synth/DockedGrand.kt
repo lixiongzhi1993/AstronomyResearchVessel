@@ -477,12 +477,11 @@ object DockedGrand {
             limiter = true,
         )
 
-        val finalMix = if (controls.seamlessLoop) {
+        if (controls.seamlessLoop) {
             // 等功率交叉淡化会让峰值最多抬 3 dB，折完再按同一目标电平收一次；
             // 归一化是整体乘一个标量，不会破坏接缝处的连续性。
-            foldTail(mix, (duration * sampleRate).toInt()).also { Master.normalize(it, -2.5) }
-        } else {
-            mix
+            foldTailInPlace(mix, (duration * sampleRate).toInt())
+            Master.normalize(mix, -2.5)
         }
 
         recipe["潮汐渐强"] = "$swellCount 次（间隔 17–38 s 随机）"
@@ -490,7 +489,7 @@ object DockedGrand {
         recipe["光晕层"] = shimmerNotes.joinToString("、") { noteName(it) }
         plan.grooveStartSeconds = 0.0
         plan.grooveEndSeconds = 0.0
-        return finalMix
+        return mix
     }
 
     // -----------------------------------------------------------------------
@@ -756,12 +755,9 @@ object DockedGrand {
      * 这样 k=0 处完全等于尾部的第一个样本（即 duration 时刻的"下一拍"），
      * 循环接缝 x[末尾] → x[0] 就是信号自身的自然延续，不会出现爆音。
      */
-    private fun foldTail(source: StereoMix, frames: Int): StereoMix {
-        val out = StereoMix(frames)
-        for (i in 0 until frames) {
-            out.left[i] = source.left[i]
-            out.right[i] = source.right[i]
-        }
+    internal fun foldTailInPlace(source: StereoMix, frames: Int) {
+        require(frames in 0..source.length)
+        // 写入区间 [0, foldFrames) 与尾音读取区间 [frames, frames + foldFrames) 不相交。
         val foldFrames = (source.length - frames).coerceAtMost(frames)
         if (foldFrames > 1) {
             val span = (foldFrames - 1).toDouble()
@@ -769,11 +765,11 @@ object DockedGrand {
                 val x = k / span
                 val fadeIn = sin(x * PI / 2.0)
                 val fadeOut = cos(x * PI / 2.0)
-                out.left[k] = source.left[k] * fadeIn + source.left[frames + k] * fadeOut
-                out.right[k] = source.right[k] * fadeIn + source.right[frames + k] * fadeOut
+                source.left[k] = source.left[k] * fadeIn + source.left[frames + k] * fadeOut
+                source.right[k] = source.right[k] * fadeIn + source.right[frames + k] * fadeOut
             }
         }
-        return out
+        source.finishLoop(frames)
     }
 
     private fun roman(mode: Mode, degree: Int): String {

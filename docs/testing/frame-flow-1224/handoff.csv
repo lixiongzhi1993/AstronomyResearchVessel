@@ -1,0 +1,12 @@
+run,outside_to_request_ms,request_to_active_ms,request_to_opaque_ms,outside_to_active_ms,restart_to_active_ms,restart_to_telescope_ms,global_decode_upload_ms,reserved_slots,consumers,scope_portal_and_frame,request_to_texture_ready_ms,request_to_global_proxy_log_ms,texture_ready_during_06,reserved_at_00,restart_to_window_queue_ms,queue_to_window_filled_ms,restart_to_window_filled_ms,restart_to_window_and_opaque_ms,window_wait_active_ms,window_wait_opaque_ms,telescope_during_06
+A,1563.0,2995.0,3214.0,4558.0,19964.0,19337.0,,0,,1,,15578.0,,0,14956.0,2006.0,16962.0,20183.0,3002.0,3221.0,1
+B,1764.0,3222.0,3580.0,4986.0,20310.0,19204.0,,0,,1,,16078.0,,0,14263.0,2811.0,17074.0,20668.0,3236.0,3594.0,1
+J,1881.0,3051.0,3537.0,4932.0,22888.0,22035.0,,0,,1,,,,0,17327.0,2503.0,19830.0,23374.0,3058.0,3544.0,1
+C,7543.0,280.0,895.0,7823.0,24315.0,31320.0,,2,PortholeFace_1 PortholeBand_1,1,,,,4,23533.0,1243.0,24776.0,24930.0,0,154.0,1
+K,1445.0,2497.0,2763.0,3942.0,27045.0,29893.0,19375,2,PortholeFace_1 PortholeBand_1,1,17975.0,,0,2,22504.0,2033.0,24537.0,27311.0,2508.0,2774.0,1
+G,2141.0,4414.0,6092.0,6555.0,25451.0,26901.0,23484,0,,1,21354.0,,0,0,18147.0,2879.0,21026.0,27129.0,4425.0,6103.0,1
+D,10458.0,175.0,1897.0,10633.0,27475.0,34607.0,27494,4,PortholeFace_1 PortholeBand_1 TelescopePortholeGlass TelescopePortholeBezel,1,17037.0,,0,4,26654.0,1086.0,27740.0,29197.0,0,1457.0,1
+F,13537.0,346.0,943.0,13883.0,33857.0,43632.0,32294,4,PortholeFace_1 PortholeBand_1 TelescopePortholeGlass TelescopePortholeBezel,1,18761.0,,0,4,32909.0,1369.0,34278.0,34454.0,0,176.0,0
+P,1217.0,3121.0,3444.0,4338.0,23575.0,25345.0,18796,4,PortholeFace_1 PortholeBand_1 TelescopePortholeGlass TelescopePortholeBezel,1,17582.0,17622.0,1,4,18483.0,1962.0,20445.0,23898.0,3130.0,3453.0,1
+Q,11789.0,5019.0,6442.0,16808.0,33317.0,34719.0,23789,0,,1,12032.0,12108.0,1,0,27910.0,790.0,28700.0,34740.0,4617.0,6040.0,1
+R,9496.0,5112.0,6799.0,14608.0,36486.0,37869.0,25871,0,,1,16386.0,16387.0,1,0,30916.0,992.0,31908.0,38173.0,4578.0,6265.0,1

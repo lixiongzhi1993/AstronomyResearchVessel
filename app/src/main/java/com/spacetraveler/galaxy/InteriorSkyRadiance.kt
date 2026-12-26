@@ -79,6 +79,10 @@ class InteriorSkyRadiance(
 
     private val interior: InteriorGalaxySky = InteriorGalaxySky(parameters, model)
 
+    // 局部银经零度始终朝向盘心。观察点向 +Z 绕行时，朝内视线从 -X 转向 -Z。
+    private fun localRay(longitude: Double, latitude: Double) =
+        frame.toModelDirection(frame.directionForGalactic(longitude - parameters.observerAzimuthDegrees, latitude))
+
     /**
      * 中心方向（`l = 0, b = 0`）的**总**面亮度，作为这颗星系亮度标定的基准。
      *
@@ -106,7 +110,7 @@ class InteriorSkyRadiance(
     private val rawCenterRadiance: Double by lazy {
         val out = DoubleArray(3)
         interior.integrate(
-            frame.toModelDirection(frame.directionForGalactic(0.0, 0.0)),
+            localRay(0.0, Math.toDegrees(kotlin.math.atan2(-parameters.observerHeightKpc, parameters.observerRadiusKpc))),
             out,
         )
         0.2126 * out[0] + 0.7152 * out[1] + 0.0722 * out[2]
@@ -132,7 +136,7 @@ class InteriorSkyRadiance(
 
         val out = DoubleArray(3)
         val transmission = interior.integrate(
-            frame.toModelDirection(frame.directionForGalactic(longitudeDegrees, latitudeDegrees)),
+            localRay(longitudeDegrees, latitudeDegrees),
             out,
         )
 

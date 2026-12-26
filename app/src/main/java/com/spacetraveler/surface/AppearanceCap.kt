@@ -1,6 +1,9 @@
 package com.spacetraveler.surface
 
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.planet.SurfaceOrigin
+import com.spacetraveler.planet.SurfaceStyle
 import kotlin.math.*
 
 /** Body convention used by DemLongitude: +Z at longitude zero, +X east. */
@@ -26,7 +29,21 @@ class AppearanceCap(lat: Double, lon: Double) {
 }
 
 /** Saved visuals never resize the physical body or change its orbit. */
-data class SavedAppearance(val seed: Long, val volumeM3: Double) {
+data class SavedAppearance(
+    val seed: Long,
+    val volumeM3: Double,
+    val bodyId: String? = null,
+    val style: SurfaceStyle? = null,
+) {
+    /** 旧包允许自选种子，v2 必须逐项匹配当前程序行星的完整身份。 */
+    fun matches(body: BodyScale): Boolean {
+        if (!matches(body.radiusM)) return false
+        if (bodyId == null) return style == null
+        val surface = body.surface ?: return false
+        return surface.origin == SurfaceOrigin.INFERRED && surface.bodyId == bodyId &&
+            surface.seed == seed && surface.style == style
+    }
+
     init { require(volumeM3.isFinite() && volumeM3 > 0) }
 
     fun matches(radiusM: Double): Boolean =

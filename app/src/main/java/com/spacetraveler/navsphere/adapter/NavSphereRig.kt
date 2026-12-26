@@ -90,7 +90,7 @@ class NavSphereRig private constructor(
     private val reticleMesh: MeshResource,
     private val ring: ModelEntity,
     private val ringMaterial: UnlitMaterial,
-    private val ringMesh: MeshResource,
+    private var ringMesh: MeshResource,
     /**
      * 目标箭头实体（**双缓冲**，两份轮流显示，见 [arrowBuffer]）。
      *
@@ -101,11 +101,11 @@ class NavSphereRig private constructor(
      */
     private val arrows: List<ModelEntity>,
     /** 与 [arrows] 一一对应的网格（同一份材质，亮度走顶点色）。 */
-    private val arrowsMeshes: List<MeshResource>,
+    private val arrowsMeshes: MutableList<MeshResource>,
     private val dots: ModelEntity,
-    private val dotsMesh: MeshResource,
+    private var dotsMesh: MeshResource,
     private val preview: ModelEntity,
-    private val previewMesh: MeshResource,
+    private var previewMesh: MeshResource,
     private val targetMaterial: UnlitMaterial,
     /**
      * 准星右侧的**锁定读数**面片（目标简名 / 剩余距离）。`null` = 建不出来，读数不显示。
@@ -169,6 +169,21 @@ class NavSphereRig private constructor(
      * （见 `NavSpherePortalLayer`）。
      */
     private var arrowBuffer: Int = 0
+    private var portal: NavSpherePortalLayer? = null
+    private val dotGeometry = NavGeometry<NavTargetDotBake>("Dots")
+    private val arrowGeometry = NavGeometry<List<NavTargetArrowBake>>("Arrows")
+    private val ringGeometry = NavGeometry<Pair<Vec3, Float>>("Ring")
+    private val previewGeometry = NavGeometry<Int>("Preview")
+    private var ringDegrees = Float.NaN
+    private var arrowsCurrent = false
+    private var dotsCurrent = false
+
+    private fun restrict(v: com.spacetraveler.navsphere.NavSphereLayerVisibility) = v.copy(
+        targetDots = v.targetDots && dotsCurrent,
+        targetArrows = v.targetArrows && arrowsCurrent,
+        escapeRing = v.escapeRing && ringAxis != null,
+        targetVisiblePreview = v.targetVisiblePreview && previewHalfAngleKey != null,
+    )
 
     /**
      * 上一次烘进光点网格的内容（目标 `id / 档 / 角色 / **当时的天球方向**` + 虚拟目标）。
@@ -206,21 +221,6 @@ class NavSphereRig private constructor(
 
     /** 上一次建预览圆用的量化半角（度 × 2，即 0.5° 一档）；`null` = 还没建过。 */
     private var previewHalfAngleKey: Int? = null
-
-    /**
-     * 连续网格替换失败次数（只在写 [logThrottled] 时用）。
-     *
-     * 任何一次成功都归零 —— 归零之后下一次失败还能打一条，日志不会永久哑掉。
-     */
-    private var meshFailureStreak: Int = 0
-
-    /**
-     * 网格替换的**重试冷却**截止时刻（`System.nanoTime()` 口径，纳秒）。
-     *
-     * 失败后 [MESH_REPLACE_RETRY_COOLDOWN_NANOS] 之内不再尝试替换：这份网格救不回来，
-     * 而每帧重试 60 次既刷日志又吃渲染预算（BUG-0047）。
-     */
-    private var meshReplaceNotBeforeNanos: Long = 0L
 
     private val reticleGate = VisibilityGate()
 
@@ -333,7 +333,7 @@ class NavSphereRig private constructor(
 
         applyRingGeometry(state)
         applyTargetGeometry(state)
-        val visible = navSphereLayerVisibility(state)
+        val visible = restrict(navSphereLayerVisibility(state))
         reticleGate.apply(reticle, visible.reticle)
         // 锚点模型是房间里的实体（位姿刚性绑定飞船本体，不是本体本身），**不受** `linesVisible`（= `hud hide`）影响 ——
         // `hud hide` 的用途是拍干净的场景图，把飞船的替身一起拍掉正好拍不成。
@@ -355,6 +355,11 @@ class NavSphereRig private constructor(
 
     /** 释放材质与网格（**幂等**；网格是本类自己建的，不共享）。 */
     fun close() {
+        dotGeometry.close()
+        arrowGeometry.close()
+        ringGeometry.close()
+        previewGeometry.close()
+        portal = null
         // 先停加载，再关资源：反过来的话"正在回来的那个实体"会落进一个已经拆掉的 rig
         anchorLoadJob?.cancel()
         anchorLoadJob = null
@@ -432,7 +437,10 @@ class NavSphereRig private constructor(
             previewMesh = previewMesh,
             targetMaterial = targetMaterial,
             activeArrowBuffer = { arrowBuffer },
-        )
+        ).also {
+            portal = it
+            it.restrict = ::restrict
+        }
 
     private fun applyRingGeometry(state: NavSphereRenderState) {
         // 轴在**天球坐标**里；圈实体的朝向由 `state.skyRotation` 负责（见 `render`）
@@ -442,171 +450,95 @@ class NavSphereRig private constructor(
             ringAligned = aligned
             ringMaterial.setBaseColor(if (aligned) RING_ALIGNED_COLOR else RING_IDLE_COLOR)
         }
-        if (axis == null) return
+        if (axis == null) {
+            ringGeometry.cancel()
+            ringAxis = null
+            return
+        }
         val previous = ringAxis
-        if (previous != null && NavSphereGeometry.axisUnchanged(previous, axis)) return
-        val ribbons = NavSphereGeometry.ringRibbons(axis, state.escapeHalfAngleDegrees)
-        val replaced =
-            runCatching {
-                    ringMesh.replaceWithMeshModel(ribbonMeshModel(ribbons), unitSphereBoundingBox())
-                }
-                .onFailure { logThrottled("NAV: 逃逸圈网格替换失败 -> ${it.message}") }
-                .getOrDefault(false)
-        if (!replaced) return
-        meshFailureStreak = 0
-        ringAxis = axis
-        Log.i(
-            TAG_NAV_SPHERE,
-            "NAV: 逃逸圈重建 段数=${ribbons.size} 半角=${"%.1f".format(state.escapeHalfAngleDegrees)}° " +
-                "对齐=$aligned",
-        )
+        val angle = state.escapeHalfAngleDegrees
+        if (previous != null && NavSphereGeometry.axisUnchanged(previous, axis) && ringDegrees == angle) {
+            ringGeometry.cancel()
+            return
+        }
+        ringGeometry.update(ringMesh, ring, portal, { it.second == angle }, {
+            (axis to angle) to { ribbonMeshModel(NavSphereGeometry.ringRibbons(axis, angle)) }
+        }) { key, next ->
+            ringMesh = next
+            ringAxis = key.first
+            ringDegrees = key.second
+        }
     }
 
-    /**
-     * 重建三份目标几何（箭头 / 光点 / 预览圆），**按需**。
-     *
-     * ## 三份的重建频率完全不同，这是刻意的
-     *
-     * | 几何 | 什么时候必须重建 | 为什么不每帧重建 |
-     * | --- | --- | --- |
-     * | 光点 | 目标集合或距离档变了 | 转向时顶点不用动：实体乘的是 `R`，光点随星空刚性转，**白转不用重建** |
-     * | 箭头 | 箭头集合变了，或某支箭头的方位相对**已烘进网格的方位**变化 ≥
-     *   [NAV_TARGET_ARROW_AZIMUTH_QUANTUM_DEGREES] | 方位就是顶点位置，只能靠重建改；但 0.75° 以下的抖动看不出来 |
-     * | 预览圆 | 可见范围变了（0.5° 一档） | 只在拖滑块时显示，本来就低频 |
-     *
-     * ## 两条硬规矩（BUG-0047）
-     *
-     * 1. **空集只隐藏，不换网格。** 顶点为空的模型会被平台拒绝
-     *    （`INVALID_CONTENT: Need Positions`），而"失败"不等于"试过了" —— 旧写法每一帧重试，
-     *    60 次/秒的失败替换让导航球标记闪个不停。
-     * 2. **箭头换页走双缓冲。** 新几何烘进此刻隐藏的那份，成功后才切可见的一份；
-     *    正在被画的那份网格永远不被改写。
-     *
-     * `replaceWithMeshModel` 实测约 2.7 ms（KB §7.4），持续转向时箭头每秒重建十几次
-     * 仍在帧预算内；而"每帧无条件重建三份"就是 8 ms/帧，等于把余量吃光。
-     */
     private fun applyTargetGeometry(state: NavSphereRenderState) {
         // ---- 箭头（双缓冲换页）----
         val badges = state.targetBadges
-        when (navTargetArrowRibbonRefresh(arrowBaked, badges)) {
-            RibbonRefresh.KEEP -> Unit
-            RibbonRefresh.HIDE -> {
-                // 目标都进了可见范围：这一层由可见性门控关掉，网格内容不必（也不能）清成空
-                arrowBaked = emptyList()
-                Log.i(TAG_NAV_SPHERE, "NAV: 目标箭头隐藏（目标都在可见范围内）")
+        fun sameArrows(keys: List<NavTargetArrowBake>) =
+            keys.size == badges.size && keys.indices.all { i ->
+                keys[i].id == badges[i].id && keys[i].role == badges[i].role
             }
-            RibbonRefresh.REBUILD -> if (meshReplaceAllowed()) {
-                // 烘进**另一份**：这份此刻不可见，改写它不会让任何一帧少画箭头
-                val nextBuffer = 1 - arrowBuffer
-                val replaced =
-                    runCatching {
-                            arrowsMeshes[nextBuffer].replaceWithMeshModel(
-                                coloredRibbonMeshModel(navTargetArrowRibbons(badges)),
-                                unitSphereBoundingBox(),
-                            )
-                        }
-                        .onFailure { logThrottled("NAV: 目标箭头网格替换失败 -> ${it.message}") }
-                        .getOrDefault(false)
-                if (replaced) {
-                    meshFailureStreak = 0
-                    arrowBaked = navTargetArrowBake(badges)
-                    arrowBuffer = nextBuffer
-                    Log.i(
-                        TAG_NAV_SPHERE,
-                        "NAV: 目标箭头重建 条数=${badges.size} 缓冲=$nextBuffer",
-                    )
-                } else {
-                    // 失败时**不**记账：签名保持旧值，冷却结束后会自动重试同一份内容。
-                    // 旧写法失败也不记账 ⇒ 每帧重试 60 次（BUG-0047 的日志风暴）
-                    noteMeshReplaceFailure()
+        when (navTargetArrowRibbonRefresh(arrowBaked, badges)) {
+            RibbonRefresh.KEEP -> arrowGeometry.cancel()
+            RibbonRefresh.HIDE -> {
+                arrowGeometry.cancel()
+                arrowBaked = emptyList()
+            }
+            RibbonRefresh.REBUILD -> {
+                val index = 1 - arrowBuffer
+                arrowGeometry.update(arrowsMeshes[index], arrows[index], portal, ::sameArrows, {
+                    val snapshot = badges.toList()
+                    navTargetArrowBake(snapshot) to { coloredRibbonMeshModel(navTargetArrowRibbons(snapshot)) }
+                }) { key, next ->
+                    arrowsMeshes[index] = next
+                    arrowBaked = key
+                    arrowBuffer = index
                 }
             }
         }
+        arrowsCurrent = arrowBaked.isNotEmpty() && sameArrows(arrowBaked)
 
-        // ---- 光点 ----
         val markers = state.targetMarkers
         val detour = state.detourWaypoint
-        // 步长按**当前角速率**定档：慢时 0.10°（洞里居中），快时放大到 1.00°（重建频率 ≤ 12.5 次/秒）
         val dotQuantum = navDotBakeQuantumDegrees(updateDotDriftRate(markers))
+        fun sameDots(key: NavTargetDotBake): Boolean {
+            if (key.markers.size != markers.size) return false
+            return markers.indices.all { i ->
+                key.markers[i].id == markers[i].id && key.markers[i].role == markers[i].role
+            } && (key.detourDirectionSky != null) == (detour != null && detour.directionSky.normalized().lengthSquared() > 0.5f)
+        }
         when (navTargetDotRibbonRefresh(dotBaked, markers, detour, dotQuantum)) {
-            RibbonRefresh.KEEP -> Unit
+            RibbonRefresh.KEEP -> dotGeometry.cancel()
             RibbonRefresh.HIDE -> {
+                dotGeometry.cancel()
                 dotBaked = null
-                Log.i(TAG_NAV_SPHERE, "NAV: 目标光点隐藏（没有目标）")
             }
-            RibbonRefresh.REBUILD -> if (meshReplaceAllowed()) {
-                // 虚拟目标与光点共用这一份网格与同一个层旋转：两者的连线必须落在同基上，
-                // 分开两份网格就多一次"两层错位"的机会（2026-12-14 需求 2）。
-                val ribbons =
-                    navTargetDotRibbons(markers) +
-                        navDetourRibbons(detour, navLinkTargetOf(markers))
-                val replaced =
-                    runCatching {
-                            dotsMesh.replaceWithMeshModel(
-                                coloredRibbonMeshModel(ribbons),
-                                unitSphereBoundingBox(),
-                            )
-                        }
-                        .onFailure { logThrottled("NAV: 目标光点网格替换失败 -> ${it.message}") }
-                        .getOrDefault(false)
-                if (replaced) {
-                    meshFailureStreak = 0
-                    dotBaked = navTargetDotBake(markers, detour)
-                    dotRebuildCount++
-                    Log.i(
-                        TAG_NAV_SPHERE,
-                        "NAV: 目标光点重建 个数=${markers.size} 步长=${"%.2f".format(dotQuantum)}° " +
-                            "角速率=${"%.2f".format(dotDriftRateDegreesPerSecond)}°/s",
-                    )
-                } else {
-                    // 同箭头：失败不记账，冷却后重试；绝不每帧重试
-                    noteMeshReplaceFailure()
+            RibbonRefresh.REBUILD -> dotGeometry.update(dotsMesh, dots, portal, ::sameDots, {
+                val snapshot = markers.toList()
+                navTargetDotBake(snapshot, detour) to {
+                    coloredRibbonMeshModel(navTargetDotRibbons(snapshot) +
+                        navDetourRibbons(detour, navLinkTargetOf(snapshot)))
                 }
+            }) { key, next ->
+                dotsMesh = next
+                dotBaked = key
+                dotRebuildCount++
             }
         }
-        logDotBakeDrift(markers)
+        dotsCurrent = dotBaked?.let(::sameDots) == true
+        if (dotsCurrent) logDotBakeDrift(markers)
 
-        // ---- 可见范围预览圆 ----
-        if (state.targetVisiblePreviewActive && meshReplaceAllowed()) {
-            val key = Math.round(state.targetVisibleHalfAngleDegrees * 2f)
-            if (key != previewHalfAngleKey) {
-                val replaced =
-                    runCatching {
-                            previewMesh.replaceWithMeshModel(
-                                coloredRibbonMeshModel(
-                                    navTargetVisibleRingRibbons(state.targetVisibleHalfAngleDegrees),
-                                ),
-                                unitSphereBoundingBox(),
-                            )
-                        }
-                        .onFailure { logThrottled("NAV: 可见范围预览圆重建失败 -> ${it.message}") }
-                        .getOrDefault(false)
-                if (replaced) {
-                    meshFailureStreak = 0
-                    previewHalfAngleKey = key
-                    Log.i(
-                        TAG_NAV_SPHERE,
-                        "NAV: 可见范围预览圆 半角=${"%.1f".format(state.targetVisibleHalfAngleDegrees)}°",
-                    )
-                } else {
-                    noteMeshReplaceFailure()
-                }
+        val angle = state.targetVisibleHalfAngleDegrees
+        val key = Math.round(angle * 2f)
+        if (state.targetVisiblePreviewActive && key != previewHalfAngleKey) {
+            previewGeometry.update(previewMesh, preview, portal, { it == key }, {
+                key to { coloredRibbonMeshModel(navTargetVisibleRingRibbons(angle)) }
+            }) { accepted, next ->
+                previewMesh = next
+                previewHalfAngleKey = accepted
             }
-        }
+        } else previewGeometry.cancel()
     }
 
-    /**
-     * 估"目标方位在天球里的角速率"（度/秒，一阶低通）。
-     *
-     * 只用来给光点重建步长定档：慢时步长 0.10°（求洞里居中），快时放大步长把重建频率
-     * 压到 [NAV_DOT_REBUILD_MIN_INTERVAL_SECONDS] 的倒数以下（求帧预算）。
-     *
-     * 用**相邻两帧**的方向差除以时间差来估，而不是"与上一次烘焙比" ——
-     * 后者总是小于当前步长，估不出真实速率。
-     *
-     * @param markers 这一帧的目标；空集时保留上一次读数（这一帧本来就要走"隐藏"分支）
-     * @return 平滑后的角速率（度/秒）
-     */
     private fun updateDotDriftRate(markers: List<NavTargetMarker>): Float {
         val reference = markers.firstOrNull()?.directionSky?.normalized()
         if (reference == null || reference.lengthSquared() < 0.5f) return dotDriftRateDegreesPerSecond
@@ -665,34 +597,6 @@ class NavSphereRig private constructor(
     }
 
     /**
-     * 网格替换是否允许**现在**尝试。
-     *
-     * 上一次失败之后会进入一小段冷却（[MESH_REPLACE_RETRY_COOLDOWN_NANOS]）。
-     * 这一条把"失败了就每帧重试"堵死：60 Hz 的重试是 BUG-0047 里 3,540 行日志的直接来源，
-     * 而每帧重试既救不回来，又把渲染线程的预算吃光。
-     */
-    private fun meshReplaceAllowed(): Boolean = System.nanoTime() >= meshReplaceNotBeforeNanos
-
-    /** 记一次网格替换失败：开冷却（失败只在冷却结束后重试，签名保持旧值以便"重试同一份内容"）。 */
-    private fun noteMeshReplaceFailure() {
-        meshReplaceNotBeforeNanos = System.nanoTime() + MESH_REPLACE_RETRY_COOLDOWN_NANOS
-    }
-
-    /**
-     * 网格替换失败的日志按"连续失败段"节流：只在每段第一次打。
-     *
-     * 旧的每帧一条会在几秒内刷出几千行（BUG-0047 的取证就靠那 3,540 行），
-     * 把真正有用的日志冲掉。
-     */
-    private fun logThrottled(message: String) {
-        if (meshFailureStreak == 0) Log.w(TAG_NAV_SPHERE, message)
-        meshFailureStreak++
-        if (meshFailureStreak == MESH_FAILURE_STREAK_LOG_LIMIT) {
-            Log.w(TAG_NAV_SPHERE, "NAV: 网格替换连续失败已超过 $MESH_FAILURE_STREAK_LOG_LIMIT 次，后续同类失败不再逐条打印")
-        }
-    }
-
-    /**
      * 写可见性（幂等；实现见同包的 [VisibilityGate]）。
      *
      * 抽出到单独文件是因为锁定读数的那个面片也要用同一套"只在变化时写 + 写整棵子树"，
@@ -746,7 +650,7 @@ class NavSphereRig private constructor(
                     val placeholder = navTargetPlaceholderRibbons()
                     // 箭头双缓冲：两份网格从同一份占位内容起家，之后各烘各的（见 arrowBuffer）
                     val arrowMeshes =
-                        List(ARROW_BUFFER_COUNT) { index ->
+                        MutableList(ARROW_BUFFER_COUNT) { index ->
                             MeshResource.createWithMeshModel(
                                 coloredRibbonMeshModel(placeholder),
                                 unitSphereBoundingBox(),
@@ -848,17 +752,6 @@ class NavSphereRig private constructor(
          * 多一份也没有用（每次只换一页）。
          */
         private const val ARROW_BUFFER_COUNT = 2
-
-        /** 连续失败日志的上限：超过它就不再逐条打印（只打一次"后续同类失败不再逐条打印"）。 */
-        private const val MESH_FAILURE_STREAK_LOG_LIMIT = 5
-
-        /**
-         * 网格替换失败后的重试冷却（纳秒）。
-         *
-         * 500 ms：失败多半是资源问题，等这么久足够让"每帧 60 次"降到"每秒 2 次"，
-         * 又不会让一次瞬时失败看起来像永久消失。
-         */
-        private const val MESH_REPLACE_RETRY_COOLDOWN_NANOS = 500_000_000L
 
         /**
          * 光点烘焙漂移探针的打印阈值（度）。

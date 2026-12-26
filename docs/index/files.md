@@ -118,7 +118,7 @@
 | 文件 | 关键词探针 | 一句话职责 |
 | --- | --- | --- |
 | `app/src/main/java/com/spacetraveler/debug/ControllerProbe.kt` | 手柄, 控制器, 追踪, 探针, 输入设备 | 手柄追踪能力探针：设备到底给不给手柄位姿 |
-| `app/src/main/java/com/spacetraveler/debug/DebugSwitches.kt` | 调试开关, 验证开关, 时间表, 一键验证, 置回, 开局恒星, 致密中心, 布置开关, 五向观察舷窗, 产品包 | 全部调试开关的总闸（验证完必须置回 false；布置类开关另有 `DebugScenePlacementSwitchesTest` 强制为 false） |
+| `app/src/main/java/com/spacetraveler/debug/DebugSwitches.kt` | 调试开关, 冷启预建, 锥外预采样, 验证开关, 时间表, 一键验证, 置回, 开局恒星, 致密中心, 布置开关, 五向观察舷窗, 产品包 | 全部调试开关的总闸（验证完必须置回 false；布置类开关另有 `DebugScenePlacementSwitchesTest` 强制为 false） |
 | `app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt` | 调试指令, 摆位, 朝向, 档位, 面板显隐, sky fail 注入, starmap view, 转动星图, 视半径, res, 地形途径, relief, shipops 验闸, porthole stack, 叠加 n 次, 地表图层 sun, door status, door walk, door move, 舱内门与舱外门读数 | 可在运行时下发的调试指令（sealed，纯数据、不碰 SDK；含 `starmap view`、`porthole side`、`porthole stack`、`res`、`relief`、`shipops` 契约探针、`surface world` 的 `sun` 图层） |
 | `app/src/main/java/com/spacetraveler/debug/command/DebugCommandParser.kt` | 指令语法, 文本解析, 帮助文本, 拒绝原因, sky fail, starmap view, 转动星图, 偏航俯仰, 视半径, res status, 虚拟天体开关, virtual on off, relief, 途径标识, shipops 子指令, porthole stack, 1 到 12, 格式错当场拒绝, avatar aim, avatar stick, avatar travel, avatar hand, avatar gesture, avatar status, door 子指令, door walk 距离, door move start end | 文本 → 指令的唯一解析处；`starmap view` 只接受一个正的视半径，`res` 只认 status / reset，`virtual` 只认 on / off / status，`relief` 只认三条已注册途径或 `blend:<程序化>:<真实>`，`shipops` 只认 status / tier <档位> / abort，`porthole stack` 只认 1–12，`avatar` 一族只认 aim / stick / travel / hand / gesture / status（写错当场拒，不交给运行时静默退回） |
 | `app/src/main/java/com/spacetraveler/debug/command/DebugCommandInbox.kt` | 跨线程, 队列, 回执, 超时, 单写者 | 网络线程与帧循环的交界：投递 + 有限等待执行结果 |
@@ -300,6 +300,7 @@
 
 | 文件 | 关键词探针 | 一句话职责 |
 | --- | --- | --- |
+| `app/src/main/java/com/spacetraveler/navigation/LoadingPace.kt` | 自动接近, 动态限速, 预热时间, ETA | 按在途状态限制自动接近速度，独立估计用图边界时间。 |
 | `app/src/main/java/com/spacetraveler/navigation/ApproachCorridor.kt` | 接近走廊, 逼近减速, 一帧穿过星球, 闭合速度, 10 秒到撞, 退出壳, 径向分量, 倒车保号, 帧率无关, 纯函数, 瞄准点总步长, 目标点限速, 转身瞬移, 绕行门, cappedStepTowardAim | 逼近段限速：每帧闭合量 ≤ `d·(1−e^(−Δt/10s))`，对船头行进锥内的每颗天体取最小（纯函数，不碰 SDK）。**另有 `cappedStepTowardAim`**：航点飞行时对"到当前瞄准点的总步长"压同一条律（不看方向），因为超巡速度与船头刚性耦合、转身在大速度下就是瞬移（BUG-0193 根因 C）。 |
 | `app/src/main/java/com/spacetraveler/navigation/FlightTelemetry.kt` | hud, 遥测, 快照, 读数, 跃迁面板, 升档进度, 已抵达小节, 仅前进提示, 重锁文案, 停靠结构, 观测距 | 驾驶 HUD 的一次性快照：**只存数值与状态**（距离 `TargetDistance` / 层级枚举 / `WarpStatus`），措辞交给 `readout` 包 |
 | `app/src/main/java/com/spacetraveler/navigation/FlightTelemetryReadouts.kt` | 遥测读数, 航程, 油门, 运动, 层级链, 跃迁头部, 跃迁细节, 抵达成员行, 锁定按钮, 进度条标签, 按语言渲染 | `FlightTelemetry` 的措辞扩展（`odometerReadout(texts)` / `warpHeadline(texts)` …），中文逐字复刻旧实现，英文复用同一套规则 |
@@ -313,7 +314,9 @@
 | `app/src/main/java/com/spacetraveler/navigation/ArrivalApproach.kt` | 抵达扑面, 整个行星系, 远距, 落点距, 对数插值, easeOut, 五秒, 环步节流, 最外半长轴 | 「整个行星系铺面而来」的观测距时间线（纯函数）：远距 = max(1.4 × 最外半长轴, 落点距 × 2, 0.02 AU)，在**对数空间**按 easeOut 收到落点距，5 s 走完；天体与轨道线共用同一个返回值 |
 | `app/src/main/java/com/spacetraveler/navigation/SurfaceGeography.kt` | 表面经纬度, 极轴 +Y, 本初子午线 +Z, 叙述性地理系, 当地北东天, 极点退化, 经度 0–360, 表面读数 | 表面地理系（纯函数）：叙述性极轴 / 本初子午线 → 纬度（`asin(d̂·POLE)`）/ 经度（`atan2(d̂·East₀, d̂·Prime)`），并给出当地 ENU 三轴供姿态解算 |
 | `app/src/main/java/com/spacetraveler/navigation/SurfaceAttitude.kt` | 航向, 俯仰, 翻滚, 表面姿态, 可逆解算, 投影到地平线基, 高俯仰混进 roll, basisOf, measure, 夹角 | 表面姿态三元组（纯函数，可逆）：`measure` 由机身三轴解出航向 / 俯仰 / 翻滚，`basisOf` 由三元组造回正交基；翻滚必须投影到**垂直于机头**的地平线基，否则高俯仰会把 pitch 混进 roll |
+| `app/src/main/java/com/spacetraveler/navigation/CruiseProjectionCache.kt` | 静置, 天球投影, 船位, 导航目标, 逐帧 | 以行星系实例、双精度船位和主星方向复用最近的巡航投影，覆盖态目标单独计算。 |
 | `app/src/main/java/com/spacetraveler/navigation/SystemGeometryCache.kt` | 系内几何缓存, 按实例引用失效, 行星中心, 卫星中心, 双精度与单精度同源, 消掉 FNV 哈希, 消掉字符串插值, 卫星先走行星路径 | 一个行星系的**几何常量**（行星 / 卫星在系内局部坐标里的中心位置）按 `PlanetarySystem` **实例引用**缓存，同一实例每帧只算一次：`planetCentersLocalAuDouble` / `moonsWithCentersLocalAu` 每帧被调 8–12 次，每次重算 64 位哈希 + 字符串插值 + O(n²) 查找。卫星路径必须先经过行星路径，否则会命中一份空表 |
+| `app/src/test/java/com/spacetraveler/navigation/CruiseProjectionCacheTest.kt` | 天体位置, 微小位移, 方向改变, 光照覆盖, 目标 | 验证精确复用、船位方向失效与覆盖隔离。 |
 | `app/src/test/java/com/spacetraveler/navigation/SystemGeometryCacheTest.kt` | 一实例只算一次, 换实例即失效, 卫星与行星同源, 孤儿卫星跳过, 先算卫星再取行星不空, 双精度单精度同源, reset 重算 | 系内几何缓存的回归锁：同一实例只算一次、换实例立刻重算、卫星中心必须挂在母行星上、母行星不存在的卫星要跳过、**卫星路径不许把行星表清空后不填**（真实入口踩过） |
 
 ## `platform` · SDK 适配层
@@ -321,13 +324,15 @@
 | 文件 | 关键词探针 | 一句话职责 |
 | --- | --- | --- |
 | `app/src/main/java/com/spacetraveler/platform/DeviceStatus.kt` | 电量, wifi, 信号, 快照, 中立类型 | 设备状态中立快照（不含 SDK 类型） |
+| `app/src/main/java/com/spacetraveler/platform/ResourceSubmissions.kt` | 并发控制, 资源提交, 贴图上传, 帧压力, 中断, 排队时间 | 后台串行创建纹理，用任务编号分开记录排队和平台调用。 |
+| `app/src/main/java/com/spacetraveler/platform/RenderReserve.kt` | 预热暂停, 内存压力, 弱引用, 备用资源, 冷却, onTrimMemory | 通知各场景回收闲置资源，并限制冷却期内的预热。 |
 | `app/src/main/java/com/spacetraveler/platform/DefaultContainerName.kt` | 容器名, 反射, 默认窗口, 收起面板, 截图取证 | 反射读平台的默认窗口容器名（无参重载收不到默认窗口，见 KB 06 §2.2） |
 | `app/src/main/java/com/spacetraveler/platform/DeviceStatusMonitor.kt` | 订阅, 电量, wifi, 广播, 平台适配 | 电量与 WiFi 的平台适配层，产出中立快照 |
 | `app/src/main/java/com/spacetraveler/platform/EmulatorRuntime.kt` | 模拟器判定, 强信号, ranchu, 指纹, 默认档, 误判方向 | 判断运行环境是不是模拟器：决定默认画质档用 2K 还是 4K（宁可漏判，不误判真机） |
 | `app/src/main/java/com/spacetraveler/platform/DiagnosticsGate.kt` | 诊断通道判据, FLAG_DEBUGGABLE, diagnostics meta-data, perf 变体, ART 不给 debuggable 做 AOT, 78 µs/纹素, 产品包不可误开 | 「这个包要不要开诊断通道」的唯一判据（调试指令服务 / perf 探针 / `/proc` 采样）：`debuggable` **或** manifest 的 `com.spacetraveler.diagnostics`，后者只写在 `perf` 变体清单里 |
 | `app/src/main/java/com/spacetraveler/platform/LaunchActivity.kt` | activity, 启动, 空间应用, 运行时权限, GeckoRuntime | 宿主创建后预热网页运行时，串行分发权限请求和结果。 |
 | `app/src/main/java/com/spacetraveler/platform/ActivityLookup.kt` | ContextWrapper解包, 找宿主Activity, 运行时权限, ContextThemeWrapper, 找不到返回null | 从 Compose / 适配层拿到的 `Context` 一层层向外找到真正的 `Activity`（申请运行时权限用）；没有 Activity 时回 `null`，让调用方安静降级 |
-| `app/src/main/java/com/spacetraveler/platform/PerfTrace.kt` | perfetto, 切片, 逐帧耗时, atrace, 埋点, 编译期开关, 帧切片, FrameSectionRecorder, 慢帧明细 | 帧内子步骤的 Perfetto 切片包装（编译期开关 + 泛型返回值）；`FrameSectionRecorder` 自计时累加每帧各切片耗时，供慢帧日志列出最贵 5 段 |
+| `app/src/main/java/com/spacetraveler/platform/PerfTrace.kt` | Perfetto, 切片, 逐帧耗时, atrace, 埋点, 帧统计, 线程隔离, 慢帧明细 | 记录系统切片，并在开启统计的线程按帧复用计时槽。 |
 | `app/src/main/java/com/spacetraveler/platform/QuatMath.kt` | 四元数, 几何, 对齐, 旋转向量, 最小值 | 空间几何小工具（四元数、方向对齐、把方向向量按四元数旋转） |
 | `app/src/main/java/com/spacetraveler/platform/SpatialApplication.kt` | application, 初始化, 生命周期 | Application 子类：进程级初始化 |
 | `app/src/main/java/com/spacetraveler/platform/VectorBridge.kt` | 向量桥, vec3, vector3, 转换, 唯一 | Vec3 与 SDK Vector3 之间的唯一定义转换处 |
@@ -352,10 +357,15 @@ hud-4 的「指哪放哪」：纯函数求解抛物线落点与红绿合法性�
 | 文件 | 关键词探针 | 职责 |
 | --- | --- | --- |
 | `app/src/main/java/com/spacetraveler/porthole/PortholeSpace.kt` | 舷窗渲染包, 宇宙数据与渲染分层, 世界工厂, 天球朝向接收, SkyOrientationSink, 依赖倒置, 星空球, 星尘层, 天体层, 天球朝向, 中心天体球, 吸积盘贴图, 抵达逼近, 图层补建, 失败自愈, 超巡压缩, 行星代理, 星环首帧, 贴地天球旋转, SphereProxy, T1, 跨带淡化, 淡入淡出, BAND-FADE, 透明度斜坡, 代理重建, 曲壳带窗面, 接管阈值, 世界附加层, 后建补挂, 删世界, 摘引用, 注销, PortalMaterial 转 global, dispose 释放, 休眠窗, 跳过跟眼, dormant, 共用天球网格, 共享 MeshResource, 分帧打点, 共用宇宙世界, SharedUniverseWorld, SkyRig, worldRigs, windowId 取键, 引用计数, openWindowCount, pumpSkyLayers, 分割图层建网格, 图层分帧, 外周窗标记, setPeripheralWindows, peripheralWindowFlags, 轻量星点世界级, 可见性唯一写者, 幂等收敛, `surfaceRasterDecision`, 休眠整扇跳过, 曲壳带读数, 静默失败, 帧预算二十五毫秒, bodyRadiusM注入, 途径足迹换算, 待画队列 PendingSurfaceRaster, 预算延后, ST-T2-Upload, 后台建贴图, 上传在途防积压, 行分片, 在途任务 surfaceRenderTasks, SurfaceRenderTask, 推 N 片, 冻结几何丢任务, toGlobal 全局资源, closed MeshResource, valid 判据, 缓存被平台释放, 失败退避重试, persistSharedResource, starResourceCacheIsClosed, EarthDiscRefresher, 圆面按观察者重烘, 缓存键带船头量化, 皮肤帧进键, 天球圆面, 圆面接管, SKY_DISC, 圆面未接管原因, 物理米口径, 窗足迹, 日志去重键, 括号前类别, 圆面未接管原因, 轨道线分组显隐, orbitGroupActive, applyOrbitRingVisibility, 换系后旧轨道收起, clearOrbitRings 作废旧账 | 「窗外那个宇宙」的工厂：**全场景唯一**的 `SharedUniverseWorld`（锚 Stage 原点，被 N 个 Portal 面引用，`openWindowCount` 归零才销毁），窗口只登记 `SkyRig`；超巡每帧径向压缩真球；行星角径 ≥1.2° 挂**天球圆面**（`SKY_DISC`，逐像素地表 + 体积云），建不出来时退回 T1 球面代理；T2 窗面贴图按保角径上限接管同一颗天体；建好的世界回调 `UniverseWorldDecorator` 让别的层往里挂实体，删窗时对称地摘掉引用（BUG-0027）；共享窗面 `PortalMaterial` 转 global 由 `dispose` 释放（BUG-0030）；休眠窗按 `windowId` 判、跳过天球跟眼 / 星尘摆位 / **曲壳带光栅化**；**星空球网格全场景共用一份**（BUG-0049 Phase 1）；**三份图层由 `pumpSkyLayers()` 每帧建一份**（Phase 1.5）；星点 / 晕圈 / 轻量星点三层的可见性只有 `applyWorldContentTier` 一个写者（幂等）；**跨实体共用的网格 / 贴图一律 `toGlobal()`**（星体六份 + 行星球面代理），只有各自的释放函数能 `close()`（BUG-0112 / BUG-0114） |
+| `app/src/main/java/com/spacetraveler/porthole/CruiseResourcePlan.kt` | 巡航, 预取, 航点, 程序图集 | 稳定锁定后选择原图或生成路径，按实际任务状态提供限速依据。 |
+| `app/src/main/java/com/spacetraveler/porthole/CruiseBodyCache.kt` | 巡航, 行星系实例, 代理数据, 云量, 稳定锁定, 全球图预取 | 缓存当前行星系的静态派生量，锁定目标一秒后尝试预取，空闲时预取近轨大行星。 |
+| `app/src/main/java/com/spacetraveler/porthole/PlanetProxyPreparation.kt` | 球面代理, 顶点色, 后台采样, 锥外预取, 光照, 贴图接管, 过期任务 | 单线程准备球面模型，首次可见时校验预取光向和朝向，丢弃过期结果。 |
 | `app/src/main/java/com/spacetraveler/porthole/SkyLensTracking.kt` | 视角滞回, 静止跳帧, 过期回调, 阴影投影 | 按黑洞身份、方向和视半角决定偏折、补新层和离开复原。 |
 | `app/src/test/java/com/spacetraveler/porthole/SkyLensTrackingTest.kt` | 静止万帧, 入场退出, 斜视窗角, 旧批次 | 锁定透镜更新边界和偏轴舷窗视野。 |
 | `app/src/main/java/com/spacetraveler/porthole/SkyLensRig.kt` | 黑洞近景, 引力透镜, 天空偏折, 原始坐标, 异步提交, 离开复原, 交错顶点, 短弧索引 | 分批快照银河与星点网格，后台计算偏折，主线程只提交当前结果，离开后复原。 |
-| `app/src/main/java/com/spacetraveler/porthole/DynamicSkyMesh.kt` | 红移, 轨道环, 星尘, RawMesh, 增量上传, 顶点色, 纹理坐标 | 同槽位固定拓扑写动态顶点，变更时重建，失败回退原 MeshModel。 |
+| `app/src/main/java/com/spacetraveler/porthole/DynamicSkyMesh.kt` | 红移, 轨道环, 星尘, 索引快照, RawMesh, 增量上传, 顶点色, 纹理坐标 | 同槽位固定拓扑写动态顶点，变更时重建，失败回退原 MeshModel。 |
+| `app/src/main/java/com/spacetraveler/porthole/CurtainMeshes.kt` | 红移, 前蓝后红, 离屏网格, 顶点色 | 独立线程按同一外观和相位写前后两片，跟踪网格所有权并在主线程释放。 |
+| `app/src/main/java/com/spacetraveler/porthole/CurtainPairRenderer.kt` | 红移, 双缓冲, 预热, 实体换绑 | 在场景回调成对换入已完成的颜色流，处理绑定失败和退出。 |
 | `app/src/main/java/com/spacetraveler/porthole/StarGlareLayer.kt` | 舷窗, 主星, 亮核, 偏轴散射, 逆旋转, 视角阈值, 共享网格 | 用共享网格和径向图绘制亮核与外晕，按累计视角、尺寸和颜色变化更新变换与基色。 |
 | `app/src/main/java/com/spacetraveler/porthole/SurfaceRasterWorker.kt` | 光栅化下沉, 后台单线程, ST-T2-Raster, 完成队列, ConcurrentLinkedQueue, 一片画完整幅, 主线程只收图, drain, submit, shutdown, 冻结几何, 六毫秒预算 | T2 曲壳带 CPU 光栅化的**后台单线程**执行器（2026-12-11 真机：数学 135 ms 占主线程 ⇒ 帧间隔锁在 13 ms）。任务在主线程建、后台一次画完、主线程 `drain` 只换贴图（几十微秒）；`SurfaceRenderTask` 仍是本类的键，执行器不碰 ECS / 平台对象 |
 | `app/src/main/java/com/spacetraveler/porthole/StarDustMesh.kt` | 星尘网格, 拖尾几何, 光条, 梯形宽度, 加法混合, 角宽, 现算包围盒, 一次性烘焙, `starDustBoundingBox`, 外扩余量, 最小半跨, 包围盒量化, 稳定化, 半米网格, 替换单价, 分段埋点, 分配卫生, 索引缓存, 复用 UV | 星尘光条的顶点生成（固定 1.2 m、梯形宽度、包围盒按这一批顶点现算）+ **包围盒量化到 0.5 m 网格**（`stableStarDustBounds`，让平台替换单价从 74 ms 降到 13 ms，BUG-0065 §16）；替换拆成 model / bounds / upload 三段埋点 |
@@ -387,6 +397,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/main/java/com/spacetraveler/room/adapter/MeshRoomScan.kt` | 网格, 墙面提取, 聚类, 地板矩形 | 从空间网格提取墙面 / 地板矩形 |
 | `app/src/main/java/com/spacetraveler/room/adapter/PlaneHorizontalSurfaces.kt` | 平面锚点, 地板, 天花板, 水平 | 从平面锚点取水平承载面 |
 | `app/src/main/java/com/spacetraveler/room/adapter/RoomScanSources.kt` | 数据来源, 轮询, 超时, 降级, 网格, 平面, 降级判据, hasHostableWall, 门扇不算墙, 网格只扫到门 | 房间扫描的数据来源与超时 / 降级策略；**降级判据是「有没有能承载的墙」而不是「walls 非空」**（BUG-0313：网格只扫到一扇门时旧判据不降级，相位定死 `NO_WALL`） |
+| `app/src/main/java/com/spacetraveler/room/adapter/OccluderBatch.kt` | 网格合批, 窗洞, 遮挡, 绘制, 三角形 | 仅将房间深度几何按邻近区域分组，合并位置和索引，保留原锚点引用。 |
 | `app/src/main/java/com/spacetraveler/room/adapter/RoomMeshOccluder.kt` | 逐像素, 遮挡体, 网格锚点, 深度, 舷窗挖孔, carvePortholes, 吸附区 | 使用同一份房间快照构建深度网格、局部挖孔，拒绝过期资源。 |
 | `app/src/main/java/com/spacetraveler/room/RoomScanStatus.kt` | 四态, 扫描中 就绪 无墙 无权限, 失败理由, 恢复出口, RoomScanOutcome, 状态与几何分开 | 房间扫描的**四态判定**（缺口 #3）：把"为什么没扫到"分别归到无墙 / 无权限，并给出过渡页要不要显示恢复出口 |
 | `app/src/main/java/com/spacetraveler/room/DemoRoom.kt` | 演示房间, 程序化 6.0乘5.2乘2.6, demo协议来源, 不读不写存档, 兜底房间 | **演示房间**：程序生成的规则房间（4 墙 + 地板 + 天花板），房间用不了时给玩家一个能看编辑界面的临时平台 |
@@ -445,7 +456,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/main/java/com/spacetraveler/starmap/immersive/ImmersiveField.kt` | 弥散星场, 雾片, 装饰星, 近眼渐隐, 六面裁剪, 重投影 | 按结构固定采样雾与微光，计算面片可见半径和重投影条件。 |
 | `app/src/main/java/com/spacetraveler/starmap/immersive/ImmersiveFocus.kt` | 预览光圈, 视锥裁剪, 双眼余量, 父层遮挡, 切平面 | 计算光圈的前移量与视锥余量，隐藏穿过预览的父层星点和轨道，过滤头部微动。 |
 | `app/src/main/java/com/spacetraveler/starmap/immersive/ImmersiveDisk.kt` | 倾斜盘, 基向量, 旋臂, 星云结, 相位, 银心, 尘带, 512 | 按星系种子确定盘面与旋臂相位，生成对齐行星系和星云结的发光盘纹理。 |
-| `app/src/main/java/com/spacetraveler/starmap/immersive/ImmersiveSurface.kt` | 星图球面, 全球图, 海陆, 浓云, 条带, 经线接缝, 预烘明暗 | 按航点经度采样全球图，或按天体类型生成带明暗的球面贴图。 |
+| `app/src/main/java/com/spacetraveler/starmap/immersive/ImmersiveSurface.kt` | 星图球面, 全球图, 海陆, 浓云, 条带, 经线接缝, 预烘明暗, 体固采样, 航点身份 | 按航点经度采样全球图，或按天体类型生成带明暗的球面贴图。飞行天体使用与高清烘焙相同的球面取色器。 |
 | `app/src/main/java/com/spacetraveler/starmap/immersive/ImmersiveSystem.kt` | 天体身份, 种子, 轨道平面, 径向刻度, 双星, 直接捏球, 空处不吸附 | 统一行星系预览和展开视图的小球与轨道，按缩放后的可见球体判定三维掐捏。 |
 | `app/src/main/java/com/spacetraveler/starmap/immersive/ImmersiveGlow.kt` | 星点亮核, 星芒, 光晕, 旋臂, 纹理 | 生成星点与旋涡星系贴图，独立计算星点的显示尺寸。 |
 | `app/src/main/java/com/spacetraveler/starmap/immersive/ImmersiveMeshGeometry.kt` | 三角网格, 立方体棱, 方形截面, 边界圈, 公告板片, 虚线, 光点球, 正反绕序, 段数夹取 | 沉浸星图的纯三角网格几何（顶点 + 索引，米）：立方体 12 条棱、正对玩家的细圆环、公告板片、平面虚线、低模球；零 SDK 依赖，供适配层包成 `MeshModel`。 |
@@ -480,7 +491,9 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 
 | 文件 | 关键词探针 | 一句话职责 |
 | --- | --- | --- |
-| `app/src/main/java/com/spacetraveler/surface/AppearanceCap.kt` | 天体外观, 经纬度, 覆盖范围 | 判断视向是否在指定地表区域内 |
+| `app/src/main/java/com/spacetraveler/surface/PlanetTextureSampler.kt` | 实时图集, 高清烘焙, 气体风暴, 卷云, 巨涡, 星图, 反照率, 轨道海岸 | 星图、气体代理、实时与高清图共用体固方向取色，按分辨率限制细节频率。 |
+| `app/src/main/java/com/spacetraveler/surface/RockyAlbedo.kt` | 岩层, 裂谷, 冰缝, 热窗, 体固坐标, 海岸方格, 大洋, 岛链, 低频海盆, 脊线 | 供代理、星图、CPU 近景与离线贴图取色。轨道海岸限制脊线频率并在球面扰动，贴地按原高度划水线。 |
+| `app/src/main/java/com/spacetraveler/surface/AppearanceCap.kt` | 全球图, 球冠覆盖, 回滞, 高度, 体积, 身份校验, 缓存匹配 | 计算球冠覆盖范围，核对高清包的物理半径、完整路径、外观类型和种子。 |
 | `app/src/main/java/com/spacetraveler/surface/SmoothLanding.kt` | 平滑降落, 世界生成开关, 物理半角, 圆盘投影 | 控制地表生成并按物理半角调整圆盘摆放 |
 | `app/src/test/java/com/spacetraveler/surface/SmoothLandingTest.kt` | 平滑降落, 圆盘半角, 平坦地形, 极限角 | 检查圆盘摆放、角度上限和零起伏地形 |
 | `app/src/test/java/com/spacetraveler/surface/GlobalSphereProxyTest.kt` | 球面绕序, 经度接缝, 日照方向 | 检查代理球外向面、纹理接缝及天体与天球坐标分工 |
@@ -496,7 +509,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/main/java/com/spacetraveler/surface/MillimeterTier.kt` | 毫米档, 深度契约, 30 m, 0_5 mm, 量子阶梯, log-log 插值, 反解, 薄壳让位, 掠射 12 倍, 拒绝而不是夹住, 可见特征, 常驻判据 | 毫米档的算术：实测阶梯（10/30/50/100 m … 40 km）、`quantumM` 与反解、薄壳沿视线 / 沿法线让位（超 50 mm 返 null）、`isInTier` 常驻判据、`visibleFeatureM`（纯逻辑） |
 | `app/src/main/java/com/spacetraveler/surface/LandformTerrainRelief.kt` | 地貌装饰器, 基础途径加地貌, 米里相加, 不装饰真实高程, 真实 DEM 不叠坑, 只改几何不改反照率, 地貌配方上抛, 气候档决定地貌, 无大气, 干旱, 温带, 浓云, 小天体压小, landformReliefOf, landformRecipes | 把地貌场接到既有 `TerrainRelief` 上（装饰器，不是第五条途径）：`基础 + 地貌`在**米**里相加、比例按基础途径的振幅换算；真实高程途径不装饰（观测事实不许叠"按种子生成的坑"）；并把地貌配方列表上抛给 GPU 端口（供 `landformPortsOf` 装槽） |
 | `app/src/main/java/com/spacetraveler/surface/EarthSkinSurfacePainter.kt` | 真实皮肤顶点色, 撒哈拉偏暖, 太平洋偏蓝, 浅海压暗, 海面高光, 类地判据, 只有地球, EarthSkinSuitability | T1 球面代理按真实反照率逐顶点上色（光照仍走 SurfaceColorizer）；EarthSkinSuitability 决定哪颗天体可以用真实皮肤 |
-| `app/src/main/java/com/spacetraveler/surface/adapter/AppearanceAssets.kt` | 天体贴图, 异步解码, 资源缓存 | 在后台加载活动天体的外观纹理 |
+| `app/src/main/java/com/spacetraveler/surface/adapter/AppearanceAssets.kt` | 高清图, v1 包, v2 包, 目录校验, 分辨率, 种子, 后台加载, 星环 | 后台校验并加载内置影像、原用户包与按完整外观种子绑定的高清程序纹理。 |
 | `app/src/main/java/com/spacetraveler/surface/adapter/PlanetShaderMode.kt` | 行星材质, 代理球, 模拟器, 质量覆盖 | 按模拟器状态和显式配置选择代理、精简或完整材质 |
 | `app/src/main/java/com/spacetraveler/surface/adapter/EarthSkinLoader.kt` | 皮肤加载, PNG解码, assets/earth, mip构建, 关掉不读资产, A/B开关, 内存8MB | 从 APK assets 读 albedo/height 并构造成 EarthSkin；DEBUG_EARTH_REAL_SKIN 关掉时根本不调用 |
 | `app/src/main/java/com/spacetraveler/surface/adapter/DeferredSurfaceTexture.kt` | 地球贴图, 串行注册, 逐帧接收, 失效重建, BUG-0399 | 后台依次解码、翻行与创建地球纹理，空间线程每帧最多接收一个新句柄。 |
@@ -594,9 +607,10 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 
 | 文件 | 关键词探针 | 一句话职责 |
 | --- | --- | --- |
-| `app/src/main/java/com/spacetraveler/universe/BodyDiscSkinRules.kt` | 圆面槽位, 唯一判定入口, 地球认名, 气巨冰巨, 矮行星按平衡温度, 冰质荒漠分界, 月球按荒漠 | 「哪颗天体在 T0 圆面上用哪个图集槽」的唯一判定入口：地球认名、巨行星按类型、矮行星按平衡温度分冰质 / 荒漠，其余按气候归类 |
+| `app/src/main/java/com/spacetraveler/universe/BodyDiscSkinRules.kt` | T0, 圆面图集, 地球专属, 灰度着色, 冰质, 矮行星, 气巨 | 给程序岩质体使用可着色的灰度槽，目录天体和巨行星沿用专属及分类槽。 |
 | `app/src/main/java/com/spacetraveler/universe/CelestialDirection.kt` | 赤经, 赤纬, 方向, 天球, 纯 kotlin | 赤道坐标 → 天球单位方向 |
 | `app/src/main/java/com/spacetraveler/universe/CelestialSystemSource.kt` | 行星系来源, 来源注册表, 真实数据来源, 程序化兜底, 可替换生成器, 天体种子路径, fnv1a64, ADR-0018 | 行星系的来源接口与注册表（真实数据优先、程序化兜底），以及"天体种子只由路径派生"的规则；换生成算法只改注册表一行 |
+| `app/src/main/java/com/spacetraveler/universe/adapter/DiscAtlasHistory.kt` | 地球远景, 半球, 观察基, 滚转, 云层, 换绑, 淘汰 | 按完整观察基和云层领取历史图集，容量超限时移交最旧图退役。 |
 | `app/src/main/java/com/spacetraveler/universe/DeepSkyCatalog.kt` | 深空, 星表, ngc, abell, 类型, 形态, 表面亮度, 红移, 加载 | 深空星表加载与类型 / 形态分类（OpenNGC + Abell） |
 | `app/src/main/java/com/spacetraveler/universe/DeepSkyAtlasFile.kt` | 裸 rgb, DSAT, 10 字节头, 解码, 往返, 无图像库 | 离线烘焙形态图集的文件格式编解码（magic / 版本 / 宽高 + 行优先 RGB），运行时与单测共用 |
 | `app/src/main/java/com/spacetraveler/universe/DeepSkyGalaxyRecipe.kt` | 星表接配方, 别名, hubble 形态, 角径缩放, 图集格配方, 同 id 同星系 | 星表天体 → 星系配方的唯一接缝：别名折叠、形态映射、角径缩放、图集 26 格配方 |
@@ -608,8 +622,9 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/main/java/com/spacetraveler/universe/adapter/PlaneProbe.kt` | 平面探针, 墙面检测, sense | 平面追踪探针 |
 | `app/src/main/java/com/spacetraveler/universe/PlanetModel.kt` | 半径反查, 质量, 表面重力, 平衡温度, 雪线, 宜居带, 退化区 | 行星物理量的纯函数：半径 → 质量 → 重力，轨道 → 平衡温度，雪线与宜居带 |
 | `app/src/main/java/com/spacetraveler/universe/PlanetOccurrence.kt` | 行星数, 泊松, 周期抽样, 半径档, 反照率, 类型边界 | 行星的统计形状：几颗、周期、半径档、类型与反照率边界 |
-| `app/src/main/java/com/spacetraveler/universe/PlanetarySystem.kt` | 行星系, 确定性, 开普勒, 周期抽样, 雪线, 宜居带, 种子 | 确定性行星系生成（质量链 / 周期→轨道 / 行星派生量） |
-| `app/src/main/java/com/spacetraveler/universe/PlanetLanding.kt` | 行星降落, 表面类别, 最低带, 云顶, 冰巨, AU 半径, 唯一入口 | 生成侧行星 → 表面类别 / 天体尺度 / 降落视觉档 / 最低带 AU 半径的唯一映射 |
+| `app/src/main/java/com/spacetraveler/universe/PlanetarySystem.kt` | 行星系, 确定性, 开普勒, 周期抽样, 雪线, 宜居带, 种子, 轨道槽位, 外观记录 | 确定性行星系生成（质量链 / 周期→轨道 / 行星派生量）。按原始轨道槽写入外观身份。 |
+| `app/src/main/java/com/spacetraveler/universe/PlanetLanding.kt` | 行星降落, 表面类别, 最低带, 云顶, 冰巨, AU 半径, 唯一入口, 双种子, 厚云, 高清兼容 | 生成侧行星 → 表面类别 / 天体尺度 / 降落视觉档 / 最低带 AU 半径的唯一映射。沿用旧地形键，随尺度传递分型与外观种子。 |
+| `app/src/main/java/com/spacetraveler/universe/PlanetSurfaceRules.kt` | 天文目录, 主星光谱, 稀有度, 固定阈值, 温度, 轨道槽位, 大气保留, 水星, 散射 | 优先按稳定目录键选择外观与散射，其余用行星物理量和主星光谱推断。分型独立于位置种子。 |
 | `app/src/main/java/com/spacetraveler/universe/adapter/PortalMaterialProbe.kt` | portal, 材质, 探针, 可达性 | PortalMaterial 可达性探针 |
 | `app/src/main/java/com/spacetraveler/universe/PortholeSpec.kt` | 名义尺寸, 窗宽, 窗高, 窗台, 星空球半径 | 舷窗的名义规格常量（选墙与落点用） |
 | `app/src/main/java/com/spacetraveler/universe/ProceduralRecipe.kt` | 配方版本, 追加式扩容, 什么时候加一, 不存种子, 同 id 换脸, 可追溯 | 程序化宇宙的配方版本常量与 "+1 判据"：同 id 生成物会不会变，会就 +1 |
@@ -671,7 +686,9 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/main/java/com/spacetraveler/window/activity/WindowActivityCulling.kt` | 活跃度, 三档, 视锥, R 度, 立体余量, 双眼余量, 迟滞, 窗矩形最近点, 夹角, 注视分区, 平滑方向输入, 锥成员资格复用, 0.4 秒停留, updateConfig, nowSeconds, 眼位可信闸门, 不可信不判档, 分级停用 | 窗活跃度分级的纯函数与判档器：夹角按窗矩形最近点算（正前方射线打中窗面即 0°，再夹到边界、兜底四角），上限 = 半 FOV + R + 双眼余量；C 档进出用 3° 角度余量，A/B 边界**复用 `GazeConeMembership`**（±2° + 0.4 s 停留，每帧推进、休眠也推进）；`shouldEvaluateActivityTiers` 在眼位不可信时整条停用判档（宁可全 A 档）；不认识 SDK 类型 |
 | `app/src/main/java/com/spacetraveler/window/activity/WorldContentTier.kt` | 世界内容档, 整层降配, 进 LIGHT 要 1 秒停留, 回 FULL 当帧, 全休眠不降, 时钟回拨兜底, 星点可见性判定, 两套星点不同时可见, 幂等收敛, 轻量层未就绪退回全量 | 世界级内容档的门控与可见性判定（纯逻辑）：六扇窗共用一份星空之后，星点与晕圈只能整层降 —— 无 A 档窗且有 B 档窗连续 1.0 s 才降 `LIGHT`，A 档窗出现当帧回 `FULL`；`skyLayerVisibility` 是三层可见性的**唯一**判定（补建 / 虚空档切换都靠它收敛） |
 | `app/src/main/java/com/spacetraveler/window/render/PortholeBuildQueue.kt` | 分帧建窗, 待建队列, 先进先出, 同 id 留最新, 删窗丢弃, 摊到多帧, ANR | 两个阶段按 ID 保留最新快照，已排队的窗面在首次绘制前仍可更新位姿与轮廓（BUG-0049、BUG-0414） |
-| `app/src/main/java/com/spacetraveler/window/render/WindowMeshTransfer.kt` | 回舱网格, 窗面, 窗框, 三角形, 资源交接 | 按资源名和完整局部几何匹配一次，失效、未匹配或未接收时释放。 |
+| `app/src/main/java/com/spacetraveler/window/render/WindowMeshTransfer.kt` | 冷启预留, 独占槽, 回舱网格, 窗面, 窗框, 三角形, 压力回收 | 区分尚未写入真实几何的独占槽和几何精确匹配的回舱网格，释放失效或未被领取的资源。 |
+| `app/src/main/java/com/spacetraveler/window/render/InitialWindowMeshes.kt` | 首窗, 窗面, 窗框, 冷启动, 权限焦点, 迟到回收 | 按初始舷窗的真实轮廓在后台创建网格，核对当前请求后把结果交给空间线程。 |
+| `app/src/main/java/com/spacetraveler/window/render/WindowMeshWarmup.kt` | 舷窗预热, 独占网格, 冷启, 望远镜, UV, 后台释放 | 冷启时串行预留四个未挂载的网格资源，供舷窗与望远镜写入真实几何。 |
 | `app/src/main/java/com/spacetraveler/window/render/PortholeScene.kt` | 场景映射, 实体树, 注册表, 视线侧, 有符号距离, 消抖, 强制侧, 活跃度判档, 休眠窗集合, dormantWindowIds, 分帧建窗, 预算 8ms, 待建数, 两阶段建窗, 先建树后灌窗面, pendingFirstUpdate, 共用世界引用, 注视分区, gazeHalfAngleDeg, 平滑注视方向, peripheralWindowIds, 眼位不可信, 分级停用, 全部 A 档, 未判, eyeTrusted, 订阅成对, detach, destroy 先摘监听 | 把注册表映射成场景实体树；按眼位判每扇窗"从哪一侧看"（2 cm 消抖）；每帧按**平滑后的注视方向**判活跃度档，只在进出档那一帧写 ECS；眼位不可信时整条不判档、全部按 A 档并打降级日志（强制档绕过）；新建 / 重建的窗排队由 `pumpPendingBuilds` 逐帧推进，且**拆成两阶段**（`ensureVisual` 建树 → 下一帧 `updateVisual` 灌窗面），单帧只做一扇的其中一阶段；**休眠判据是 `windowId`（世界共用后不能按实体判）**；删窗时只有最后一扇引用者才移除共用世界实体；`detach()` 摘订阅，`destroy()` 先摘监听再销毁实体（缺口 #34） |
 | `app/src/main/java/com/spacetraveler/window/render/PortholeSurface.kt` | 面网格, 原地换形状, 窗面, 只切可见性, 几何不重建, 换材质返回成功, 写入失败可重试 | 可原地换形状的平面网格（含只切可见性、不动几何的开关）；换材质返回是否成功，供调用方决定是否更新缓存键（BUG-0030） |
 | `app/src/main/java/com/spacetraveler/window/render/PortholeVisual.kt` | 管理选中琥珀色, 悬浮玻璃, 实体组, 窗面, 首建上传, 窗框, 窗框溢光, 抓起复原, 轮廓线, 控制点, 背面玻璃, 分侧呈现, 单面换材质, Portal 开关, 材质键, 写入成功才记账, toGlobal, 自有材质释放 | 管理舷窗实体与向阳窗框的光谱色溢光；房间侧由 Portal 画星空，背面把同一块窗面换成玻璃材质并关掉 Portal（不另建网格）；材质键只在写入成功后更新，自有材质转 global 并在 destroy 释放（BUG-0030） |
@@ -719,6 +736,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 
 | 文件 | 关键词探针 | 一句话职责 |
 | --- | --- | --- |
+| `app/src/test/java/com/spacetraveler/universe/PlanetSurfaceRulesTest.kt` | 稳定种子, 资料优先, 同名碰撞, 逆序, 分布, 贴图复现, 高清缓存, 球冠对齐 | 验证目录优先级、星图与飞行一致性、默认表种子唯一性和按方向复烘结果。 |
 | `app/src/test/java/com/spacetraveler/avatar/gesture/HandGestureClassifierTest.kt` | 合成关节回分类, 握拳, 捏合, 手枪两态可分, 拇指竖起不是确认, 掌宽归一化, 尺寸无关, 缺指退化 | `HandGestureClassifier` + `HandGestureSynthesis` 的纯函数锁：同一手势换手大小仍分类一致、图 1 与图 2 必须分开、张开手掌不误判 |
 | `app/src/test/java/com/spacetraveler/avatar/HandSampleGuardTest.kt` | 静止长握, 冻结, 极小位移, 非有限数, 注入 | 验证冻结失效、单侧恢复与调试注入豁免。 |
 | `app/src/test/java/com/spacetraveler/avatar/gesture/HandGestureTrackerTest.kt` | 进入3帧, 退出2帧, 抖一下不切, 连续保持, 空输入 | `HandGestureTracker` 去抖锁：3 帧进入 / 2 帧退出、单帧抖动不改状态 |
@@ -792,6 +810,10 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/flight/TierControllerTest.kt` | 状态机单测, 升档条件, 降档, 充能 | 档位迁移规则 |
 | `app/src/test/java/com/spacetraveler/flight/TierControlModeTest.kt` | 档位控制形态, 自动降档被挡, 只有 LOCKED 挡自动, HOLD 不挡, AUTO 不挡, 枚举无状态 | 锁住"只有 `LOCKED` 才挡自动升降档"这一条：`HOLD` 与 `AUTO` 的 `automaticTierChangeBlocked` 必须为 false（把 `HOLD` 做成半锁的回归会在这里红） |
 | `app/src/test/java/com/spacetraveler/math/Vec3Test.kt` | 向量单测, 点积, 叉乘 | Vec3 基础运算 |
+| `app/src/test/java/com/spacetraveler/navigation/LoadingPaceTest.kt` | 加载限速, 解除, 走廊 | 检查接管、反向、超时和远距离保持原约束。 |
+| `app/src/test/java/com/spacetraveler/navigation/LoadingForecastTest.kt` | 用图边界, 到达估计, 反向飞行 | 检查指数接近余量、方向边界和无效输入。 |
+| `app/src/test/java/com/spacetraveler/platform/ResourceSubmissionsTest.kt` | 后台并发, 提交锁, 中断取消 | 验证 SDK 提交互斥、中断候选和异常后释放。 |
+| `app/src/test/java/com/spacetraveler/platform/FrameSectionIsolationTest.kt` | 帧明细, 线程隔离, 计时复用, 重置 | 验证后台采样不改场景帧数据，复用后保持本帧顺序和计数。 |
 | `app/src/test/java/com/spacetraveler/navigation/ApproachCorridorTest.kt` | 接近走廊单测, 一帧穿过星球, BUG-0130, 十秒到撞, 4度全速不穿壳, 倒车保号, 多天体取最小, 帧率无关, 非法输入, 瞄准点总步长, 背对瞄准点, 转身瞬移, 三秒背离放大 | BUG-0130 的行为锁（13 例）：全速正面逼近不得单帧穿过天体、4° 全速不得穿出退出壳、背离/横穿必须原样放行、倒车保号且限速、多天体取最紧一档、30/120 fps 同轨迹、NaN/零距离不抛；另 5 例锁 BUG-0193：到瞄准点的总步长（背对 / 侧向 / 上限内放行 / 瞄准点上放行 / 3 s 背离放大 < 1.5 倍） |
 | `app/src/test/java/com/spacetraveler/navigation/SkyFlightRigTest.kt` | 天球方向单测, 写反, 抖动, 银心, 初始姿态水平正放, 安装基准, 画面等价 | 天球旋转方向（写反整个飞行体验就是反的）+ 开局姿态水平正放与"窗外正前方仍是银心"的等价性 |
 | `app/src/test/java/com/spacetraveler/navigation/SystemBodyOrbitProbeTest.kt` | 轨道探针单测, 在轨道上, 偏离轨道, 多星跳过, 质量比阈值, 残差换算, 中心天体 | 轨道探针的锁：同半径判在轨道上、偏 0.01 AU 判偏离、伴星质量 ≥ 0.25 倍中心时跳过、中心天体跳过、残差 AU↔米换算 |
@@ -807,6 +829,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/platform/WifiSignalLevelTest.kt` | wifi 单测, 阈值, 格数 | WiFi 信号格数的阈值表 |
 | `app/src/test/java/com/spacetraveler/platform/EmulatorRuntimeTest.kt` | 模拟器判定, 回归锁, 误判方向, ranchu, 真机特征 | 模拟器判定只认强信号的回归锁（判错会把"4K 默认"悄悄改掉） |
 | `app/src/test/java/com/spacetraveler/room/RoomScanSnapTest.kt` | 吸附单测, 墙, 落点 | 舷窗吸附到墙上的几何 |
+| `app/src/test/java/com/spacetraveler/room/adapter/OccluderBatchTest.kt` | 遮挡回归, 绕序, 挖孔隔离, 局部更新 | 校验空间分组、原三角形、分组容量和锚点变动。 |
 | `app/src/test/java/com/spacetraveler/room/RoomScanTransformTest.kt` | 房间几何换算, 坐标空间, transformedPoints, 平移, 方向归一化, 正交基, 可逆, 补丁不动 | 房间扫描从 Stage 换到内容空间的回归锁：点/方向分别换、派生轴跟随、尺寸与墙皮补丁不动、正反可逆 |
 | `app/src/test/java/com/spacetraveler/tablet/TabletPanelSurfaceTest.kt` | 平板屏幕面单测, 正背侧, 越界拒绝, 法线平行, 原点在背面 | 锁平板屏幕面命中：中心 / 边界内 / 右侧越界 / 顶部 / 背面 / 近平行 / 原点在背后 七形态 |
 | `app/src/test/java/com/spacetraveler/tablet/TabletPlacementTest.kt` | 摆放单测, 玩家附近, 朝向 | 平板摆到玩家附近的几何 |
@@ -849,7 +872,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/universe/SkyLayerVisibilityTest.kt` | 星点可见性回归, 球半径, 星等阈值, 全天覆盖 | 星点层看得见的前置条件（成因之二：几何半径） |
 | `app/src/main/java/com/spacetraveler/universe/adapter/BodyImpostorMesh.kt` | 天体网格, 公告板, 四边形, 顶点色, 一次 draw call, 光晕倍数, 包围盒 | 把天体列表建成一个 mesh 的四边形（四边形放大到视半径的 2.6 倍，圆面只占中间） |
 | `app/src/main/java/com/spacetraveler/universe/SkyBody.kt` | 天体, 半角, 顶点色, 天体类型, 中心天体, 天球方向 | 窗外几何天体的纯数据（方向 + 半角 + 颜色 + 类型）；`isSystemCenter` 是"能不能走真球与逼近"的唯一判据 |
-| `app/src/main/java/com/spacetraveler/universe/SystemSkyLayout.kt` | 角距, 方位角, 半角下限, 排布, 显示约定, 观测距离 | 把行星系摊成窗外的天体列表（角位置是显示约定，不是轨道相位） |
+| `app/src/main/java/com/spacetraveler/universe/SystemSkyLayout.kt` | 角距, 方位角, 半角下限, 排布, 显示约定, 观测距离, 远景中间色, 视觉环境 | 把行星系摊成窗外的天体列表（角位置是显示约定，不是轨道相位）。程序行星按分型色板取远景色。 |
 | `app/src/test/java/com/spacetraveler/universe/SystemSkyLayoutTest.kt` | 天体层回归, 主星居中, 角距在窗内, 半角下限, 可复算 | 天体层的回归锁（主星居中 / 角距不出窗 / 角半径不小于下限） |
 | `app/src/main/java/com/spacetraveler/universe/GalacticSkyLayout.kt` | 团核心, 成员星系, 核球, 形态三档, 阶段码0到7, 旋涡棒旋椭圆, 成员恒星系, 到站画面 | 把**星系 / 星系团**摊成窗外的天体列表（核心 + 成员，角位置是显示约定；形态与阶段码由 id 派生） |
 | `app/src/main/java/com/spacetraveler/universe/SkySpherical.kt` | 切平面基, 偏角, 方位角, 等距分布, 极点退化 | 天球排布的球面小工具（两级布局共用的切基 / 偏角 / 方位 / 等分） |
@@ -882,7 +905,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/main/java/com/spacetraveler/surface/adapter/TerrainLimbHaloLayer.kt` | 体心临边光晕, A 层, 剪影平面四边形, 加法混合, 1.16 倍, 穹晕交接, terrainRoot 下, 强度为 0 隐藏 | A 层的实体：过球心的相机朝向平面上一张加法圆环，半径由 `LimbHaloGeometry` 给出；与眼心天穹按 `AtmosphereLayerFade` 互补交接（BUG-0360） |
 | `app/src/main/java/com/spacetraveler/surface/SphereProxy.kt` | 球面代理, icosphere, 细分级别, 相位基, 皮肤帧, 方向视线太阳一起换系, 角径, sin, 大陆层采样, 换带, 条带壳, celestial 配方, 云顶点色, 面积平均, 角足迹, BUG-0156 | T1 球面代理：单位球几何、相位基、`sin(θ)×距离` 角径换算与带限顶点色（岩质色板 / 气巨配方均来自 `celestial`）；地球这类有真皮肤的，顶点方向与太阳 / 视线**一起经 `skinFrame` 换到天体固定系**再采样，否则贴图与光照各自错半球（BUG-0149）。**云顶点色取顶点角足迹内的面积平均**（`CloudField.Sampler.proxyDensity`，BUG-0156 根因 B） |
 | `app/src/main/java/com/spacetraveler/surface/GazeConeLod.kt` | 注视锥, 眼位, 窗口四边, 斜视, 回滞, 最短停留, 有效半角 | 计算视线越出当前窗边的角度，结合天体半角与预热余量判定成员资格。 |
-| `app/src/main/java/com/spacetraveler/surface/PlanetAppearanceSource.kt` | 外观映射, 唯一入口, 配方预设, 天体类型, 种子, 无大气荒漠, 双精度转单精度 | 天体 → `celestial` 外观配方的唯一映射点：类型选预设、种子取天体种子 |
+| `app/src/main/java/com/spacetraveler/surface/PlanetAppearanceSource.kt` | 外观映射, 色板, 海平面, 云量, 纹理种子, 气体带宽, 风暴, 旧档回退 | 把分型映射到统一渲染配方，缺少身份时保留旧气候预设。 |
 | `app/src/main/java/com/spacetraveler/surface/SurfaceColorizer.kt` | 生物群系, 顶点色, Lambert, 环境光, 距离雾, 天空色, 海陆, 雪线, celestial 色板 | 把光照与大气烘成顶点色：无雾无着色器的平台下唯一的明暗与收边手段；色板与海平面读 `PlanetAppearance` |
 | `app/src/test/java/com/spacetraveler/surface/SurfaceSunPhaseTest.kt` | 太阳相位, 仰角覆盖, 纯函数锁, sun phase, 方位角保持, 天顶退化, 零分配, T3锚点优先 | `SurfaceSunPhase` 的纯函数锁：仰角/方位角换算、天顶与天底退化、`zenithOf` 的两级天顶优先（T3 实际锚点 > 放置时天顶）、`null` 不分配、只改主星方向不动 `direction` |
 | `app/src/main/java/com/spacetraveler/surface/TerrainChunkKey.kt` | 立方球, 六面, 四叉树, 块地址, 块边长, 子块, 面接缝, 稳定键, 方向反查, containing | 地形块的稳定地址与立方球方向映射：卸载重载得到同一块；`containing` 是 `faceDirection` 的逆映射（脚下是哪块） |
@@ -902,7 +925,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/surface/TerrainHeightFieldTest.kt` | 高度回归, 可复现, 振幅上界, 不同种子, 法线单位, 极点, 频率恒定 | 高度场纯函数性质锁：同向同高、有界、法线处处有限、与半径无关 |
 | `app/src/test/java/com/spacetraveler/surface/MillimeterTierTest.kt` | 毫米档回归, 30 m, 0_5 mm, 2 倍余量, 锚点单调, 平方外推, 反解互逆, 档内 1 mm, 掠射 12 倍, 拒绝不夹, 30 mm 可见特征, 读数 | 毫米档算术锁：7 条不变式（I-1…I-7）+ 外推 / 反解互逆 / 非法输入，锁住薄壳让位与可见性判据的数值 |
 | `app/src/test/java/com/spacetraveler/surface/SurfaceDrawDistanceTest.kt` | 视距回归, 10_7 km, 161 m, 100 km 封顶, 545 m, 89_70 度, 85 度不是入口, 接管带单调, 几何平均, 小天体硬切, 1 度弧长, 角差口径, 800 m 角差为零, 1 396 m 上沿, 有大气允许无大气拒绝, 单调包含, 低空两口径一致 | R-T3-3 数值锁 + 2026-12-11 角差口径锁：地球 9 m → 10.71 km、小行星 9 m → 161 m、100 km 上限反解 545 m、85° 不支持、接管带中点几何平均且严格单调、800 m 角差 ≈0、有大气上沿 ≈1 396 m、无大气不被误放开、`canUse ⇒ canKeep ⇒ preload` |
-| `app/src/main/java/com/spacetraveler/math/Icosphere.kt` | icosphere, 二十面体细分, 顶点数, 边长弧度, 边中点复用, 裂缝, 共用球 | 均匀细分球的几何与统计：地形球面代理与星体光球共用一份，顶点数可核预算 |
+| `app/src/main/java/com/spacetraveler/math/Icosphere.kt` | icosphere, 二十面体细分, 顶点数, 边长弧度, 边中点复用, 裂缝, 共用球, 并发缓存 | 均匀细分球的几何与统计：地形球面代理与星体光球共用一份，顶点数可核预算 |
 | `app/src/main/java/com/spacetraveler/math/LinearRgb.kt` | 线性RGB, 颜色, 数乘, 插值, 保持色相, 亮度归一, 雾 | 线性空间颜色类型：乘法调光、插值、按亮度缩放且不偏色，领域层不碰 SDK 颜色 |
 | `app/src/main/java/com/spacetraveler/math/SeededNoise.kt` | 值噪声, fBm, ridged, splitmix64, 种子复现, 格点插值, smoothstep | 确定性哈希与三维噪声基元：同种子同宇宙，供高度场、岩层与星面米粒采样 |
 | `app/src/main/java/com/spacetraveler/star/adapter/StarAdapter.kt` | 星体适配, MeshModel, 圆盘不透明, 写深度, 加法发光, 圆面贴图, 日冕贴图, 吸积盘贴图, 1024 | 星域唯一碰 SDK 的地方：建圆盘 + 日冕板两层网格与材质，程序化生成圆面 / 日冕 / 吸积盘贴图 |
@@ -943,8 +966,8 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/universe/StarColorTest.kt` | 黑体, CIE, 色温单调, 单测 | 恒星颜色（普朗克 × CIE 1931）的单元测试。 |
 | `app/src/main/java/com/spacetraveler/universe/GalaxySkyRadianceSource.kt` | 契约, 换来源, 银道采样, 显示亮度, 子项目积分器, forBake | 天图烘焙只认这一份契约：给银道坐标返回亮度 / 颜色 / 消光，换来源不改出图代码 |
 | `app/src/main/java/com/spacetraveler/universe/GalaxySkySample.kt` | 契约返回值, 面亮度, 红化通道, 消光, 任意单位 | 一条视线的采样结果（亮度 / 颜色 / A_V），描述契约的返回形状 |
-| `app/src/main/java/com/spacetraveler/universe/GalaxySkyTexture.kt` | 等距柱面, 包络, 双线性, 分形噪声, 贴图, 两级分辨率, 天图, 包络耗时 | 把视线积分烘成赤道等距柱面贴图：低分辨率包络放大 + 4 阶球面值噪声。 |
-| `app/src/main/java/com/spacetraveler/universe/GalaxySkyTextureCache.kt` | 后台烘焙, 缓存, 单线程, 预烘, 淘汰, 失败不重试, hasFailed, 调试注入失败, galaxyId, peek, 出图基准 | 程序化天图的后台生成与按星系缓存，供组合根每帧轮询。 |
+| `app/src/main/java/com/spacetraveler/universe/GalaxySkyTexture.kt` | 等距柱面, 包络, 分形噪声, 整数插值, 工作区 | 保留全尺寸像素，复用标准噪声和像素数组，2 倍放大用等价整数插值。 |
+| `app/src/main/java/com/spacetraveler/universe/GalaxySkyTextureCache.kt` | 后台烘焙, 合并, 忙帧让步, 代际, 位图淘汰, 天图复用 | 后台获取星点权重与精确底图，根据代际发布待注册的完整位图。 |
 | `app/src/main/java/com/spacetraveler/universe/NebulaSpectrum.kt` | 发射线, Hα, O III, S II, 高斯展宽, 连续谱, CIE 色度, 星云配色 | 星云的**显示色**：按发射线的波长与相对强度积分出 CIE 色度，而不是按类型手挑一个 tint。 |
 | `app/src/test/java/com/spacetraveler/universe/NebulaSpectrumTest.kt` | 粉紫, 青绿, 血红, 蓝白, 色距, 归一化, 缓存, 顶点色, 回归锁 | 星云颜色（发射线谱 → CIE 色度）的回归锁。 |
 | `app/src/main/java/com/spacetraveler/universe/DeepSkyTileColor.kt` | 烘色, 逐像素色度, 顶点色只给亮度, 共用格不烘色, 星团格, 星系格 | 图集里每一格**该是什么颜色**：把"形状"与"配色"接到同一份规则上。 |
@@ -959,7 +982,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/universe/CenterBodySurfaceTest.kt` | 三类中心天体, 阴影中性, 阴影与盘温无关, 圆面贴图配方, 行星不走真球, 回归锁 | 中心天体表面参数的回归锁：不能画出"长着米粒的黑洞"或"会喷火的中子星"。 |
 | `app/src/main/java/com/spacetraveler/navigation/SystemCruiseState.kt` | 超巡, 船位, AU, 积分, 主星 | 行星系内超巡语义船位（相对主星，AU） |
 | `app/src/main/java/com/spacetraveler/navigation/SystemDeparture.kt` | 离开行星系, 撤场景门槛, 最外轨道四倍, 100AU 地板, 跃迁档一帧, 非有限读数 | 飞出这个行星系的判据：到主星距离超过 `max(最外轨道 × 4, 100 AU)` 即撤下窗外内容 |
-| `app/src/main/java/com/spacetraveler/navigation/SystemSkyFromCruise.kt` | 船位, 半角, 方向, 黄道, 双精度球心, SkyToBodyFrame, 相位基换算, 星向基, 体固转天球, 三轴旋转, 极区滚转 | 由船位计算窗外 SkyBody 表与双精度球心；方向与姿态换算共用 `SkyToBodyFrame` 的三轴，避免方位符号和滚转不一致。 |
+| `app/src/main/java/com/spacetraveler/navigation/SystemSkyFromCruise.kt` | 船位, 半角, 方向, 黄道, 双精度球心, SkyToBodyFrame, 批量投影基, 相位基换算, 星向基, 体固转天球, 三轴旋转, 极区滚转 | 由船位计算窗外 SkyBody 表与双精度球心；方向与姿态换算共用 `SkyToBodyFrame` 的三轴，避免方位符号和滚转不一致。 |
 | `app/src/main/java/com/spacetraveler/navigation/SystemBodyOrbitProbe.kt` | 轨道探针, 锁定天体位置, 半长轴, 残差, 在轨道上, 偏离轨道, 多星跳过, 质量相当 | 锁定天体轨道探针（纯函数）：把画面用的位置（`SystemSkyFromCruise`）与行星系的半长轴对账，给残差 AU / 米与三档判定；中心天体与质量相当的多星系统跳过判定并说明原因 |
 | `app/src/main/java/com/spacetraveler/universe/ArrivalBodyPreload.kt` | 预加载, 后台, 落点, 门控, Ready, 超时提升 Failed, 15 秒上限, 唯一状态出口 | 跃迁抵达前落点天体后台预加载；`Loading` 超 15 s 在 `stateOf()` 里提升为 `Failed` 并放行门 1 |
 | `app/src/main/java/com/spacetraveler/warp/WarpExitBeacon.kt` | 信标, 光斑, 像素, 退出窗口 | 跃迁 10 秒窗口期目标信标时间线 |
@@ -1034,7 +1057,8 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/main/java/com/spacetraveler/universe/adapter/UniverseWorldDecorator.kt` | 舷窗世界建好就回调, 挂实体, 注销, undecorate, 不反向依赖, 后建的世界补挂 | 「宇宙世界的附加层」：每建好一个舷窗 Portal 世界就往里挂一次实体、世界被删时对称注销，让舷窗模块不认识具体功能层（BUG-0027） |
 | `app/src/test/java/com/spacetraveler/window/render/PortholeFaceSideTest.kt` | 视线侧, 消抖 2 cm, 抖动序列, 边界归属, 房间侧, 背面玻璃, 5 例 | 舷窗"从哪一侧看"的判定契约（纯函数）：按法线符号分侧、窗面附近抖动不换侧、越过消抖带必须换、回程对称 |
 | `app/src/test/java/com/spacetraveler/window/render/PortholeBuildQueueTest.kt` | 分帧建窗单测, 先进先出, 同 id 最新, 只留存活, 删窗不再建, 快速换墙 | 7 条队列回归，含首次绘制前移动与失效记录淘汰（BUG-0049、BUG-0414） |
-| `app/src/test/java/com/spacetraveler/window/render/WindowMeshTransferTest.kt` | 回舱网格单测, 几何变动, 绕序, 失效资源 | 核对窗号、面和框的区分、几何快照、绕序变化与资源释放。 |
+| `app/src/test/java/com/spacetraveler/window/render/WindowMeshTransferTest.kt` | 回舱网格单测, 几何变动, 绕序, 通道, 写入失败, 压力回收 | 验证几何快照、通道匹配、独占交接、写入失败与迟到资源只释放一次。 |
+| `app/src/test/java/com/spacetraveler/window/render/InitialWindowMeshesTest.kt` | 首窗单测, 连续轮询, 样式变更, 锚点, 销毁, 半成品回收 | 检查未完成时轮询不会等待，过期任务与部分创建失败会释放资源，接收时使用完整几何。 |
 | `app/src/test/java/com/spacetraveler/porthole/DynamicSkyMeshTest.kt` | 遮罩色序, 颜色打包, RGBA8 | 校验红移和蓝移的通道顺序与不透明度。 |
 | `app/src/test/java/com/spacetraveler/window/render/PortholeFaceMaterialKeyTest.kt` | 材质键, 缓存键, 星空键, 玻璃键, 背面, 离墙, 虚拟, 回程不恢复, 休眠键, 4 例 | 窗面材质键的映射锁（纯函数）：房间侧与背面必须算出不同键、背面与离墙共用玻璃键、离墙键与观察侧无关、休眠键等于玻璃键且不等于活跃键（BUG-0030） |
 | `app/src/test/java/com/spacetraveler/navsphere/NavSphereLayerVisibilityTest.kt` | hud hide, 锚点模型, 可见性, 门控, reticle, escapeRing, 圈的四元数等于天球旋转 | 导航球三层可见性门控的锁（BUG-0025）：`hud hide` 不能藏锚点模型；圈必须按 `skyRotation` 摆（BUG-0034） |
@@ -1078,10 +1102,11 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/window/activity/EyeTrustGateTest.kt` | 首帧可信也数满, 下降沿不等, 毛刺重数, 稳态不掉档, 时钟回拨, NaN 时钟, 复位, 时长可注入 | 眼位闸门不对称防抖的锁：两个方向的延迟必须相反（下降沿 0 延迟、上升沿数满），写反了不会崩只会偶发闪一下，所以两个方向都单独钉住 |
 | `app/src/main/java/com/spacetraveler/navigation/OrbitRingRefresh.kt` | 轨道线重建, 相对位移千分之零点五, 锁定行星变化, 绝对阈值不成立, 逐条账本, 每帧八条太贵, 帧数下限四帧, 低帧率不再每帧重建 | 轨道线**要不要重建**的唯一判据：船位相对位移超过一个像素对应的比例**且**距上次重建满 4 帧（换锁定绕开帧门控），才重建；时间/位移判据在低帧率下会恒真，必须并联帧数下限（BUG-0065）；判定与记账在同一方法里，调用方不许提前记账 |
 | `app/src/main/java/com/spacetraveler/navigation/SolarSystemOpening.kt` | 开局位置, 轨道外侧, 黄道面上方七十AU, 水平半径七十AU, 船头朝太阳, 绕太阳的椭圆, 海王星外侧, 确定性相位 | 开局摆位：太阳系里、水平半径 70 AU（海王星轨道外侧）、黄道面上方 70 AU、船头朝太阳。八条轨道从这里看是绕太阳的闭合曲线，并且穿过各自的行星 |
-| `app/src/main/java/com/spacetraveler/navigation/SystemOrbitRings.kt` | 天文尺度投影, 半长轴, 投影弦高, 远景折角, 近弧细分, 交汇覆盖率, 小行星带, 软边, 侧视 | 按船位和半长轴投影闭合轨道，初采 12–128 段，贴近时加密。为尘带生成共用方位的径向采样行及共面薄带。 |
-| `app/src/main/java/com/spacetraveler/universe/adapter/OrbitRingMesh.kt` | 轨道线, 接点共享, 切向偏移, 常量角宽, 锁定, 六组, 空组收起, 尘带, 半透明, 视界线 | 将轨道相邻段连成共享顶点的细线，保留锁定线宽和断口。有带时末组连接径向采样行，限制颜色和透明度。另提供闭合视界线。 |
+| `app/src/main/java/com/spacetraveler/navigation/SystemOrbitRings.kt` | 天文尺度投影, 批量投影基, 半长轴, 投影弦高, 远景折角, 近弧细分, 交汇覆盖率, 小行星带, 软边, 侧视 | 按船位和半长轴投影闭合轨道，初采 12–128 段，贴近时加密。为尘带生成共用方位的径向采样行及共面薄带。 |
+| `app/src/main/java/com/spacetraveler/universe/adapter/OrbitRingMesh.kt` | 轨道线, 接点共享, 切向偏移, 常量角宽, 锁定, 六组, 动态顶点缓冲, 空组收起, 尘带, 半透明, 视界线 | 将轨道相邻段连成共享顶点的细线，保留锁定线宽和断口。有带时末组连接径向采样行，限制颜色和透明度。另提供闭合视界线。 |
 | `app/src/test/java/com/spacetraveler/universe/ClosedSkyLineMeshTest.kt` | 闭合细线单测, 最后一段接上, 角偏移等于半角, 与球半径无关, 顶点色恒一, 丢段阈值六十段, 重复方向, 退化输入 | 世界视界线（闭合细线）的网格锁：段数 = 方向数（漏闭合会少一段）、每颗顶点的角偏移恒等于线宽半角且与天球半径无关、顶点色无渐隐、少于 60 段整圈会被 6° 丢段阈值吃掉、退化输入返回空网格 |
-| `app/src/main/java/com/spacetraveler/universe/SolarSystem.kt` | 太阳系预设, 手写八行星, 观测半长轴, 太阳 G2V, 中文名, 玩家能核对, 程序化宇宙查得到 | 太阳系样本系统（ID `Sol`）：太阳 + 8 大行星的观测半长轴，是"行星系内导航系统"唯一能被玩家独立核对的数据源 |
+| `app/src/test/java/com/spacetraveler/universe/OrbitRingBufferTest.kt` | 轨道流, 拓扑变化, 尘带透明度, 数组复用, 绕序 | 对照轨道动态流与完整模型的位置、索引、颜色及 UV，覆盖断口与缩短。 |
+| `app/src/main/java/com/spacetraveler/universe/SolarSystem.kt` | 太阳系目录, 八大行星, 矮行星, 月球, 观测数据, 稳定目录键 | 构造太阳系、13 颗行星及矮行星与月球的物理记录和指定外观。 |
 | `app/src/test/java/com/spacetraveler/navigation/SystemOrbitRingsTest.kt` | 首尾闭合, 穿过自己的行星, 绕太阳的闭合曲线, 外侧视点, 锁定零点一八度, 贴轨亮度归零, 重合归一, 门控两种触发, 帧数下限四帧 | 轨道线投影的回归锁：闭合 / 穿球 / 开局外侧时绕太阳成圈 / 常量角宽 / 贴轨归零 / 内侧重合归一 / 门控只在位移或锁定变化时放行 / 低帧率下连续大位移也要等满 4 帧 |
 | `app/src/test/java/com/spacetraveler/navigation/OuterSolarView.kt` | 黄道外, 远景, 轨道线, 小行星带, 观测位置 | 为轨道和小行星带测试提供独立于出生点的固定观察条件。 |
 | `app/src/test/java/com/spacetraveler/universe/CelestialSystemSourceTest.kt` | 真实来源认领, 地球 1 AU, 不随种子变, 程序化兜底, 同 id 同种子, 换种子, 跨语言种子, 未认领返回空 | 来源注册表与天体种子派生的数值锁：真实天体不被生成器覆盖、确定性、种子可跨语言复算 |
@@ -1164,10 +1189,10 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/universe/GalaxyDistanceChartTest.kt` | galaxy · chart · test · 距离测试图 · 包围盒 · 距离表 | 「距离测试图」的几何回归锁：顶点/索引比例、每块板在自己的距离平面上、等张角、包围盒覆盖、距离表布局与读数。 |
 | `app/src/main/java/com/spacetraveler/universe/adapter/GalaxyModelMesh.kt` | 星点, 星系盘面, 近云, 透镜, 拖迹 | 组装星点和盘面网格，统一星点与云层投影，限制独立星点的大小。 |
 | `app/src/main/java/com/spacetraveler/universe/adapter/GalaxyModelProbe.kt` | galaxy · model · probe · 一次性视觉探针 · universe | P2 的一次性视觉探针：把 [GalaxyModelRig] 建出来的星系 3D 模型摆在眼睛正前方。 |
-| `app/src/main/java/com/spacetraveler/universe/adapter/GalaxyModelRig.kt` | 星系, 资源上传, 分帧装配, 视差, 加法混合 | 管理纹理、网格、材质和实体，按层摆位并控制曝光、拖迹与资源释放。 |
+| `app/src/main/java/com/spacetraveler/universe/adapter/GalaxyModelRig.kt` | 星系, 资源上传, 分帧装配, 视差, 加法混合 | 共享星点模型配方与资源上传，区分离场单层和逼近多层的实体装配。 |
 | `app/src/main/java/com/spacetraveler/galaxy/GalaxyDiskProperties.kt` | galaxy · disk · properties · 15 个 float 端口 · 配方归一化 · 端口顺序 | 把星系配方折成 `galaxyDisk(...)` 的 15 个 float 端口值；端口顺序必须与 `.usda` / GLSL 形参一致，写错一位不报错、只画错盘 |
 | `app/src/main/java/com/spacetraveler/universe/adapter/GalaxyDiskShader.kt` | galaxy · disk · shader · ShaderGraphMaterial · 吸附 · 加法混合 · debugMode · 单位四边形 | 星系底盘改由片元着色器现画的那一层：`AssetBundle` → `ShaderGraphMaterial` → 单位四边形实体，把配方写成材质参数，并按 `ADD` 混合 |
-| `app/src/main/java/com/spacetraveler/universe/adapter/GalaxyModelView.kt` | 离别, 调试, 着色器, 盘面, 回退 | 协调离别和调试视图的点云与盘面，选择着色器或 CPU 贴片。 |
+| `app/src/main/java/com/spacetraveler/universe/adapter/GalaxyModelView.kt` | 离场, 调试, 着色器, 盘面, 回退 | 协调离场和调试模型的星点与底盘，在场景线程完成材质与实体绑定。 |
 | `app/src/test/java/com/spacetraveler/galaxy/GalaxyDiskPropertiesTest.kt` | galaxy · disk · properties · test · 端口顺序 · 归一化 · 轴比 | 端口映射的回归锁：15 个量都落在合法区间、同一配方稳定、`axisRatio` 与星点网格共用同一个值 |
 | `app/src/main/java/com/spacetraveler/universe/GalaxyModelRecipe.kt` | 配方, 稳定 id, 同 id 同星系, 生成参数, 纯函数 | 星系稳定 id → **星系配方**（`GalaxyBake` / `GalaxyCloudBuilder` 的输入） |
 | `app/src/main/java/com/spacetraveler/universe/adapter/WarpApproachRig.kt` | 逼近, 星系, 星系团, 停靠, 分帧, 换目标 | 在后台准备逼近资源，分帧装配，再用抵达时钟控制窗外各层并清理过期资源。 |
@@ -1181,12 +1206,18 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/galaxy/InteriorSkyRadianceTest.kt` | Leinert 锚点, 底光标定, 带极对比度, 显示亮度, 单调, 可复现 | 可出图内部天图的回归锁：北银极落在 23.83 锚点、极区压暗到能看出带（带 : 极 ≥ 3）、颜色与消光有限 |
 | `app/src/main/java/com/spacetraveler/warp/WarpApproachPlanner.kt` | 逼近调度, 减速剖面, 线性降速, 触发视界, 越界档上限, 时间预算, 降档候选 | **逼近节奏的唯一纯函数**：`v = 2·D/T` 闭环（`p = 2` ⇒ 速度线性降到 0，`p = 1` 是永不变速的中性解）、`T_transit` 10–100 s / `T_perf` 5–10 s 按种子可复现、触发视界 `v_cap × 总预算 ÷ p`（接管瞬间速度连续）、越界档上限取"本段距离允许的最高速"、降档候选只限跃迁档 |
 | `app/src/test/java/com/spacetraveler/warp/WarpApproachPlannerTest.kt` | 预算区间, 线性减速, 视界连续, 降档序列, 顶档远航, 速度掉到一成, 种子复现 | 逼近调度的纯函数锁：预算种子可复现、`p = 2` 下线速度递减到 0、接管瞬间要求速度正好等于上限、降档序列逐档下降且只在跃迁档之间、顶档远航段必须真的降到一成以下（BUG-0106 的回归锁） |
-| `app/src/main/java/com/spacetraveler/galaxy/GalacticOdometry.kt` | 星系内位移, 观察者积分, 半径桶, 高度夹紧, 方位角累加, 重烘阈值, kpc | 把"这一帧飞了多远 + 朝哪走"积分成**星系盘内观察者**（半径 / 高度 / 相对进入点的累计方位角）；阈值 0.30 / 0.40 kpc 判重烘，高度读数夹在 ±4.2 kpc |
-| `app/src/main/java/com/spacetraveler/universe/GalaxySkyBakeOrder.kt` | 烘焙订单, 缓存键, 位置桶, 观察者参数, 进入点 | 一次天图烘焙的**订单**：键（星系 + 半径桶 + 高度桶）与观察者参数绑在一起，避免"请求 A 桶、命中 B 桶" |
-| `app/src/main/java/com/spacetraveler/universe/SkyFollow.kt` | 天球跟随, 偏航角, 每帧推进, 节流, 待烘槽, 里程差分, onDropped, 窗外键置空 | **天球跟随的决策层**：里程差分 → 位移 → 偏航角（负方位角）与重烘订单；待烘槽占着不再排单（兜底 900 帧）；天图改黑底后 `onDropped` 让读数不再声称窗外有那张图 |
-| `app/src/test/java/com/spacetraveler/galaxy/GalacticOdometryTest.kt` | 径向阈值, 切向不重烘, 纵向阈值, 小盘夹紧, 方位角跨 ±180°, 坏数, 盘外边界 | 积分器的纯函数锁：0.29 kpc 不重烘 / 0.33 kpc 重烘、切向只改方位角、小盘星系进入点不被夹掉、非有限里程不位移；边界 = max(1.30R, 进入点×1.20)，判据用**未夹紧**半径（夹紧值永远不越界） |
-| `app/src/test/java/com/spacetraveler/universe/SkyFollowTest.kt` | 进入点键, 基线幂等, 偏航符号, 就绪才换图, 节流, 高度夹紧 | 跟随决策层的锁：进入点键与抵达图一致、切向只改偏航、待烘没换上时不许追加订单、高度夹住后桶号不再变 |
-| `app/src/main/java/com/spacetraveler/universe/adapter/GalaxyDepartureRig.kt` | galaxy · departure · rig · 模型一侧 · 星系离别 · universe | 星系离别的**模型一侧**：一件**独立**模型（不与逼近共用实体，避免可见性双写）+ 后台烘焙 + 方位第一帧钉死（眼 → 最大舷窗），把 `GalaxyDepartureTimeline` 的每帧参数落成场景实体 |
+| `app/src/main/java/com/spacetraveler/galaxy/GalacticOdometry.kt` | 盘内位移, 边界, 原始半径, 夹紧, 旋涡阈值, 环绕 | 共用盘内积分和采样距离，独立保留原始位置及出界半径。 |
+| `app/src/main/java/com/spacetraveler/universe/GalaxySkyBakeOrder.kt` | 订单, 采样格点, 方位, 烘焙键 | 把相同采样格点的键和实际积分参数绑定。 |
+| `app/src/main/java/com/spacetraveler/universe/SkyFollow.kt` | 天球跟随, 偏航, 折返, 迟到, 补单, 太阳附近 | 按已绑订单判定半径、高度与方位变化，只在任务丢失时超时重排。 |
+| `app/src/main/java/com/spacetraveler/tablet/GalaxyFlightTrack.kt` | 星系边界, 里程, 航段, 落点, 读档, 预览 | 连接飞行地址和盘内积分，跨星系时隔离里程与预览。 |
+| `app/src/main/java/com/spacetraveler/universe/GalaxySkyPlacement.kt` | 星图盘面, 银极, 太阳系, 恒星系偏移, 赤道基 | 以星图法线建立盘面基并把恒星系落点转换成观察点。 |
+| `app/src/main/java/com/spacetraveler/universe/SkyTextureHistory.kt` | 纹理驻留, 回访, 所有权, 淘汰, 关闭 | 管理换下的两张天空纹理，回访转移所有权，超限或拆台时释放。 |
+| `app/src/test/java/com/spacetraveler/universe/GalaxyFlightTrackTest.kt` | 读档, 盘内航段, 太阳系, 舷窗, 极轴 | 校验落点、航段、归家和星点与天球的旋转顺序。 |
+| `app/src/test/java/com/spacetraveler/universe/SkyBakeQualityTest.kt` | 整图对照, 亮度差, 暖机, 缓存, 环缝 | 测量完整像素路径并逐像素验证插值，检查历史纹理的释放次数。 |
+| `app/src/test/java/com/spacetraveler/universe/SkyDetailCacheTest.kt` | 逐像素, 星点权重, 位置键, 备份, 重启 | 比较原图和复访结果，检查工作区独立性与星点选格。 |
+| `app/src/test/java/com/spacetraveler/galaxy/GalacticOdometryTest.kt` | 原始半径, 非零方位, 夹紧, 环绕, 边界 | 覆盖位移积分、采样阈值、穿盘与盘外边界。 |
+| `app/src/test/java/com/spacetraveler/universe/SkyFollowTest.kt` | 折返, 停船, 同键淘汰, 慢烘焙, 四分之一圈 | 锁定迟到补单、连续绕行、超时与绑定后去重。 |
+| `app/src/main/java/com/spacetraveler/universe/adapter/GalaxyDepartureRig.kt` | 星系离场, 离别, 后台上传, 过期回收 | 按目标异步准备星系点云、网格和纹理，控制船尾模型退远与隐藏。 |
 | `app/src/main/java/com/spacetraveler/universe/adapter/GalaxyModelBake.kt` | 星系烘焙, 透镜, 星点预算, 轴心, 拖迹 | 按同一星系配方为逼近准备分层网格和云图，为离别和调试准备盘面与点云。 |
 | `app/src/main/java/com/spacetraveler/warp/GalaxyDepartureTimeline.kt` | galaxy · departure · timeline · 纯数据 · 渲染层照着摆 · warp | 星系离别时间线（纯函数）：距离**等比**增长（每秒 ×3.73，14 m / 24.2° → 10.1 km / 0.034°），输出距离 / 角径 / 像素 / 可见性；不进飞行状态 |
 | `app/src/test/java/com/spacetraveler/warp/GalaxyDepartureTimelineTest.kt` | galaxy · departure · timeline · test · 远离 · 缩小 | 星系离别时间线的锁（需求 1b：远离 → 缩小 → 像素点大小消失）。 |
@@ -1259,7 +1290,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/universe/BlackHoleTestSystemTest.kt` | 黑洞测试行星系, 伴生天体自发光, 无昼夜相位, 可锁定不可着陆, 白矮星映射, bh 命名 | 阶段 3 `BlackHoleTestSystem` 的单测：黑洞中心残留 3 M☉、伴生天体按序为中子星/白矮星、窗外伴生是自发光点且不被抵近距离放大、可锁定不可着陆、伴生命名走 B/C 惯例 |
 | `app/src/test/java/com/spacetraveler/universe/PlanetRingsTest.kt` | 有环行星映射, 土星环, 天王星环, 其余无环, 映射锁 | `PlanetRings` 的**有环行星映射锁**（阶段 2.4）：土星 / 天王星有环、其余行星无环、环规格只对太阳系生效 |
 | `app/src/test/java/com/spacetraveler/universe/BodyPositionContractTest.kt` | 运行时中心, 半长轴, 黄道面, 方位不重合, 贴地量纲, 月球并置, 伴星方位 | 天体**运行时位置**与**贴地可达性**的契约锁（太阳系 13 颗 + 月球 + 黑洞测试系伴星）：中心距离 = 半长轴、方位两两相差 >10°、按"方向 ×（最低带 + 5 m）"摆位后反算离地 = 5 m（量纲错会直接失败） |
-| `app/src/main/java/com/spacetraveler/surface/GroundSkyPalette.kt` | 白昼色, 气候档, 雾气同源, 线性光, 穹顶色, 临边雾 | 地面天空（地平线以上那一片）的**白昼色**，按气候档给（线性光，0–1）；地面雾、天空穹顶、T2 临边雾三处共用同一份，避免"天上暖、边上蓝"。 |
+| `app/src/main/java/com/spacetraveler/surface/GroundSkyPalette.kt` | 白昼色, 气候档, 雾气同源, 线性光, 穹顶色, 临边雾, 天体大气色 | 地面雾、天空穹顶和临边散射共用线性光白昼色，优先取天体的散射参数。 |
 | `app/src/test/java/com/spacetraveler/surface/GroundSkyPaletteTest.kt` | 气候档, 白昼色, 暖冷序, 火星尘色, 线性光 | 锁"地面天空色按气候档取"的纯函数：火星偏暖、类地偏冷、无大气近黑，并防 2026-11-18 那次"火星地面被染青绿"的回归。 |
 | `app/src/main/java/com/spacetraveler/surface/SurfaceSky.kt` | 窗面天空, 高度衰减, 标高8500, Rayleigh, Mie, 斜程, 地平线亮带, 尘霾偏色, 指数光学厚度, 太空黑, 与GLSL逐值镜像, BUG-0137 | GPU 窗面天空模型（`planetSurface.glsl` / `planetSurfaceLite.glsl` 的 `psSky` v2）的 Kotlin 镜像：辐亮度 ∝ `exp(−h/8500)` × 斜程 `1/max(cosθ,0.03)`，Rayleigh + Henyey-Greenstein 相位，`1−exp(−L)` 曝光；常量与两份 GLSL 的 `PS_SKY_*` **逐值相同**（只改一侧测试立刻红） |
 | `app/src/test/java/com/spacetraveler/surface/SurfaceSkyTest.kt` | 常量镜像锁, 行为锁, 60公里太空黑, 单调下降, 地平线比天顶亮, 昼夜, 火星偏暖, 恒亮占位不许回来, BUG-0137 | [SurfaceSky]（GPU 窗面天空 v2）的**常量镜像锁**与**行为锁**：解析两份 GLSL 的 `PS_SKY_*` 与 Kotlin 逐值比对，并锁住「60 km 天顶 < 0.02」「地面 ≥5×20 km」「0–60 km 单调」「地面天顶蓝>绿>红」「地平线 > 天顶」「夜间 0.005–0.05」「尘霾把天空染暖」；结构锁要求两份着色器都收 `eyeAltitudeM`、三处调用都传、v1 的 `mix(vec3(0.62,…))` 不许回来 |
@@ -1290,16 +1321,18 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/math/PhaseBasisTest.kt` | 相位基自检, 正交右手, 观察者正对, 极点退化, 三轴顺序 | 相位基的回归锁：三轴正交右手、观察者方向落在 outward、退化输入不崩 |
 | `app/src/test/java/com/spacetraveler/math/SkyToBodyFrameTest.kt` | 换系往返恒等, 抵近方向不变, 经度镜像, 相位基同号, 撒哈拉不落到太平洋, BUG-0149 | 天球系 ↔ 天体固定系的回归锁：往返恒等、抵近方向在两个系里指同一处、相位基换系后仍正交、$23°N 10°E$ 不会被映到西半球 |
 | `app/src/test/java/com/spacetraveler/universe/EarthDiscRefreshPolicyTest.kt` | 重烘阈值, 小角度不重烘, 转够才重烘, 退化相位, 重烘判据 | 圆面重烘时机判据的回归锁：转得不够不烘、转够必烘、病态输入返回不烘 |
+| `app/src/test/java/com/spacetraveler/universe/DiscAtlasHistoryTest.kt` | 图集回归, 云量变化, 旋转, 纹素容差, 领取, 释放 | 验证匹配精度、最近使用顺序与清理时的所有权。 |
 | `app/src/test/java/com/spacetraveler/surface/CloudFieldVolumeTest.kt` | 体积云, 垂直剖面, 云带上下沿为零, 跨层连续, 体积密度只在云带内, 三档步数浓淡一致, 面积平均, 顶点插值偏差 p99, 面积平均不改云量, 云带区间零长度, BUG-0156 | 体积云与顶点面积平均的纯函数锁：剖面在 2 / 13 km 为 0 且逐层连续、密度只在云带内非零、5 / 8 / 16 三档步进的不透明度差 < 0.12、顶点色面积平均把插值偏差 p99 压到 0.10（判据 < 0.20 且 < 旧值一半）且不改变整体云量 |
 | `app/src/main/java/com/spacetraveler/debug/probe/surface/SurfaceSunPhase.kt` | 太阳相位, 当地天顶, 仰角覆盖, 方位不动, 贴地取证, T3锚点优先, zenithOf, 投影扣天顶 | 贴地取证的**太阳相位覆盖**：把主星方向相对**当地天顶**的仰角换成给定值、方位角保持不变；`zenithOf(t3Anchor, placement)` 让 **T3 实际锚点方向**优先于调试摆位写入的天顶（BUG-0150 复发），缺省退回旧常量 `(0,0,−1)` |
 | `app/src/main/java/com/spacetraveler/math/AstronomicalUnit.kt` | astronomical · unit · 定义值 · math | 天文单位的换算常数（IAU 2012 定义值）。 |
 | `app/src/main/java/com/spacetraveler/math/WindowViewport.kt` | window · viewport · Stage 坐标 · 一扇舷窗 · 坐标 · math | 一扇舷窗在 **Stage 坐标**里的平面位姿（米）。 |
-| `app/src/main/java/com/spacetraveler/planet/BodyScale.kt` | body · scale · 真实尺度与表面参数 · 一颗天体 · 整个 · 降落 | 一颗天体的**真实尺度与表面参数**，是整个"降落 / 地表"功能的唯一真值（`design/landing-and-… |
+| `app/src/main/java/com/spacetraveler/planet/BodyScale.kt` | 尺度, 半径, 重力, 气候, 旧地形种子, 外观身份, 图集缓存键 | 传递真实天体尺度和地形参数，分开提供外观采样种子与原有资产键。 |
 | `app/src/main/java/com/spacetraveler/planet/LandingVisualProfile.kt` | landing · visual · profile · 降落近域 · 一个天体 · 阶段 | 一个天体在**降落近域**里按哪套规则被对待（阶段 L0）。 |
 | `app/src/main/java/com/spacetraveler/planet/LandingPermission.kt` | 登陆许可, 天体类别, 主分支只开放类地行星, 代码常量, 用户不可见, BODY_NOT_PERMITTED, lab 分支 | 天体**登陆许可**：这一版允许降落并进入近域的天体类别集合（唯一开关，代码常量）。 |
 | `app/src/test/java/com/spacetraveler/planet/LandingPermissionTest.kt` | 登陆许可锁, 只开放类地行星, 四类拒绝, 类别映射, 读数 | 登陆许可的**产品口径锁**：主分支必须只有类地行星，关闭集与类别映射逐项断言。 |
 | `app/src/main/java/com/spacetraveler/planet/PlanetSurfaceKind.kt` | planet · surface · kind · 表面类别 · 有没有固体地表 · 有没有云顶 | 一颗行星用哪种**表面类别**：有没有固体地表、有没有云顶。 |
-| `app/src/main/java/com/spacetraveler/planet/SurfaceClimate.kt` | surface · climate · 气候档 · 一颗岩石天体 · 色板 · 海平面 | 一颗岩石天体的**气候档**：决定它该用哪一套表面外观（色板 / 海平面 / 云量 / 大气色）。 |
+| `app/src/main/java/com/spacetraveler/planet/SurfaceClimate.kt` | 气候, 海平面, 大气, 临边散射, LimbScattering, 云量, 薄霾, 色调 | 表面气候决定海平面与云层，另列九种可见大气散射参数。 |
+| `app/src/main/java/com/spacetraveler/planet/SurfaceStyle.kt` | 外观身份, 目录来源, 推断, 冰面, 熔岩, 28 类, 五段色板, 纹理种子 | 定义视觉环境和 28 类行星色板，按完整路径计算 64 位外观种子并保留原资产键。 |
 | `app/src/main/java/com/spacetraveler/planet/AtmosphereProfile.kt` | 大气剖面, 理想气体, 标高, H = RT/μg, 光学厚度, Rayleigh, 尘霾, Mie, 云壳高度, 按重力插值, 地球 火星 金星, 来源可追溯 | 逐天体大气剖面（`P2-B6`，领域层纯数据）：成分 / 温度 / 重力 / 标高 / `τR(G/B)` / `τM` / `mieG` / 云壳上下沿 / 云量 / 来源；`of(body)` 按气候档取原型再按**该天体重力**缩放标高与光学厚度、按 `H` 缩放云壳 |
 | `app/src/test/java/com/spacetraveler/planet/AtmosphereProfileTest.kt` | 标高对公开值, 地球 8.4 km, 火星 10.8 km, 金星 16 km, 重力反比, 云壳按 H 缩放, 无大气为零, 来源非空 | 大气剖面的纯函数事实锁（7 例）：三个原型的标高与公开值差 ≤ 5%，`H ∝ 1/g`、`τ ∝ 1/g`、云壳 ∝ `H`，来源字段可追溯 |
 | `app/src/main/java/com/spacetraveler/porthole/ProxyBodies.kt` | 行星代理, 网格缓存, 跨窗共用, 淡入淡出, 换带, icosphere, 代理来源 | 行星球面代理（T1）的网格缓存与跨带淡入淡出状态：同一颗天体的 icosphere 在所有窗之间共用一份 GPU 资源。 |
@@ -1323,9 +1356,12 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/surface/PlanetQuadBoundsTest.kt` | 窗面四边形, 行星地表, 盒心必须在原点, 关于原点对称, 包住单位四边形, 深度半尺寸为正, BUG-0118, fragPos, 对象空间原点 | [BUG-0164 §12] 回归锁：行星窗面四边形的盒心必须是 `Vector3.ZERO`；盒心参与对象空间原点（`fragPos`），非对称盒会让地表采样整体偏移 |
 | `app/src/test/java/com/spacetraveler/porthole/AtmosphereDomeBoundsTest.kt` | 天穹包围盒, 盒心必须在原点, 包住每个顶点, 云穹顶共用盒函数, 退化盒, BUG-0164, 旋转后整层消失 | [BUG-0164] 回归锁：`BoundingBox(中心, 半尺寸)` 的盒心必须是 `Vector3.ZERO`（只查「盒包住原点」会漏判，错盒边界恰好穿过原点），并锁住天穹 / 云穹顶的每个顶点都被包住 |
 | `app/src/test/java/com/spacetraveler/porthole/ProxyBodyClaimTest.kt` | 天体认领回归锁, 母星系认同名, 生成行星系按 bodyId, 旧口径必落空, 没有这一颗, 老快照退回比名, BUG-0180 | `proxyBodyClaimOf` 的回归锁：先断言"只比 label 必落空"再断言新口径成功，修前必红 |
+| `app/src/test/java/com/spacetraveler/porthole/CruiseBodyCacheTest.kt` | 同名换系, 重置计时, 取消锁定, 忙时重试, 预取优先级 | 验证实例失效与锁定预取的时序。 |
+| `app/src/test/java/com/spacetraveler/porthole/PlanetProxyPreparationTest.kt` | 慢采样, 在途合并, 换系, 旧结果, 锥外, 同档光照, 细分隔离 | 核对预取不提前显示，同档光向或体固朝向改变也不接收旧采样。 |
 | `app/src/main/java/com/spacetraveler/surface/SurfaceQuadCoverage.kt` | 覆盖角, 窗角, 圆面铺满, 假天空, 接管角, 偏心 | 判定逐像素窗面四边形能否安全接管远处天体：圆面铺满整窗才接管，否则窗角会糊掉星空 |
 | `app/src/test/java/com/spacetraveler/surface/SurfaceQuadCoverageTest.kt` | 覆盖角, 窗角, 铺满, 退化, 偏心 | 锁住覆盖判据的几何边界，含眼贴窗面这类退化输入 |
-| `app/src/main/java/com/spacetraveler/surface/adapter/PlanetLimbHalo.kt` | 临边光晕, 大气外圈, 剪影以外, 加法圆环, 1.16 倍半径, hazeColor 乘 0.55, 白环黑底贴图, 有大气才有, 圆面附属件 | 圆面外圈的临边大气光晕（外部观察视角）：一张 256² 的径向渐变圆环贴图 + `BlendingMode.ADD`，位置 / 尺寸 / 显隐由 `PlanetSurfaceShaderSurface` 转发，与圆面在剪影处严格重合 |
+| `app/src/main/java/com/spacetraveler/surface/adapter/PlanetLimbHalo.kt` | 临边光晕, 大气外圈, 剪影以外, 加法圆环, 向阳侧, 散射强度, 贴图, 圆面附属件, 显隐去重 | 使用 256² 渐变贴图模拟受光侧较亮的临边散射，强度和颜色由天体提供，圆面负责摆位和显隐。 |
+| `app/src/main/java/com/spacetraveler/surface/adapter/SkyDiscPreload.kt` | 行星圆面, 临边光晕, 环纹理, 预加载, 世界隔离 | 在后台按世界准备可共享的只读几何与环纹理，首显未就绪时保留逐件创建路径。 |
 | `app/src/main/java/com/spacetraveler/surface/adapter/DiscSpan.kt` | 圆面停放, 临边光晕, 隐藏缩放, 飞越残影 | 隐藏时把圆面与光晕缩到毫米级，显示时恢复直径。 |
 | `app/src/test/java/com/spacetraveler/surface/adapter/PlanetLimbHaloTest.kt` | 径向分布, 剪影以内不发光, 贴边满强度, 外径归零, 单调不增, 中点 0.5, 内侧羽化, NaN | [PlanetLimbHalo] 的纯函数锁：`limbHaloGlow` 在剪影内 0、贴边 1、1.16 R 处 0、跨剪影连续 |
 | `app/src/main/java/com/spacetraveler/surface/SkyOptics.kt` | 天空光学修正, 臭氧吸收, Chappuis, airMass 夹取, 多次散射补偿, 阴天压暗, 去饱和, 云量耦合, 上限26%38%12%, W7 | 天空的**光学修正项**（纯函数）：臭氧透射 `exp(−τ·airMass)`、多次散射增益（1 + 12% 封顶、三通道同乘不改色相）、阴天压暗与去饱和（26% / 38%，只由云量驱动）；不改散射模型本身，只乘在 `AtmosphericSky` 的结果上 |
@@ -1403,6 +1439,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/window/session/StackPlacementTest.kt` | stack · placement · test · 步进 0.18 · 窄墙夹取 · 重合返回 null · 悬浮不夹 | 叠加落点与墙面夹取的规则锁（缺口 #31 下半：「叠到上限时不越界」）。 |
 | `app/src/main/java/com/spacetraveler/room/HostSurfaceRules.kt` | 承载面准入, 门不当墙, 窗不当墙, 坡面阈值, 45度, 桌面不承载, 床面不承载, 地板基准, 最低地板, 天花板净高, 方位分档, 拒绝原因 | 承载面准入的唯一判定源：语义白名单、45° 倾角分界、高度相对最低地板，门 / 窗 / 坡面 / 桌面床面各给出拒绝原因（纯函数，零 SDK） |
 | `app/src/main/java/com/spacetraveler/room/StableRoom.kt` | 房间, 稳定性, 瞬时变化, 墙面 | 独立筛选各观测对象的稳定状态，防止瞬时变化造成墙面误删。 |
+| `app/src/main/java/com/spacetraveler/room/RoomMeshRefresh.kt` | 网格版本, 复核, 过期, 持窗, 待确认 | 以通知版本和真实读取时间判定是否允许复用房间网格快照。 |
 | `app/src/test/java/com/spacetraveler/room/HostSurfaceRulesTest.kt` | 准入回归, 门窗拒绝, 坡面拒绝, 桌面拒绝, 床面拒绝, 台阶准入, 矮天花板, 只有一块地板, 方位分档, 对齐度 | 承载面准入的行为锁：语义拒绝、44° 与 45° 两侧、家具高度拒绝、无地板兜底与"只有一块地板"的已知边界 |
 | `app/src/main/java/com/spacetraveler/window/session/PortholeRegistrySubscription.kt` | 订阅成对, 摘监听, detach 幂等, 换表先摘旧, 回调只一个, 场景重建不叠监听, 缺口 34 | 注册表订阅的**成对**持有者：`subscribe` 幂等、换注册表先摘旧的、`detach` 幂等；`PortholeScene` 与面板状态都用它，保证"重建 N 次只有一个监听"（缺口 #34） |
 | `app/src/main/java/com/spacetraveler/window/session/PortholePlacement.kt` | 舷窗摆放, 临时平面, 墙面投影, 避让 | 恢复舷窗位置，区分临时平面与真实墙面并处理投影和避让。 |
@@ -1557,8 +1594,10 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/main/java/com/spacetraveler/blackhole/HorizonSky.kt` | 事件视界, 逃逸锥, 光子环, 临界碰撞参数, 透镜天穹, 锥外纯黑, 眼高钳位 | 站在**事件视界**上时头顶那片天空的模型（`P2-B11`，2026-11-30 负责人拍板）。 |
 | `app/src/main/java/com/spacetraveler/blackhole/HorizonSurfacePainter.kt` | 视界窗面, 纯黑地面, 逃逸锥天穹, 恒不透明, 眼高钳位, T2 | 黑洞**事件视界**的 T2 窗面着色器（`P2-B11`，2026-11-30）。 |
 | `app/src/main/java/com/spacetraveler/platform/PendingResource.kt` | 异步准备, 空间线程, 同键合并, 过期回收, 所有权移交 | 按目标键保存一份在途结果，轮询领取，清理时回收晚到对象。 |
+| `app/src/main/java/com/spacetraveler/platform/CurtainExchange.kt` | 非阻塞渲染, 颜色过期, 双片交接, 单任务 | 持有一对备用网格，丢弃迟到颜色，控制预热、补帧与撤销。 |
 | `app/src/main/java/com/spacetraveler/platform/StagedResourceBatch.kt` | 分批注册, 资源准备, 交接, 回收 | 每次轮询至多接收一件，整批交付或失败回收。 |
 | `app/src/test/java/com/spacetraveler/platform/PendingResourceTest.kt` | 异步准备, 重复请求, 晚到, 作废, 失败回归 | 验证排队取消、完成后清理、异常交接与单次领取。 |
+| `app/src/test/java/com/spacetraveler/platform/CurtainExchangeTest.kt` | 红移, 过期, 撤销, 备用网格 | 验证单任务、预热不可见、连续迟到后恢复与失败回收。 |
 | `app/src/test/java/com/spacetraveler/platform/StagedResourceBatchTest.kt` | 资源批次, 逐帧领取, 取消, 无效句柄 | 验证整批交接、同步执行器、晚到、创建及接收失败的释放。 |
 | `app/src/main/java/com/spacetraveler/platform/TextureBinding.kt` | 贴图入口, UnlitMaterial, 有效性守卫, 空引用防护, 唯一适配 | 把贴图交给 `UnlitMaterial` 的**唯一入口**（带有效性守卫）。 |
 | `app/src/main/java/com/spacetraveler/surface/GasGiantSeaFloor.kt` | 光谱海面, 气巨地表, 平坦伪高度场, 云墙天色, 色板同源 | 站在**光谱海面**上的气巨 / 冰巨地表外观（P2-B10 第二阶段，2026-11-30）。 |
@@ -1651,7 +1690,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/main/java/com/spacetraveler/cockpit/CockpitSupportSurface.kt` | 承载面 · 家具顶面 · 足迹重叠 · 眼高 · 净空 · 摆位高度 · 足迹平移 · shiftedBy · 与承载面同域 | 座舱三件套该站在什么高度上（纯函数，JVM 可测）。`Footprint.shiftedBy` 让足迹与承载面同时换到内容空间，重叠判据才不偏一个房间向量。 |
 | `app/src/main/java/com/spacetraveler/debug/probe/cockpit/CockpitTrayProbe.kt` | 托盘探针 · 圆心标记 · 圆环 · 盘沿比对 · 机头朝向 · 取证件 | 托盘定位探针：把"程序以为的托盘"画出来（圆心 + 一圈圆环 + 机头指示）。 |
 | `app/src/main/java/com/spacetraveler/room/adapter/RoomSupportSlabs.kt` | 网格锚点 · 主导语义 · 家具顶面 · 俯视盒 · 承载面 · 坐标空间换算 · 两对角点 | 从空间网格锚点里提取可承载面（家具顶面）的俯视盒，供摆位使用；`load(mapPoint)` 把盒子换到内容空间（只换两个对角点，不逐顶点） |
-| `app/src/main/java/com/spacetraveler/room/adapter/RoomMonitor.kt` | 房间感知, 串行轮询, 网格, 跟踪中断, 位姿复核 | 分开处理几何和位姿变化，保留已发布的结构参考并拦截旧时段回包。 |
+| `app/src/main/java/com/spacetraveler/room/adapter/RoomMonitor.kt` | 房间感知, 串行轮询, 网格通知, 快照复用, 跟踪中断, 位姿复核 | 订阅网格更新，按需全量复核并独立读取平面，保留已确认结构并拦截旧时段回包。 |
 | `app/src/main/java/com/spacetraveler/room/occlusion/SupportSlab.kt` | 俯视矩形 · 顶面高度 · 重叠面积 · 承载 · 值类型 | 一块可以托住物体的水平面：世界俯视矩形 + 顶面高度（米，Stage 坐标）。 |
 | `app/src/test/java/com/spacetraveler/cockpit/CockpitSupportSurfaceTest.kt` | 摆位高度 · 床面 · 地板兜底 · 眼高过滤 · 重叠门槛 · 足迹平移 · 两边同挪重叠不变 | 座舱三件套摆位高度的判据（纯函数）：床 / 地板 / 眼高 / 重叠门槛，以及足迹换域后重叠结论不变。 |
 | `app/src/test/java/com/spacetraveler/debug/command/DebugCommandHudPlacementParseTest.kt` | 落点体检, probe 三参, 缺参拒绝, 多参拒绝, 角度必须是有限数, 物品 id 小写, probe 不是物品, 旧单参形式 | `hud place probe <id> <方位> <仰角>` 的解析锁：参数缺一 / 多一个 / `NaN` 全部拒绝（不许退化成"默认角度解算"），id 统一小写，且 `probe` 是新分支而不是新物品 id（`hud place star_map` 仍走布置模式） |
@@ -1699,7 +1738,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/window/render/PortholeRestoreAttachmentTest.kt` | 悬浮自愈, 重新吸附, 前墙轮廓, 存档恢复, 离墙窗, 贴边容差, 出墙不吸附, 侧墙窗不被前墙兜底吸走, 宽度匹配, 高度变化仍兜底 | 恢复存档时把"坐标属于前墙"的离墙窗吸附回前墙的纯函数契约（10 例，零 SDK） |
 | `app/src/test/java/com/spacetraveler/window/render/PortholeRestoreWallMatchTest.kt` | 侧墙自愈, 按存档尺寸找回, 唯一命中, 尺寸相同不猜, ambiguousIds, 轮廓出墙不吸, 原本悬浮不参与, 两道自愈都不吸 | 侧墙 / 后墙窗失配后按存档墙面尺寸找唯一同一面墙的纯函数契约（9 例，含与前墙兜底的组合锁） |
 | `app/src/test/java/com/spacetraveler/room/FrontWallChoiceTest.kt` | 前墙选择, chooseFrontWall, 船头墙优先, 矮墙兜底, 1.76米墙, 全不可承载返回null | 「前墙 = 船头墙，取不到才退回最近的墙」的纯函数契约（4 例）；`bestWall` 兜底在模拟器不可构造，这是唯一验收手段 |
-| `app/src/test/java/com/spacetraveler/room/StableRoomTest.kt` | 房间, 稳定性, 抖动, 墙面保留 | 验证头姿跳变仅提前空闲复核，以及墙面和其他对象的稳定筛选。 |
+| `app/src/test/java/com/spacetraveler/room/StableRoomTest.kt` | 房间, 稳定性, 网格通知, 墙面保留, 复核期限 | 验证对象筛选、持窗强制读取、缺失保护、版本竞争和快照复核期限。 |
 | `app/src/test/java/com/spacetraveler/architecture/LayeringRules.kt` | 分层规则数据表, 禁止边, 冻结债务, 只许减少, 叶子包, 受限包, 零SDK包, adapter例外, 每条带理由, 审查R13, 审查R17 | 分层契约的**唯一规则表**：16 条禁止边 / 2 条冻结边 / 5 个叶子包 / 1 个受限包 / 18 个零 SDK 包 / **17 个 adapter 例外包（2026-12-05 起含 `universe`）**，每条都写清理由与依据文档。`universe` 的 20 个 SDK 文件搬进 `adapter/` 后，原 `frozenSdk` 债务表**已删除**（R17） |
 | `app/src/test/java/com/spacetraveler/architecture/LayeringAudit.kt` | 源码扫描, 一级包, import别名, adapter例外, 零SDK, 只读文本, 审查R13 | 分层规则扫描器（**只读源码文本**、不编译）：按路径推一级包、解析 `import com.spacetraveler.<pkg>.`（含 `as` 别名）、按 `adapter/` 过滤 SDK import |
 | `app/src/test/java/com/spacetraveler/architecture/LayeringAuditTest.kt` | 护栏自测, 临时源码树, 子包归属, 别名识别, adapter跳过, 规则表不许重复, 审查R13 | 护栏自己的回归锁：用 `createTempDirectory` 造最小源码树，验扫描器的子包归属 / 别名 / `adapter/` 例外，并断言规则表同一方向不许登记两次、每条必须写理由 |
@@ -1728,6 +1767,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/warp/RelativisticDopplerTest.kt` | relativistic · doppler · test · 纯函数锁 · warp | 相对论多普勒（2026-12-06 需求 3a 重做）的纯函数锁。 |
 | `app/src/test/java/com/spacetraveler/warp/WarpExteriorLightTest.kt` | warp · exterior · light · test · 接入口径 · 窗外光线补偿 | `WarpExteriorLight`：窗外光线补偿的**接入口径**（纯函数）。 |
 | `app/src/main/java/com/spacetraveler/universe/SkyStarPlacement.kt` | 生产锁, 缓存锁, 星点位置 · 银河带 · 逆 CDF · 权重表 · 格面积 · 按星系缓存 | 程序化天图里**星点该落在哪片天**的权重表：读星系模型的视线积分亮度，而不是球面均匀撒。 |
+| `app/src/main/java/com/spacetraveler/universe/SkyDetailCache.kt` | 观察点桶, 无损缓存, 整数合成, 插值, 配方键 | 按订单和生成参数命中或生成天图中间层，再按原算法放大。 |
 | `app/src/test/java/com/spacetraveler/universe/SkyLookPreviewTest.kt` | 预览 · 星云 · 星点 · PPM · 非回归锁 | 临时预览工具（不作为回归锁）：把星云 / 星点按天图口径渲成 PPM，供人眼与统计比对。 |
 | `app/src/test/java/com/spacetraveler/universe/SkyStarPlacementTest.kt` | 星点聚集 · 带极比 · 均匀退化 · 确定性 · 前缀和 | `SkyStarPlacement` + `SkyStarSpeckle` 的**带内聚集**（纯函数 / 场景用例）。 |
 | `app/src/test/java/com/spacetraveler/universe/ProceduralStarPointsTest.kt` | 几何星点, 四边形, 方格, 像素锐度, 程序化档, 星点层, 顶点预算, 强度曲线 | 程序化档**几何星点层**的锁（每星 4 顶点 / 6 索引、顶点落球面、暗星过滤、亮度单调、方向正交）。 |
@@ -1741,6 +1781,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/main/java/com/spacetraveler/media/adapter/MediaImmersiveRig.kt` | 全景球, 半球, 整球, 球心 12m, 剔正面, 非全景投影守卫 | 沉浸 Stage 里的**全景球 / 半球**：180° 用半球、360° 用整球；收到平面投影时保持现状而不建空网格。 |
 | `app/src/main/java/com/spacetraveler/media/adapter/MediaPlaybackSession.kt` | 一个播放器, 两个 sink, 换源重绑, 进程级持有 | 一次多媒体会话的**进程级持有者**：让系统显示屏与沉浸 Stage 共用同一个 `CypressMediaPlayer`。 |
 | `app/src/main/java/com/spacetraveler/media/adapter/MediaPlayerRig.kt` | 播放器唯一持有者, 换源, 主线程回调, 定位回读, 暂停恢复, prepare, 释放, 错误态 | 管理播放器生命周期，校验回调归属并向会话回灌播放位置。 |
+| `app/src/main/java/com/spacetraveler/media/adapter/MediaVideoOutput.kt` | 视频输出, 共享表面, 沉浸切换, 解码器, 首帧 | 让窗口和沉浸球面共享同一片源的视频输出，管理绑定和释放。 |
 | `app/src/main/java/com/spacetraveler/media/adapter/MediaPlayerSink.kt` | sink, 换源重绑, detach, attach | 播放器换源时**跟着重建渲染载体**的接收者契约。 |
 | `app/src/main/java/com/spacetraveler/media/adapter/MediaScreenPage.kt` | 系统显示屏, 窗口内容, 平面预览, 控制条自动收起, 唤回小块, 沉浸让位 | 系统显示屏的内容：上半是平面视频面，下方一条可收起的控制条 + 角落唤回小块；进沉浸时主动最小化窗口且**不暂停播放** |
 | `app/src/main/java/com/spacetraveler/media/adapter/MediaScreenRig.kt` | 平面视频面, createVideoPanel, 换网格, 宽高比 | 系统显示屏窗口里的**平面视频面**：一块 `createVideoPanel` 网格，按帧宽高比换网格。 |
@@ -1890,14 +1931,14 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/main/java/com/spacetraveler/placement/PlacementRule.kt` | 放置权威表 · 凌空 · 跟手 · 抛物线 · 贴墙 · 包络半尺寸 · 谁放得到哪 | 放置的**唯一真值表**：每件物品的放置方式、允许面、包络半尺寸与来源。 |
 | `app/src/test/java/com/spacetraveler/placement/PlacementRuleTest.kt` | R14 · 凌空 · 贴墙 · 贴地 · 并集包络 · 一件一行 | 放置权威表的纯函数锁：R14 四件分工、逐件登记、包络重算与拒解。 |
 | `app/src/main/java/com/spacetraveler/musicbox/adapter/BodyVisual.kt` | 唱片 · 全息 · 视差 · 网格 · 纹理绑定 · 资源释放 · musicbox | 创建、绑定并统一释放收藏球的颜色纹理和位移网格。 |
-| `app/src/main/java/com/spacetraveler/musicbox/adapter/BodySurfaceBaker.kt` | 天体收藏, 全球图, 外观包, 球冠, 4K 降采样, 内置环图, 旧唱片 | 按天体类型烘焙色图及高度，读取外观包或内置星环，给旧档补环。 |
+| `app/src/main/java/com/spacetraveler/musicbox/adapter/BodySurfaceBaker.kt` | 天体收藏, 全球图, 外观包, 球冠, 4K 降采样, 内置环图, 旧唱片, 高清程序包, 高清文件键 | 按天体类型烘焙色图及高度，读取外观包或内置星环，给旧档补环。分开查找 v1 原图和 v2 程序全球图。 |
 | `app/src/main/java/com/spacetraveler/musicbox/adapter/MusicBoxAssets.kt` | music · box · assets · 资产、尺度与最小网格工厂 · 资产 · musicbox | 天体音乐盒用到的**资产、尺度与最小网格工厂**。 |
 | `app/src/main/java/com/spacetraveler/musicbox/adapter/MusicBoxSystem.kt` | music · box · system · 组合根 · 召唤 · 放上轨 · 公转推进 · 放置缓入 · 显隐 · musicbox | 天体音乐盒的**组合根**：召唤 / 收起唱片机、按松手半径放到最近空轨（0.7 s 缓入）、推进公转与自转相位、播放与乐器切换、整机显隐与调试读数（`music info` / `rings` / `orbits`），并对外暴露「唱片机是否在响」。 |
 | `app/src/main/java/com/spacetraveler/musicbox/adapter/MusicBoxTurntableRig.kt` | music · box · turntable · rig · 中心乐器 · 轨道环 · 共面 · 缩略唱片 · 放大唱片 · 纬度带 · musicbox | 唱片机的 ECS 装配：中心乐器（钢琴 / 琵琶后仰 12°）、12 条**随天体平面法线旋转**的轨道环（只画有唱片的槽）、缩略与放大唱片实体、10 条纬度带、铃铛；另含 `music orbits` 的平台回读与轨道线调试配色。 |
 | `app/src/main/java/com/spacetraveler/musicbox/body/BodyRelief.kt` | 高度图 · R8 · 球面位移 · 20 cm · 视差 · 缩略分档 · 经度接缝 · musicbox | 按显示直径选择贴图与网格分辨率，重投影球冠并将高度写入球面顶点。 |
 | `app/src/main/java/com/spacetraveler/musicbox/body/BodyBake.kt` | 程序采样 · 反照率 · 高度 · 正交投影 · 封面 · musicbox | 同步采样程序天体的颜色和起伏，从色图投影列表图标和唱片封面。 |
-| `app/src/main/java/com/spacetraveler/musicbox/body/BodyDescriptor.kt` | body · descriptor · 自包含档案 · 存形态 · musicbox | 天体唱片里那份**自包含档案**的内存形态。 |
-| `app/src/main/java/com/spacetraveler/musicbox/body/BodyDescriptorCodec.kt` | body.json, 天体档案, seed64, 恒星温度, 环带, ringArgb | 编解码自包含档案，校验环图、几何和外观字段并兼容旧数值种子。 |
+| `app/src/main/java/com/spacetraveler/musicbox/body/BodyDescriptor.kt` | body · descriptor · 自包含档案 · 存形态 · musicbox, 外观分型, 旧图像键 | 天体唱片里那份**自包含档案**的内存形态。分别保存外观种子、原资产键和可选分型。 |
+| `app/src/main/java/com/spacetraveler/musicbox/body/BodyDescriptorCodec.kt` | body.json, 天体档案, seed64, 恒星温度, 环带, ringArgb, assetSeed64, 外观分型 | 编解码自包含档案，校验环图、几何和外观字段并兼容旧数值种子。兼容读取缺少分型和独立文件键的旧唱片。 |
 | `app/src/main/java/com/spacetraveler/musicbox/CollectedBody.kt` | 天体收藏, 默认地球, 唱片关联, 轨道标识, 备注 | 记录附近收藏或预设天体的身份、名称、外观和关联唱片。 |
 | `app/src/main/java/com/spacetraveler/musicbox/JsonValue.kt` | json · value · 手写，不引第三方 · 一个够 · 手写 · 不引第三方 | 一个够用的 JSON 值模型与编解码（**手写，不引第三方**）。 |
 | `app/src/main/java/com/spacetraveler/musicbox/MusicBoxFeature.kt` | music · box · feature · 宏开关 · 天体音乐盒 · musicbox | 天体音乐盒的**宏开关**（整个功能唯一的开关）。 |
@@ -1997,15 +2038,15 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/musicbox/body/BodyBakeKeyTest.kt` | body · bake · key · test · 同配方同键 · 换种子换键 · 配方版本 · 64位hex | 缓存键判据：同配方同键、确定性、任一输入变化即换键 |
 | `app/src/test/java/com/spacetraveler/musicbox/MusicBoxInstrumentTest.kt` | instrument · test · 归一化 · 大小写 · 空格 · 未知值回落钢琴 | 中心乐器归一化的回归锁 |
 | `app/src/test/java/com/spacetraveler/settings/MusicBoxSettingsTest.kt` | settings · test · 默认钢琴 · 坏值回落 · 写穿 · 重构保留 | 中心乐器持久化的回归锁（内存后端） |
-| `app/src/main/java/com/spacetraveler/musicbox/adapter/NearbyCollectTarget.kt` | 中心天体, 伴星, 行星, 卫星, 天体指纹, 稳定标识, 跨系失效 | 按本系身份装配附近天体和商店收藏卡共用的档案。 |
+| `app/src/main/java/com/spacetraveler/musicbox/adapter/NearbyCollectTarget.kt` | 中心天体, 伴星, 行星, 卫星, 天体指纹, 稳定标识, 跨系失效, 外观种子, 资产种子 | 按本系身份装配附近天体和商店收藏卡共用的档案。采集时保留原高清文件键和新配方。 |
 | `app/src/main/java/com/spacetraveler/musicbox/adapter/BodyAttachment.kt` | 星环, 吸积盘, 射流, 全息球, 手持球, 轨道, 子模型 | 创建随收藏球缩放的附属模型，换图或撤下时释放资源。 |
 | `app/src/main/java/com/spacetraveler/musicbox/adapter/EarthRecord.kt` | 默认收藏, 太阳系, 地球, 预设唱片, 旧库, 改名 | 用实际的太阳系地球配方制片并按身份查重，保留已有地球和删除唱片后的收藏。 |
 | `app/src/main/java/com/spacetraveler/musicbox/adapter/RecordInput.kt` | 随包唱片, APK, 偏移读取, 清单校验, 音轨解包 | 从只读资源或私有文件按偏移读取条目，核验清单并流式解包音轨。 |
 | `app/src/main/java/com/spacetraveler/musicbox/CollectRules.kt` | 可收藏, 离地上限, 二十倍半径, 0.0005 AU, 制片资格, 中子星, 黑洞 | 分别按离地高度判定附近收藏、按天体类别判定能否制片。 |
 | `app/src/main/java/com/spacetraveler/musicbox/NearbyBodyText.kt` | 离地文本, 米档, 公里小数档, 千分位, 负高度, 一百米不显示成零公里 | 「附近天体」离地高度的唯一格式化入口：<1 km 用米、<1000 km 一位小数、再大加千分位，负值照实显示 |
 | `app/src/main/java/com/spacetraveler/tablet/EscapeRingAxisMemo.kt` | 逃逸圈, 上一帧轴向, 舷窗舞台轴, 导航球天空轴, 宿主字段瘦身 | 两条逃逸圈各自上一帧的轴向缓存：装进一个对象，免得宿主再多两个可变字段（BUG-0145 第 3 次复现） |
-| `app/src/test/java/com/spacetraveler/musicbox/adapter/NearbyCollectSourceTest.kt` | 中心天体, 伴星, 白矮星, 中子星, 黑洞, 星环, 改名, 种子 | 验证收藏身份与制片资格、重载后的轨道键和无外观包时的星环。 |
-| `app/src/test/java/com/spacetraveler/musicbox/adapter/EarthRecordTest.kt` | 默认收藏, 预设唱片, 地球改名, 删除重启, 哈希, 署名, 短跳读 | 回读实际构建的唱片并核对原曲和许可，验证旧库跳过、删除后保留地球和偏移读取。 |
+| `app/src/test/java/com/spacetraveler/musicbox/adapter/NearbyCollectSourceTest.kt` | 中心天体, 伴星, 白矮星, 中子星, 黑洞, 星环, 改名, 种子, 外观归档, 独立资产键 | 验证收藏身份与制片资格、重载后的轨道键和无外观包时的星环。核验外观种子与高清资产键各自往返。 |
+| `app/src/test/java/com/spacetraveler/musicbox/adapter/EarthRecordTest.kt` | 默认收藏, 预设唱片, 地球改名, 删除重启, 哈希, 署名, 短跳读, 种子兼容, 721619 | 回读实际构建的唱片并核对原曲和许可，验证旧库跳过、删除后保留地球和偏移读取。同时校验地球外观种子和原图文件名。 |
 | `app/src/test/java/com/spacetraveler/musicbox/CollectRulesTest.kt` | 附近收藏, 20 倍半径, 离地阈值, 边界值, 无效读数 | 检查不同半径的距离上限、阈值相等、负离地和无效输入。 |
 | `app/src/test/java/com/spacetraveler/musicbox/NearbyBodyTextTest.kt` | 米档, 公里小数, 千分位, 负高度, 非有限值 | 离地高度文本分档的回归锁（用户报「100 m 显示成 0 km」） |
 | `app/src/test/java/com/spacetraveler/navsphere/NavSphereEscapeAxisTest.kt` | 天空轴, 共轭旋转, 往返一致, 退化向量, 零向量兜底 | 导航球逃逸圈顶点轴的回归锁：舞台轴经共轭旋转回到天空系，来回一趟要还原 |
@@ -2172,14 +2213,19 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/main/java/com/spacetraveler/gesture/GripHold.kt` | 握拳, 过渡手形, 丢帧宽限, 防掉抓 | 强拳形刷新保持时间，短时半拳续握，持续非拳或持续缺帧自动退出。 |
 | `app/src/main/java/com/spacetraveler/hud/HudEyeTrace.kt` | hud · eye · trace · 节流器 · 眼手协同读数 | 眼手协同读数的**节流器**（H1）。 |
 | `app/src/main/java/com/spacetraveler/interaction/InteractionFrame.kt` | interaction · frame | 本帧指向射线来自哪一路输入。 |
+| `app/src/main/java/com/spacetraveler/surface/adapter/SkinLibrary.kt` | 程序贴图, 开场清理, 备用内存 | 进程级仓库，连接锁定位置、图集配方、压力通知与低优先级备份线程。 |
 | `app/src/main/java/com/spacetraveler/surface/adapter/BodySkinAtlasAdapter.kt` | body · skin · atlas · adapter · 按天体缓存 · 平台贴图 · 后台烘焙 · ST-BodySkin · 图集版本号 · versionOf · 主线程零烘 · cachedTextureOf · cachedEquirectOf · BUG-0377 | [BodySkinAtlas] → 平台贴图，并**按天体缓存**；主线程只取已烘好的，未命中排后台烘焙并返回 null（真机单张 19 170 ms，BUG-0377） |
-| `app/src/main/java/com/spacetraveler/surface/BodySkinAtlas.kt` | body · skin · atlas · 远景皮肤图集 · 一颗天体 · 像素 | 一颗天体的**远景皮肤图集**：立方球六面横向拼接的 ARGB 像素。 |
+| `app/src/main/java/com/spacetraveler/surface/SkinPixelStore.kt` | 热度表, 内存常驻, 磁盘备份, 重建成本, 低热淘汰, 母星系 | 先交付再异步备份，按热度和替换成本管理像素仓与启动清理。 |
+| `app/src/main/java/com/spacetraveler/surface/PixelCacheBudget.kt` | 内存压力, 像素, VmSwap, 驻留上限 | 根据托管堆与换出量收缩已备份像素的驻留上限，持续低压后逐级恢复。 |
+| `app/src/main/java/com/spacetraveler/surface/SkinHeatSnapshot.kt` | 热度快照, 分钟备份, CRC | 校验并原子替换热度快照，磁盘成员由实际文件恢复。 |
+| `app/src/main/java/com/spacetraveler/surface/BodySkinAtlas.kt` | body · skin · atlas · 远景皮肤图集 · 一颗天体 · 像素, 体固采样, 高清对齐, 原点正Z | 一颗天体的**远景皮肤图集**：立方球六面横向拼接的 ARGB 像素。v2 经纬图与高清球冠及着色器坐标对齐。 |
 | `app/src/main/java/com/spacetraveler/surface/CubeSphereAtlas.kt` | cube · sphere · atlas · 六面图集 · 立方球 · 坐标换算 | 立方球**六面图集**的坐标换算（纯函数，不 import 平台 SDK）。 |
 | `app/src/test/java/com/spacetraveler/debug/command/BodySkinAtlasParseTest.kt` | body · skin · atlas · parse · test · 解析 | `skin atlas on|off|status` 的解析（P1 原型，2026-12-11）。 |
 | `app/src/test/java/com/spacetraveler/gaze/EyeRaySourceTest.kt` | eye · ray · source · test · gaze · 局部到世界 | 眼追射线的**方向约定锁**：`EyePose.rotation` 是"局部 → 世界"，注视方向取局部 **−Z**（写反了画面不报错，只是高亮跑到身后）。 |
 | `app/src/test/java/com/spacetraveler/gaze/EyeRayUsableTest.kt` | eye · ray · usable · test · gaze · 占位零值 · 可用性 | 眼追位姿的**可用判据锁**：全零占位位姿 / 零向量 / NaN 拒绝，正常位姿放行，容差毫米级（站在 Stage 原点附近不能被误杀）。 |
 | `app/src/test/java/com/spacetraveler/gaze/GazeStabilityTest.kt` | gaze · stability · test · 中值窗口 · 扫视 · 退化 | 眼追方向稳定器的纯函数锁：单帧尖峰压掉、连续两帧同向跟扫视、每帧交替判退化退回朝向、恢复不抖。 |
 | `app/src/test/java/com/spacetraveler/gesture/GripHoldTest.kt` | grip · hold · test · 口径锁 · 同一套双阈值滞回 · 丢帧容忍 | [GripHold] 的口径锁：**与 [PinchHold] 同一套双阈值滞回 + 丢帧容忍**。 |
+| `app/src/test/java/com/spacetraveler/surface/SkinPixelStoreTest.kt` | 先用后存, 满盘, 断电恢复, 程序行星 | 覆盖磁盘阻塞、内存回收、冷热竞争、分钟恢复和逐像素回读。 |
 | `app/src/test/java/com/spacetraveler/surface/BodySkinAtlasBakeTest.kt` | body · skin · atlas · bake · test · 原型 | 天体远景图集的烘焙（P1 原型，2026-12-11）。 |
 | `app/src/test/java/com/spacetraveler/surface/CubeSphereAtlasTest.kt` | cube · sphere · atlas · test · 原型 · surface | 立方球六面图集的坐标换算（P1 原型，2026-12-11）。 |
 | `app/src/main/java/com/spacetraveler/musicbox/playback/PlayheadMath.kt` | 铃铛, 固定起点, 正向自转, 绿色进度弧, 经度环绕 | 用铃铛落点和音频进度算弧段两端，前沿沿天体自转方向延伸。 |
@@ -2227,7 +2273,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/window/session/PortholePlacementTest.kt` | 舷窗恢复, 临时平面, 墙面投影, 避让 | 验证恢复时的舷窗投影和避让，并排除把临时平面当墙面的情况。 |
 | `app/src/test/java/com/spacetraveler/window/session/PortholeWallResnapTest.kt` | 舷窗吸附, 边距, 重叠挤出 | 测试独立吸附算法和分离距离。 |
 | `app/src/test/java/com/spacetraveler/browser/SmbShareEnumeratorTest.kt` | SMB, 共享列表, 分页, 解析校验 | 验证共享目录列表的读取、分页与无效响应处理。 |
-| `app/src/main/java/com/spacetraveler/starmap/immersive/ChartFlightMap.kt` | 星图, 飞行目标, 父链, 行星系, 轨道, 天体类型, 颜色, 着陆气候 | 将星图路径映射到飞行目标，按所属行星系和天体 ID 取位置与外观。 |
+| `app/src/main/java/com/spacetraveler/starmap/immersive/ChartFlightMap.kt` | 星图, 飞行目标, 父链, 行星系, 轨道, 天体类型, 颜色, 着陆气候, 原始槽位, 外观种子 | 将星图路径映射到飞行目标，按所属行星系和天体 ID 取位置与外观。传递飞行目标的天体尺度和外观身份。 |
 | `app/src/main/java/com/spacetraveler/starmap/immersive/ChartRoute.kt` | chart · route · starmap | 组合根提供只读快照和编辑意图，星图不持有可独立演进的航线。 |
 | `app/src/main/java/com/spacetraveler/tablet/FlightRoute.kt` | flight · route · 航线首站 · 准星 · 瞄准预览 · 星系间航段 · 终点停车 | 区分驾驶页航点和瞄准预览，生成启动航线，管理跨星系航段的锁定、推力与终点停车。 |
 | `app/src/main/java/com/spacetraveler/tablet/TargetProjection.kt` | target · projection · tablet | 距离文本与模型共用身份。 |
@@ -2241,6 +2287,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/main/java/com/spacetraveler/tablet/ViewRecenterReset.kt` | 长按 Home, 回正, 视线, 锚点 | 飞船锚点模型放在头显正前方半米。 |
 | `app/src/main/java/com/spacetraveler/hud/HudPointerSelection.kt` | 眼追优先级, HUD射线, 手柄来源 | 命中、光标和诊断共用同一次输入来源选择。 |
 | `app/src/main/java/com/spacetraveler/platform/PermissionQueue.kt` | 权限申请, 主线程队列, 取消回调 | 管理权限请求入队、取出和完成。 |
+| `app/src/main/java/com/spacetraveler/platform/PanelMediaRequest.kt` | 媒体读取权限, 面板请求, 无启动宿主 | 在启动宿主缺失时，从用户实际点击的面板申请媒体读取权限。 |
 | `app/src/main/java/com/spacetraveler/tutorial/TutorialCabin.kt` | 教学输入, 手部采样, 眼动, 实际扫描, 存档隔离 | 从正式舱内采样取得练习手势和环境数据，不持有物品栏写入口。 |
 | `app/src/main/java/com/spacetraveler/tutorial/TutorialHand.kt` | 骨骼手模, 握拳, 捏合, 剑指下划, Godot XR Tools | 将蒙皮手的片段与抓握点、指尖位置和讲解同步。 |
 | `app/src/main/java/com/spacetraveler/tutorial/TutorialHud.kt` | HUD四屏, 物品栏, 取出设备, 位置与航线 | 用正式四屏内容和光栅器显示示例，按真实物品格位标出取出入口。 |
@@ -2271,3 +2318,8 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/main/java/com/spacetraveler/warp/WarpStretch.kt` | 换挡, 拉伸, 连续档位, 音效, 过站 | 按升降档音效时长插值天球与星尘共用的视觉档位。 |
 | `app/src/test/java/com/spacetraveler/warp/WarpSceneryTest.kt` | 跃迁, 后掠, 极点, 重复变形 | 检验球面深度、侧向拉伸、淡出、非法参数和重复计算。 |
 | `app/src/test/java/com/spacetraveler/warp/WarpStretchTest.kt` | 跃迁, 拉伸, 过站, 红移, 光条, 透镜 | 验证升降档的视觉过渡和过站期间红移、拉伸的连续性。 |
+| `app/src/main/java/com/spacetraveler/frame/SceneCommitBudget.kt` | 帧预算, 发布轮候, 长帧, 防饥饿 | 按回调压力、交接次数与实际耗时限制本帧追加，给最早等待者预留下一次机会。 |
+| `app/src/main/java/com/spacetraveler/navsphere/adapter/NavGeometry.kt` | 导航球, 轨迹, 方向箭头, 镜像 | 在备用网格准备导航图形，核对目标后同步更新主实体、镜像与已显示参数。 |
+| `app/src/main/java/com/spacetraveler/platform/SceneMeshSlot.kt` | 非阻塞渲染, 备用网格, 代际取消, 句柄释放 | 合并几何快照，后台只写未挂载网格，空间线程批量换绑后再复用原件。 |
+| `app/src/main/java/com/spacetraveler/porthole/OrbitPreparation.kt` | 轨道环, 后台投影, 分组写入, 顶点流 | 使用最新航行视点计算轨道，分组复用对应网格的独立索引与写入缓冲。 |
+| `app/src/test/java/com/spacetraveler/frame/SceneCommitBudgetTest.kt` | 交接限额, 公平性, 过期取消, 备用回收 | 验证耗时超额、轮候、撤销与未开工备用句柄仅归还一次。 |

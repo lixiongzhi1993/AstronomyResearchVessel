@@ -65,17 +65,45 @@ inline fun <T> perfTrace(sectionName: String, block: () -> T): T {
  * 帧切片耗时累计器（只在 [ENABLE_FRAME_SECTIONS] 打开时工作）。
  *
  * 每帧开始前 [reset]，帧结束时 [drainTopSections] 取走"最贵的几段"写进慢帧日志。
- * 用 `LinkedHashMap` 保持登记顺序，日志里的顺序与代码执行顺序一致，便于对照。
+ * 按帧记录首次出现的顺序。表与计数槽跨帧复用，避免每次采样分配包装 Long。
  */
 object FrameSectionRecorder {
-    private val nanosBySection = LinkedHashMap<String, Long>()
+    // 代理采样也会从工作线程调用 perfTrace。只统计实际开启这一帧的线程。
+    private class Section(val name: String) {
+        var nanos = 0L
+        var active = false
+    }
 
-    /** 清空上一帧的累计；由帧循环在推进飞行之前调用。 */
-    fun reset() = nanosBySection.clear()
+    private class Frame {
+        val known = HashMap<String, Section>()
+        val ordered = ArrayList<Section>()
 
-    /** 记一段耗时（纳秒）；同名切片在同一帧内累加（例如逐窗循环里的同一个切片）。 */
+        fun clear() {
+            for (i in ordered.indices) {
+                ordered[i].active = false
+                ordered[i].nanos = 0L
+            }
+            ordered.clear()
+            // 常规标签只有几十个。防止新探针引入动态标签并长期持有名称。
+            if (known.size > 256) known.clear()
+        }
+    }
+
+    private val frames = ThreadLocal<Frame>()
+
+    fun reset() {
+        val frame = frames.get()
+        if (frame == null) frames.set(Frame()) else frame.clear()
+    }
+
     fun add(sectionName: String, nanos: Long) {
-        nanosBySection[sectionName] = (nanosBySection[sectionName] ?: 0L) + nanos
+        val frame = frames.get() ?: return
+        val section = frame.known.getOrPut(sectionName) { Section(sectionName) }
+        if (!section.active) {
+            section.active = true
+            frame.ordered.add(section)
+        }
+        section.nanos += nanos
     }
 
     /**
@@ -85,10 +113,10 @@ object FrameSectionRecorder {
      * @return 形如 `ST/followEye=2100ms、ST/windowCull=12ms` 的字符串；没有记录时返回空串
      */
     fun drainTopSections(count: Int): String =
-        nanosBySection.entries
-            .sortedByDescending { it.value }
+        frames.get()?.ordered.orEmpty()
+            .sortedByDescending { it.nanos }
             .take(count)
-            .joinToString("、") { "${"%.0f".format(it.value / 1_000_000f)}ms@${it.key}" }
+            .joinToString("、") { "${"%.0f".format(it.nanos / 1_000_000f)}ms@${it.name}" }
 
     /**
      * 遍历**本帧**已登记的切片（不排序、不复制、不取走）。
@@ -97,12 +125,16 @@ object FrameSectionRecorder {
      * (名字, 纳秒) 追加进各自的环形缓冲。用回调而不是返回 `Map`，是为了不在
      * 每帧都复制一份 60 多项的映射（60 Hz 下那会是每秒 150 KB 级的垃圾）。
      *
-     * 调用方**不要**在回调里修改本对象（会抛 `ConcurrentModificationException`）。
+     * 调用方**不要**在回调里修改本对象。
      *
      * @param block 每段回调一次：切片名与耗时（纳秒）
      */
     fun forEachSection(block: (sectionName: String, nanos: Long) -> Unit) {
-        for ((name, nanos) in nanosBySection) block(name, nanos)
+        val ordered = frames.get()?.ordered ?: return
+        for (i in ordered.indices) {
+            val section = ordered[i]
+            block(section.name, section.nanos)
+        }
     }
 }
 

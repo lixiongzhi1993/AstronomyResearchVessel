@@ -1,0 +1,18 @@
+case,body,seconds,has_texture,before_upload_ms,sdk_and_persist_ms
+C,地球,8.721,true,14.711,46.123
+C,谷神星,114.532,true,26.276,26.3
+F,chart:group/1014/g0/s4 c,66.472,true,33.218,41.173
+M,谷神星,114.952,true,32.147,31.861
+N,chart:group/1014/g0/s4 c,66.768,true,15.816,30.52
+O,chart:group/1014/g0/s4 c,66.453,true,21.762,55.64
+Q,地球,8.807,true,29.176,116.245
+Q,谷神星,114.753,true,15.58,30.97
+X,地球,8.784,true,19.075,31.693
+X,谷神星,114.85,true,28.906,47.735
+Y,chart:group/1014/g0/s4 c,66.594,true,32.803,50.4
+I,chart:group/1014/g0/s4 c,66.799,true,36.335,37.682
+Z,谷神星,117.929,true,38.953,52.308
+2,地球,10.04,true,36.043,38.032
+2,谷神星,117.134,true,55.59,52.639
+3,chart:group/1014/g0/s4 c,67.024,true,41.623,69.514
+4,chart:group/1014/g0/s4 c,67.543,true,33.107,63.411

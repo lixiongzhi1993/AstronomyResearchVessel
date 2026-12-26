@@ -34,7 +34,7 @@ enum class SurfaceClimate(
     TEMPERATE("温带"),
 
     /**
-     * 干旱：没有液态水海洋、大气稀薄、地表是矿物色（火星 / 水星这类）。
+     * 干旱：没有液态水海洋、大气稀薄、地表是矿物色（如火星）。
      *
      * 包括"太热"与"太冷"两端：热到水留不住、冷到水结冰，地表都读不出海洋。
      */
@@ -116,4 +116,17 @@ object SurfaceClimateRules {
         if (equilibriumTemperatureK < LIQUID_WATER_MIN_K) return SurfaceClimate.ARID
         return SurfaceClimate.TEMPERATE
     }
+}
+
+/** 可见光临边散射的美术近似。颜色为线性 RGB，强度相对旧版外圈，不能用来判定液态水。 */
+enum class LimbScattering(val red: Float, val green: Float, val blue: Float, val strength: Float) {
+    NONE(0f, 0f, 0f, 0f),
+    CLEAR(0.22f, 0.46f, 0.86f, 0.68f),
+    DUST(0.65f, 0.35f, 0.20f, 0.19f),
+    VAPOUR(0.54f, 0.40f, 0.31f, 0.12f),
+    FROST(0.40f, 0.59f, 0.77f, 0.29f),
+    HAZE(0.72f, 0.43f, 0.18f, 0.77f),
+    CLOUD(0.82f, 0.74f, 0.55f, 0.82f),
+    HYDROGEN(0.52f, 0.61f, 0.74f, 0.48f),
+    METHANE(0.18f, 0.54f, 0.77f, 0.54f),
 }

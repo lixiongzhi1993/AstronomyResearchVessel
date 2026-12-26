@@ -1,0 +1,40 @@
+case,command,expected_in_order,result,matched_readbacks
+A1,room status,READY.*演示=否,PASS,ROOM: 相位=READY 墙=25 来源=sense://mesh-tracking 演示=否 几何=墙26/水平面2 编辑器=已建(1 扇) 重试令牌=0 过渡页=房间已就绪 出口=无
+A2,room status,READY,PASS,ROOM: 相位=READY 墙=25 来源=sense://mesh-tracking 演示=否 几何=墙26/水平面2 编辑器=已建(1 扇) 重试令牌=1 过渡页=房间已就绪 出口=无
+A3,porthole save,跳过,PASS,舷窗落盘 · 跳过 —— 演示房间不写存档（窗=0）
+B2,porthole stack 8,上限 6,PASS,"舷窗叠加 · 请求 8 次 → 图元 0→6（上限 6） · 回执=一扇窗最多 6 块图元：先删掉一块，或另建一扇 · #2 EDITING 图元=6 重心=(0.450,-0.000)m 墙=悬浮"
+B3,porthole undo,撤销 1 步,PASS,"舷窗撤销 1 步 · 可撤销=8 可重做=1 · 舷窗清单 · 2 扇 · 下一id=3 · 存档=2 扇 · 监听=4 · #1 REAL 轮廓=4点 重心=(0.011,-0.357)m 墙=右墙(平面=12720687) / #2 EDITING 图元=6 重心=(0.450,-0.000)m 墙=悬浮"
+C2,textscale large,1.15,PASS,TEXTSCALE: 平板字号 大（1.15 倍）（下一帧重组生效）
+C3,preset fine,4K,PASS,PRESET: 精细（模拟器） → 贴图=4K 星空 注视分区=关 · 本次改动=两项
+D6,cockpit screen status,页=驾驶,PASS,"COCKPIT 中间屏 · 页=驾驶 COCKPIT · 关节=就位 杆位=0.500 滑架z=0.0000m 回读杆位=0.500 摇杆角=0.00° 摇杆模式=转向模式 实体杆=(前后=0.0 左右=0.0) 枢轴=(0.000,0.086,0.000) 显示角=(pitch=0.2 yaw=1.6 roll=0.0) 起落架=0.0 托盘=目"
+E1,hud pointer gaze,gaze.*4/4,PASS,HUD 指向来源=gaze · 面板=4/4 屏展开 实体=4/4 hud-5=off 开合=[hud-1:1.00 展开 竖线亮] [hud-2:1.00 展开 竖线亮] [hud-3:1.00 展开 竖线亮] [hud-4:1.00 展开 竖线亮] 球=已挂（手动朝向） 光标=未挂 整组方位=45° 仰角偏移=-20° 头视=方位 0° / 仰
+E1,hud pointer gaze,语境=舱内 \| 平板电脑=[^|\]]+ \| 星图=[^|\]]+ \| 驾驶组件=[^|\]]+\],PASS,HUD 指向来源=gaze · 面板=4/4 屏展开 实体=4/4 hud-5=off 开合=[hud-1:1.00 展开 竖线亮] [hud-2:1.00 展开 竖线亮] [hud-3:1.00 展开 竖线亮] [hud-4:1.00 展开 竖线亮] 球=已挂（手动朝向） 光标=未挂 整组方位=45° 仰角偏移=-20° 头视=方位 0° / 仰
+G6,chart list,160 个,PASS,当前层光点 160 个（可点选层 星系团）  0. 星系团「星系团 PGC 5064336」ic:cluster:5064336  1. 星系团「星系团 PGC 6830」ic:cluster:6830  2. 星系团「星系团 PGC 63616」ic:cluster:63616  3. 星系团「星系团 PGC 2557」ic:cluster:25
+G7,route draft,航点=1 .*5064336 -> 航点=1 .*5064336,PASS,ROUTE-DRAFT · 航点=1 运行=false 上次结束=false 跳过=0 · 1.星系团 PGC 5064336(FLYBY) / ROUTE-DRAFT · 航点=1 运行=false 上次结束=false 跳过=0 · 1.星系团 PGC 5064336(FLYBY)
+S04,chart slider release,归中.*缩放保留,PASS,滑块归中（缩放保留，半径 0.862 m）
+S06,chart open 0,已锁定 星系群 PGC 1014\b,PASS,已锁定 星系群 PGC 1014
+H1,route draft,航点=1 .*火星,PASS,ROUTE-DRAFT · 航点=1 运行=false 上次结束=false 跳过=0 · 1.火星(FLYBY)
+S02,route remove 1,先停止自动驾驶,PASS,正在前往该航点，请先停止自动驾驶
+R3,route status,运行=true 阶段=SEEKING -> 运行=false,PASS,ROUTE · 运行=true 阶段=SEEKING 航点=1/1 天体=火星 动作=FLYBY 跳过=0 接近阶段=IDLE 停靠=false / ROUTE · 运行=false
+R4,route status,运行=true 阶段=SEEKING -> 运行=false,PASS,ROUTE · 运行=true 阶段=SEEKING 航点=1/1 天体=火星 动作=FLYBY 跳过=0 接近阶段=IDLE 停靠=false / ROUTE · 运行=false
+R6,route status,运行=true 阶段=SEEKING -> 运行=false,PASS,ROUTE · 运行=true 阶段=SEEKING 航点=1/1 天体=火星 动作=FLYBY 跳过=0 接近阶段=IDLE 停靠=false / ROUTE · 运行=false
+S02,route status,运行=true 阶段=SEEKING -> 运行=false,PASS,ROUTE · 运行=true 阶段=SEEKING 航点=1/1 天体=Milky Way 动作=FLYBY 跳过=0 接近阶段=IDLE 停靠=false / ROUTE · 运行=false
+S03,route status,运行=true 阶段=SEEKING -> 运行=false,PASS,ROUTE · 运行=true 阶段=SEEKING 航点=1/1 天体=Milky Way 动作=FLYBY 跳过=0 接近阶段=IDLE 停靠=false / ROUTE · 运行=false
+S03,status,杆位=0\.61 -> 速度=0\.0km/s.*杆位=0\.50,PASS,"档位=SUBLIGHT 速度=11.4km/s 纵向=+11.4km/s 杆位=0.61 船头=(-0.78, 0.62, -0.08) 世界速度=(-8.9, 7.1, -0.9)km/s 干扰=否 锥=否 船位=无（未进入系内超巡） 天体=0 弧=0 离地=无 超巡=300…59988471km/s / 档位=SUBLIGHT 速度=0.0km/s 纵向=+0.0km/s 杆位=0.50 船头=(-0.78, 0.62, -0.08) 世界速度=(0.0, 0.0, -0.0)km/s 干扰=否 锥=否 船位=无（未进入系内超巡） 天体=0 弧=0 离地=无 超巡=300…59988471km/s"
+I6,bh,黑洞.*中子星.*白矮星,PASS,已跳转：黑洞测试行星系 黑洞 · 中子星 · 白矮星 档位=SUPERCRUISE
+J2,landing cancel,已取消,PASS,LANDING: 接近流程已取消（模式=FLIGHT 地板=100.000m）
+J9,landing status,DOCKED.*锁存=true.*离地=5\.000m,PASS,LANDING · 模式=LANDING 阶段=DOCKED 地板=5.000m 锁存=true 下降中=false 悬停=— 判定=READY 离地=5.000m 天体=地球 杆位=0.500
+J11,shipops tier jump_stellar,拒绝,PASS,SHIPOPS：请求档位 JUMP_STELLAR → 拒绝；档位 SUBLIGHT → SUBLIGHT
+K1,egress,已关闭出舱,PASS,egress：光滑球面降落模式下已关闭出舱
+S10,landing status,DOCKED -> 阶段=IDLE.*锁存=false.*离地=100\.000m,PASS,LANDING · 模式=LANDING 阶段=DOCKED 地板=5.000m 锁存=true 下降中=false 悬停=— 判定=READY 离地=5.123m 天体=地球 杆位=0.500 / LANDING · 模式=FLIGHT 阶段=IDLE 地板=100.000m 锁存=false 下降中=false 悬停=— 判定=READY 离地=100.000m 天体=地球 杆位=0.500
+L1,store buy pet_hummingbird,已购买 -> 已经购买过,PASS,store：已购买「智能宠物-飞轮蜂鸟」，持有 1/1 / store：「智能宠物-飞轮蜂鸟」已经购买过
+U03,bird status,在场=true.*状态=盛开,PASS,"bird：在场=true 位置=(0.98, 1.64, -0.58) 任务=栖杆休息 饥饿=99/100.0（吃饱） 静音剩=0s 花@(0.78, 1.57, -0.38 平放=否 状态=盛开) 花蜜=118/200.0 栖杆=true 网格=true 船内栖点=1 手势=无 声音=振翅静(0.00) 已载入=4/6 最近鸟鸣=birdChir"
+U03,bird say 啾啾，来吃饭,去花上采蜜,PASS,bird：去花上采蜜
+M1,music info,instrument=piano -> instrument=pipa,PASS,"music：summoned=true instrument=piano bodies=5 orbits=0 playing=- focus=- center=(0.00, 1.20, -1.86) last=生成中…（烘焙星球表面，最慢的一步）   · 巨渊 tier=7/4.5cm record=无   · 灰原 tier=4/3.0cm re / music：summoned=true instrument=pipa bodies=5 orbits=0 playing=- focus=- center=(0.00, 1.20, -1.86) last=生成中…（烘焙星球表面，最慢的一步）   · 巨渊 tier=7/4.5cm record=无   · 灰原 tier=4/3.0cm rec"
+M8,media browser state,进度=100%,PASS,browser state：模式=首页 进度=100% 标签=1 视频=0 导航=显示 可接管=0 首条=- 位置=- 在播=false
+N1,locale,English,PASS,LOCALE: 界面语言 English（平板界面文案；日志与调试读数固定中文）
+N1,route draft,航点=1 .*火星,PASS,ROUTE-DRAFT · 航点=1 运行=false 上次结束=false 跳过=0 · 1.火星(FLYBY)
+S11,route draft,航点=1 .*PGC 1014,PASS,ROUTE-DRAFT · 航点=1 运行=false 上次结束=false 跳过=0 · 1.星系群 PGC 1014(FLYBY)
+S12,route status,运行=true.*PGC 1014 -> 运行=false 阶段=FINISHED 航点=1/1 .*跳过=0,PASS,ROUTE · 运行=true 阶段=SEEKING 航点=1/1 天体=星系群 PGC 1014 动作=FLYBY 跳过=0 接近阶段=IDLE 停靠=false / ROUTE · 运行=false 阶段=FINISHED 航点=1/1 天体=— 动作=— 跳过=0 接近阶段=IDLE 停靠=false
+S12,route draft,航点=0 .*上次结束=true 跳过=0,PASS,ROUTE-DRAFT · 航点=0 运行=false 上次结束=true 跳过=0 · —
+S14,res,帧 样本=,PASS,RES: CPU 单核=44.9% 整机=11.2%（4 核）窗口=1.16s 线程=114 峰值单核=298.0% RES: 内存 PSS=667.8MB（Java=115.9 Native=128.1 图形=0.0）RSS=1130.3MB 峰值RSS=1397.3MB 峰值PSS=978.4MB RES: 帧 样本=240 间隔均=41.5m

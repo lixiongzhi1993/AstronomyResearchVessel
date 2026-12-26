@@ -1,27 +1,15 @@
 package com.spacetraveler.universe
 
 /**
- * 程序化天图**还没绑上**时，窗外该拿什么当底图（纯函数，JVM 可测）。
- *
- * ## 为什么需要这条规则（缺口 #22 后半）
- *
- * 程序化星系档的窗外底图**就是**"这一片天"的全部内容：换一个星系就必须换一张。
- * 旧实现只有一条兜底 —— 天图没烘好就**保留当前底图**。这在"还在烘"时是对的
- * （玩家能看到上一片天，而且那 0.3 s 有白光遮住），但在**烘焙失败**时是错的：
- * 玩家明明到了新星系，窗外却是**上一颗星系**的天 —— 那是原则 1 禁止的假天空，
- * 比黑底更糟（黑底是"没画出来"，假天空是"画了错的东西"）。
- *
- * 所以只有三种状态、三种做法，必须显式区分。
- *
- * ## 三档的判据
- *
- * | 状态 | 什么时候 | 底图 |
- * | --- | --- | --- |
- * | [BakeStatus.READY] | `GalaxySkyTextureCache.isReady` 为真 | 换成这张烘好的天图 |
- * | [BakeStatus.BAKING] | 没烘好、也没失败过 | **保留当前底图**（有白光遮住，且时间有限） |
- * | [BakeStatus.FAILED] | 烘焙失败集里有这个键，或注册两次都失败 | **黑底**（`sharedVoidSkyTexture`），星空层 / 深空层照常 |
+ * 静态阶段与旧图归属分开判断。刚进程序化星系时全景照片属于母星系，
+ * 此时只显示目标星系自己的星点和中性底。桶内移动允许复用同星系旧图，
+ * 直到新图注册且换绑成功。等待期间仍保留订单，只有最终失败才撤单。
  */
 object ProceduralSkyFallback {
+
+    /** 订单键以完整星系 ID 和竖线开头。不能把 g10 的天图交给 g1。 */
+    internal fun canReuse(boundKey: String?, galaxyId: String): Boolean =
+        boundKey != null && boundKey.startsWith(galaxyId) && boundKey.getOrNull(galaxyId.length) == '|'
 
     /** 该订单的天图处于哪一阶段。 */
     enum class BakeStatus {
@@ -40,7 +28,7 @@ object ProceduralSkyFallback {
         /** 绑这张烘好的天图。 */
         SHOW_BAKED_SKY,
 
-        /** 保留当前底图，等白光窗口里的绑定。 */
+        /** 只保留属于目标星系的底图。 */
         KEEP_PREVIOUS,
 
         /** 改黑底，**不许**继续显示上一颗星系的天。 */

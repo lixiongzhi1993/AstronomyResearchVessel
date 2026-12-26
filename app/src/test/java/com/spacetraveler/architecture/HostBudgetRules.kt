@@ -1,4 +1,4 @@
-﻿package com.spacetraveler.architecture
+package com.spacetraveler.architecture
 
 /**
  * **组合根 / 巨类的结构规模预算**（审查 R1 / R3，2026-12-05）。
@@ -81,8 +81,9 @@ object HostBudgetRules {
         listOf(
             Budget(
                 file = "tablet/PortholeEditorHost.kt",
-                shape = Shape(importLines = 674, mutableFields = 345, functions = 529, packages = 43),
+                shape = Shape(importLines = 670, mutableFields = 344, functions = 529, packages = 43),
                 reason =
+                    "2026-12-24 轨道几何移入 OrbitPreparation，组合根减少两条导入。" +
                     "2026-12-20 天图预烘共用请求入口。移除重复白闪排队标记，收紧一个可变字段。" +
                     "2026-12-19 舱内与地表共用 startForSampling，增加一条导入，删掉永久停采的 cabinHandUnavailable 字段。" +
                         "2026-12-18 修复 BUG-0412：+1 可变字段（pendingLockRestoreStop，草稿首站延迟补锁待办）" +
@@ -523,9 +524,10 @@ object HostBudgetRules {
                         "沉浸星图握持判定移到跟踪器，减少两条 import。" +
                         "2026-12-16 删除猜墙恢复依赖。新增 watchRoom 和 sampleCabinLayout 两个生命周期入口，" +
                         "前者连接 Stage 与感知数据，后者取宿主持有的各实体。计时和写盘分别在 RoomMonitor 与 CabinLayoutSession。",
-                measuredOn = "2026-12-20",
+                measuredOn = "2026-12-24",
                 nextSlice =
-                    "天图预取、注册和换绑可一同迁出组合根。" +
+                    "2026-12-24 轨道准备已迁出，下一步合并底图待办与所有权检查。" +
+                    "2026-12-23 航段、落点和预览归入 GalaxyFlightTrack。天图预取、注册和换绑可一同迁出组合根。" +
                     "手部数据源的启停和逐帧采样可随 FrameContext 移出组合根。空间标定独立管理，移除回正强制吸墙依赖。后续把航线动作的发布和飞行会话联动继续移入 RouteBook。" +
                     "按 36 个 `advance*` 抽 `FrameContext`（帧内共享参数对象），" +
                         "再把调用序列交给 `frame/FrameStage` 列表（R5 的调用迁移依赖这一步）；" +
@@ -537,7 +539,7 @@ object HostBudgetRules {
             ),
             Budget(
                 file = "porthole/PortholeSpace.kt",
-                shape = Shape(importLines = 212, mutableFields = 134, functions = 234, packages = 14),
+                shape = Shape(importLines = 212, mutableFields = 132, functions = 234, packages = 14),
                 reason =
                     "R3（P1）：第二条巨类，窗内宇宙 / 天空层 / 球面代理 / T2 光栅 / 轨道环 / " +
                         "黑洞全在一个类里。本轮只上闸，拆分等 R3 单独一轮。" +
@@ -596,9 +598,9 @@ object HostBudgetRules {
                         "也必须随代理一起被 `clearPlanetSphereProxies` 释放 —— 全是本类的私有状态。同轮 " +
                         "`ensurePlanetProxyEntity` 改签名（多传 `skinTexture`）与 " +
                         "`isTerrainActive(): Boolean` → `terrainOwnedBodyOrNull(): String?` 的谓词改写都是净 0，不占增量。",
-                measuredOn = "2026-12-17",
+                measuredOn = "2026-12-23",
                 nextSlice =
-                    "2026-12-17 天空建件与透镜帧注册移出宿主，收紧 4 个导入、1 个字段与 1 个函数。" +
+                    "2026-12-23 银河带和程序星点共用 GalaxyBandPose。2026-12-17 天空建件与透镜帧注册移出宿主，收紧 4 个导入、1 个字段与 1 个函数。" +
                         "下一步将天空层队列和挂载状态迁出 PortholeSpace。",
             ),
         )

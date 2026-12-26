@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>外观试验室 · 16 种行星结构</title>
+<style>
+*{box-sizing:border-box}
+body{background:#0b1018;color:#e5edf6;margin:0;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1180px;margin:auto;padding:42px 32px}
+h1,h2,p{margin:0}h1{font-size:clamp(25px,4vw,40px);font-weight:600;letter-spacing:.03em}
+h2{font-size:22px;font-weight:600}p{color:#acbaca;margin-top:8px}small,.small{font-size:13px;color:#95a8bb}
+.kicker{font-size:12px;color:#73d4bd;letter-spacing:.13em;margin-bottom:9px}
+h1+ p{max-width:830px}.bar,.pair{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center}
+.bar{border-top:1px solid #2b3644;padding-top:24px;margin:30px 0 16px}
+button,select{font:inherit;font-size:14px;background:#131f2a;border:1px solid #394859;color:inherit;padding:7px 13px;border-radius:6px;cursor:pointer}
+button:hover,button:focus-visible{border-color:#89d6bd}
+button[aria-pressed=true]{background:#17453e;border-color:#6bc8ae;color:#b3ffec}
+.controls{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+#grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+article{padding:12px 18px 16px;background:linear-gradient(145deg,#141e2a,#0e151f);border:1px solid #222f3f;border-radius:10px}
+article canvas{display:block;width:88%;max-width:204px;height:auto;margin:6px auto 14px}
+article b{font-weight:550;font-size:16px}article em{font-size:13px;font-style:normal;color:#82dbc4}
+article .pair{gap:3px}article small{display:block;min-height:25px}
+.ramp{display:flex;height:11px;border-radius:2px;overflow:hidden;gap:2px;margin-top:10px}
+.ramp span{flex:1}article code{font-size:11px;color:#a7b7ca}
+.grey canvas,.grey .ramp{filter:grayscale(1)}
+#grid.blind .caption{visibility:hidden}#grid.blind article{padding-bottom:6px}#grid.blind .caption{display:none}
+#note{margin-top:12px}.stats{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:635px;text-align:right;font-variant-numeric:tabular-nums}
+th,td{padding:8px 12px;border-bottom:1px solid #253443;white-space:nowrap}th{color:#95a8bb;font-weight:500}
+th:first-child,td:first-child{text-align:left}td:nth-child(2){width:34%}
+.track{display:flex;align-items:center;gap:10px}.scale{position:relative;flex:1;background:#1e2a39;height:7px}
+.scale i{display:block;background:#859eb9;height:100%}.scale:after{position:absolute;content:"";left:20%;width:1px;background:#f5c28c;top:-3px;bottom:-3px}
+.track span{width:60px}.focus{background:#12312f;color:#a6f2da}.focus i{background:#71d6b6}
+footer{margin:28px 0;color:#94a6b8}a{color:#92e6d1}
+@media(max-width:930px){#grid{grid-template-columns:repeat(3,minmax(0,1fr))}main{padding:26px 18px}}
+@media(max-width:700px){#grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}article{padding:8px}article b{font-size:14px}article small{font-size:12px}.pair em{font-size:12px}}
+@media(max-width:385px){#grid{grid-template-columns:1fr}}
+@media print{body{print-color-adjust:exact}.controls{display:none}article{break-inside:avoid}}
+</style>
+<main>
+<div class="kicker">SPACE TRAVELER　 /　 外观研究　 ·　 2026.12</div>
+<h1>只看地貌，能认出多少颗行星？</h1>
+<p>16 种候选结构，按远处容易混淆的特征归为 11 组。下图是独立的球面着色示意，统一光向和曝光。游戏画面、实测色谱和头显辨认结果均待验证。</p>
+<div class="bar"><h2>同一星表，不同分法</h2>
+<select id="dataset" aria-label="选择星表样本">
+<option>默认跃迁表 · 13,987 颗</option>
+<option>沉浸星图展开 · 299,563 颗</option>
+<option>独立星系群 · 646,474 颗</option>
+</select></div>
+<div class="stats">
+<table><thead><tr><th>统计口径</th><th>最高占比</th><th>有效类型数</th><th>相邻同类</th><th>连续三颗同类</th></tr></thead>
+<tbody id="rows"></tbody></table></div>
+<p class="small">竖线标在 15%，横轴上限 75%。相邻指同一行星系内按轨道由内至外排列。有效类型数为 1 / Σpᵢ²。各行代表不同的划分假设，无法直接推断人眼识别率。前两组样本有重合。</p>
+<div class="bar"><h2>外观 B　<span class="small">按细分配方标出占比</span></h2>
+<div class="controls">
+<button id="grey" aria-pressed="false">灰度</button><button id="blind" aria-pressed="false">隐藏名称和色板</button>
+<button id="angle">转动 90°</button>
+<select id="tone" aria-label="材质变化"><option value="0">基准色板</option><option value="-1">偏冷微调</option><option value="1">偏暖微调</option></select>
+</div></div>
+<div id="grid"></div>
+<p id="note" class="small" aria-live="polite"></p>
+<p>建议先隐藏名称并切到灰度。若裂谷、台地和撞击盆地长得太像，先调整明暗块、边界与尺度。色板按暗到亮排列，悬停可读设计色值。偏冷与偏暖只演示小幅色偏，完整材料变化见方案。</p>
+<footer>方案附件 · 统计来自同目录的 AppearanceStudy.java。球面示意用独立的固定种子，未复刻某个星表 ID，未借用外部美术资产。此页不发出网络请求。</footer>
+</main>
+<script>
+'use strict'
+const samples=[{"baseline":["70.39","1.89","51.35","32.50"],"split":["40.17","3.48","38.51","18.07"],"row":["27.86","6.56","23.00","6.32"],"half":["13.33","13.34","5.68","0.52"],"merged":["22.40","7.69","13.06","2.64"],"B-groupRaw":["13.77","9.67","12.43","1.90"],"B-fine":["12.38","13.58","5.58","0.43"],"B-group":["13.71","9.67","7.80","0.72"],"B-fineN":{"C1":744,"G1":855,"G2":802,"G3":596,"G4":518,"I1":982,"I2":1495,"I3":786,"L1":385,"O1":592,"O2":467,"R1":1194,"R2":724,"R3":794,"R4":1732,"R5":1321},"B-groupN":{"C1":744,"I2":1495,"L1":385,"R3":794,"R4":1732,"R5":1321,"bands":1114,"blue":1657,"craters":1918,"ice":1768,"sea":1059}},{"baseline":["70.22","1.90","52.11","33.73"],"split":["38.97","3.52","39.13","17.75"],"row":["26.62","6.79","23.00","6.12"],"half":["12.55","13.64","5.79","0.39"],"merged":["21.76","7.88","12.95","2.17"],"B-groupRaw":["13.30","9.79","12.50","1.60"],"B-fine":["12.37","13.69","5.91","0.38"],"B-group":["13.35","9.78","8.31","0.70"],"B-fineN":{"C1":16393,"G1":17439,"G2":17412,"G3":13319,"G4":11430,"I1":20124,"I2":31069,"I3":17006,"L1":9151,"O1":13054,"O2":9721,"R1":23782,"R2":16212,"R3":16675,"R4":37062,"R5":29714},"B-groupN":{"C1":16393,"I2":31069,"L1":9151,"R3":16675,"R4":37062,"R5":29714,"bands":24749,"blue":34851,"craters":39994,"ice":37130,"sea":22775}},{"baseline":["70.08","1.90","51.69","33.11"],"split":["38.74","3.53","38.90","17.65"],"row":["26.44","6.82","22.86","6.11"],"half":["12.66","13.65","5.81","0.39"],"merged":["21.76","7.91","13.04","2.13"],"B-groupRaw":["13.42","9.80","12.54","1.62"],"B-fine":["12.24","13.74","5.89","0.39"],"B-group":["13.48","9.79","8.33","0.74"],"B-fineN":{"C1":35770,"G1":37767,"G2":37825,"G3":28821,"G4":24665,"I1":42976,"I2":66509,"I3":36390,"L1":19770,"O1":28435,"O2":21028,"R1":51577,"R2":35552,"R3":36004,"R4":79154,"R5":64231},"B-groupN":{"C1":35770,"I2":66509,"L1":19770,"R3":36004,"R4":79154,"R5":64231,"bands":53486,"blue":75592,"craters":87129,"ice":79366,"sea":49463}}]
+// Spherical, fixed-light concept study. Inputs are material colour references in sRGB.
+const art = [
+['R1','撞击高地','浅灰高地与亮坑缘','443f3f 766f69 9f968b c4b9a9 e2dacd'],
+['R2','暗色撞击盆地','大面积低反照率盆底','211f23 37333a 555054 8b8280 b7ac9f'],
+['R3','风蚀赤原','铁锈荒原与弧形风痕','442f2b 794637 ab6848 c99267 e4bc8b'],
+['R4','大陆裂谷','成束断谷横贯高原','2a272a 594b43 897361 b09879 d6b994'],
+['R5','熔岩台地','凝壳流瓣与叠覆前缘','19191c 353237 504847 7c685b b29477'],
+['I1','碎裂冰板','穿插暗缝与冰脊','2e4248 61757c 9dabae c5d1d0 e6eded'],
+['I2','霜冠裸岩','明亮极区与暗色低纬','302e31 5e5957 918479 b6c1c1 e6ebe9'],
+['I3','冰原与暗岛','连片亮原包围孤立岩岛','4e4849 756a66 adb6b2 d3d9d4 ecece6'],
+['O1','大洋大陆','相连陆块与陆架浅海','0b253e 225469 696c50 96805d d5c8ab'],
+['O2','群岛浅海','深海间散落链状岛弧','102f45 286071 548883 a9a378 d3bf91'],
+['C1','厚云旋带','乳黄云顶覆盖地表','908171 b29e80 c8ba9c e2d6ba f3ecdc'],
+['L1','高温熔融区','暗色浮壳与局部热窗','19171b 383033 69504a ae5933 e6a061'],
+['G1','雾幕冰巨星','浅淡青灰与极区雾帽','477281 6995a0 8fb1b6 a9c9c8 c3dbd6'],
+['G2','暗斑巨行星','青蓝窄带与一处暗涡','1c3648 31576e 507d93 699eae a1c8cf'],
+['G3','细带巨行星','低对比奶油色细带','82664e ab8a68 c5ae87 d2c29e e1d4b6'],
+['G4','风暴巨行星','宽褐色急流与大涡','603f36 945e4d b6856d d3b190 e8d7ba']
+]
+const sat=t=>Math.min(1,Math.max(0,t)), mix=(a,b,t)=>a+(b-a)*t
+function sm(a,b,x){let t=sat((x-a)/(b-a));return t*t*(3-2*t)}
+function lin(x){return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}
+function srgb(x){return 255*(x<=.0031308?x*12.92:1.055*x**(1/2.4)-.055)}
+function ramp(i,delta){
+ return art[i][3].split(' ').map(hex=>hex.match(/../g).map((h,j)=>sat(lin(parseInt(h,16)/255)*(1+delta*[.10,0,-.10][j]))))
+}
+function render(i,N,delta,spin){
+ const ramp5=ramp(i,delta), pixels=new Uint8ClampedArray(N*N*4)
+ let s=69243+i*379, grid=new Float32Array(32768)
+ function random(){s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}
+ for(let j=0;j<grid.length;j++)grid[j]=2*random()-1
+ const at=(x,y,z)=>grid[(x&31)|((y&31)<<5)|((z&31)<<10)]
+ function noise(x,y,z){
+   const a=Math.floor(x),b=Math.floor(y),c=Math.floor(z)
+   const u=sm(0,1,x-a),v=sm(0,1,y-b),w=sm(0,1,z-c)
+   return mix(mix(mix(at(a,b,c),at(a+1,b,c),u),mix(at(a,b+1,c),at(a+1,b+1,c),u),v),
+              mix(mix(at(a,b,c+1),at(a+1,b,c+1),u),mix(at(a,b+1,c+1),at(a+1,b+1,c+1),u),v),w)
+ }
+ const pits=[]
+ if(i<2)for(let p=0;p<90;p++){
+    let a=random()*6.283,b=2*random()-1,r=Math.sqrt(1-b*b)
+    pits.push([r*Math.sin(a),b,r*Math.cos(a),p<6 ? (i===0?.16:.31)+.09*random() : .024+.10*random()**3])
+ }
+ let ct=Math.cos(spin),st=Math.sin(spin)
+ for(let py=0;py<N;py++) for(let px=0;px<N;px++){
+   let u=(2*px+1-N)/(.96*N),v=(N-2*py-1)/(.96*N),z2=1-u*u-v*v
+   if(z2<=0)continue
+   const z0=Math.sqrt(z2),day=sat(-.62*u+.35*v+.702*z0)
+   let x=ct*u+st*z0,y=v,z=ct*z0-st*u
+   const a=noise(2*x,2*y,2*z),b=noise(4*x+13,4*y,4*z),c=noise(9*x,9*y+1,9*z)
+   let X=x+.18*b+.042*c,Y=y+.16*a+.038*c,Z=z+.13*c+.03*b
+   const m=noise(2.3*X,2.3*Y,2.3*Z),h=noise(6*X,6*Y,6*Z)
+   const d=noise(15*X,15*Y,15*Z)+.6*noise(32*X,32*Y,32*Z)+.35*noise(70*X,70*Y,70*Z)
+   const f=m+.44*h+.20*d
+   let t=.56+.20*f+.12*d,cloud=0,emit=0
+   if(i<2){
+     if(i===1) t+=.2*sm(-.18,.34,f)-.25
+     for(const [A,B,C,r] of pits){
+       let q=(2-2*(x*A+y*B+z*C))/(r*r)
+       if(q>2.2)continue
+       let edge=Math.sqrt(Math.max(0,q))+.03*d
+       t+=.27*Math.exp(-135*(edge-1)**2)-(i===0?.12:.24)*sm(1,.77,edge)
+     }
+   }else if(i===2){
+     t=.5+.29*f+.18*b+.05*d+.055*Math.sin(52*(y+.22*a+.035*h+.009*d))
+   }else if(i===3){
+     let g=y-.36*x+.15+.22*a+.033*c+.012*d
+     t=.62+.17*f+.12*d-.56*Math.exp(-82*g*g)-.23*Math.exp(-620*(g-.23)**2)
+   }else if(i===4){
+     let flow=.55*f+.23*a+.19*x
+     t=.38+.12*d+.14*sm(-.2,-.16,flow)+.11*sm(.2,.24,flow)+.12*Math.sin(13*flow)
+   }else if(i===5){
+     let seam=Math.min(Math.abs(m+.06*d),Math.abs(b+.12*c+.035*d)*1.6)
+     t=.76+.14*f+.10*d-.58*Math.exp(-13*seam)
+   }else if(i===6){
+     t=.29+.16*f+.10*d+.6*sm(.46,.59,Math.abs(y)+.15*f+.045*d)
+   }else if(i===7){
+     t=.80+.08*f+.09*d-.6*sm(-.36,-.52,f+.2*a)
+   }else if(i===8||i===9){
+     let land=i===8?f-.10:.63*h+.22*c+.17*d+.17*m-.38
+     t=land<0?.045+(i===8?.26:.43)*Math.exp(land*7):.58+.37*land
+     cloud=.64*sm(.23,.7,b-.18*a+.30*d+.17*c+.21*Math.sin(14*y))
+   }else if(i===10){
+     t=.58+.18*noise(x*5,y*7+2*a,z*4)+.18*Math.sin(8*Y+2*h+.6*d)+.13*d
+   }else if(i===11){
+     emit=(.28+.72*day)*(sm(.12,.75,f+.23*c)+.49*Math.exp(-36*Math.abs(h+.14*d)))
+     t=.26+.15*f+.09*d
+   }else{
+     let major=i===13||i===15,wide=i===15,lat=y+.013*b+.01*h+.007*d
+     let gx=x+.29,gy=y+.22,rad=(gx*gx*(wide?8:18)+gy*gy*(wide?25:64))
+     if(major)lat+=sm(0,.55,z)*.21*gx*Math.exp(-.64*rad)*Math.sin(5*rad+.65*d)
+     let j=wide?17:i===12?9:36
+     t=.52+(i===12?.045:wide?.24:.12)*Math.sin(j*lat+1.3)+
+         (i===12?.028:.095)*Math.sin(2.7*j*lat+1.5*a)+.07*d
+     if(i===12)t+=.20*y+.12*sm(.53,.76,Math.abs(y))
+     if(major)t+=sm(0,.55,z)*(.20*Math.exp(-15*(rad-1)**2)-.49*sm(.92,.4,rad+.13*d))
+   }
+   let l=sat(t)*3.9999,ix=l|0
+   let light=(.016+.99*day**.75)*(.65+.35*z0),rim=(1-z0)**3*day
+   let offset=(py*N+px)*4
+   for(let j=0;j<3;j++){
+      let tone=mix(ramp5[ix][j],ramp5[ix+1][j],l-ix)
+      let haze=(i>=8&&i!==11)?.18:.018
+      let energy=mix(tone,.89,cloud)*light+haze*rim*[.63,.82,1][j]+emit**1.85*[.95,.22,.023][j]
+      pixels[offset+j]=srgb(sat(energy))
+   }
+   pixels[offset+3]=255*sat(z2*N*.27)
+ }
+ return pixels
+}
+const $=id=>document.getElementById(id)
+const methods=[['baseline','现有预设'],['split','只拆开冷、热干旱'],['row','10 个温度与类型分组'],['half','A · 16 个配方'],['merged','A · 合并为 11 组'],['B-fine','B · 16 个配方'],['B-groupRaw','B · 11 组，独立抽取'],['B-group','B · 11 组，邻居权重减半']]
+let spin=0
+function update(){
+ const d=samples[$('dataset').selectedIndex]
+ $('rows').innerHTML=methods.map(([key,title])=>{
+  const [top,n,p,t]=d[key]
+  return '<tr class="'+(key==='B-group'?'focus':'')+'"><td>'+title+'</td><td><div class="track"><div class="scale"><i style="width:'+top/.75+'%"></i></div><span>'+top+'%</span></div></td><td>'+n+'</td><td>'+p+'%</td><td>'+t+'%</td></tr>'
+ }).join('')
+ const counts=d['B-fineN'],total=Object.values(counts).reduce((a,b)=>a+b)
+ const delta=Number($('tone').value)
+ $('grid').innerHTML=art.map(([id,title,tip],i)=>{
+   let chips=ramp(i,delta).map(c=>{
+     let color='#'+c.map(b=>Math.round(srgb(b)).toString(16).padStart(2,'0')).join('')
+     return '<span title="'+color+'" style="background:'+color+'"></span>'
+   }).join('')
+   return '<article><canvas id="p'+i+'" width="276" height="276" aria-label="球面示意 '+(i+1)+'"></canvas><div class="caption"><div class="pair"><b>'+title+'</b><em>'+(100*counts[id]/total).toFixed(2)+'%</em></div><small>'+tip+'</small><div class="ramp">'+chips+'</div><div class="pair"><code>'+id+'</code><code>'+counts[id].toLocaleString('zh-CN')+' 颗</code></div></div></article>'
+ }).join('')
+ const serial=++version
+ function next(i){
+   if(serial!==version)return
+   const view=$('p'+i)
+   view.getContext('2d').putImageData(new ImageData(render(i,view.width,delta,spin*Math.PI/2),view.width,view.width),0,0)
+   if(i+1<art.length)requestAnimationFrame(()=>next(i+1))
+ }
+ $('note').textContent='经度偏转 '+(spin*90)+'°　·　'+total.toLocaleString('zh-CN')+' 颗　·　每个样本独立计算，转动与调色不改变占比。'
+ next(0)
+}
+let version=0
+for(const id of ['grey','blind'])$(id).onclick=()=>$(id).setAttribute('aria-pressed',String($('grid').classList.toggle(id)))
+$('angle').onclick=()=>{spin=(spin+1)%4;update()}
+$('dataset').onchange=$('tone').onchange=update
+update()
+</script>
+</html>

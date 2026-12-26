@@ -108,4 +108,45 @@ class FrameDataGateTest {
         gate.abandon(stale)
         assertEquals("new", gate.inFlight)
     }
+
+    @Test
+    fun `拒绝候选时保留旧图和输入签名且允许重试`() {
+        val gate = FrameDataGate()
+        var current = "old"
+        val retired = mutableListOf<String>()
+        gate.want("new")
+        fun deliver(handleValid: Boolean, materialAccepts: Boolean) {
+            gate.publish(
+                checkNotNull(gate.begin("new")), "new",
+                bind = { handleValid && materialAccepts },
+                discard = { retired.add("new") },
+                commit = {
+                    retired.add(current)
+                    current = "new"
+                },
+            )
+        }
+        deliver(false, true)
+        deliver(true, false)
+        assertEquals("old", current)
+        assertFalse(gate.isInFlight)
+        assertEquals(listOf("new", "new"), retired)
+        deliver(true, true)
+        assertEquals("new", current)
+        assertEquals(listOf("new", "new", "old"), retired)
+    }
+
+    @Test
+    fun `面板已收起或换页则拒绝候选且不触碰材质`() {
+        val gate = FrameDataGate()
+        for (key in listOf("", "another")) {
+            gate.want("pending")
+            val ticket = checkNotNull(gate.begin("pending"))
+            gate.want(key)
+            var discarded = false
+            gate.publish(ticket, "pending", { error("不可换绑") }, { discarded = true }, { error("不可推进签名") })
+            assertTrue(discarded)
+            assertFalse(gate.isInFlight)
+        }
+    }
 }

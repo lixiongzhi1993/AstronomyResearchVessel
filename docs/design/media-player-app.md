@@ -27,9 +27,8 @@
 ## 0. 一句话结论
 
 **这件事不需要自研播放器，也不需要「把视频帧变成 `TextureResource`」。**
-本项目 BOM `6.2.8` 里已有平台自带播放器 `CypressMediaPlayer` + `VideoPlayerComponent`
-（`本机核实`，类与签名见 KB 07 §5），官方样例 "Play spatial video in an app" 的结构
-**就是**用户描述的那个形态：
+本项目 BOM `6.2.8` 提供 [VideoPlayerComponent](https://developer.picoxr.com/document/spatial-sdk/use-video-player-component/) 与 [VideoComponent](https://developer.picoxr.com/document/spatial-sdk/use-video-component/)。
+2026-12-26 起采用后者接收 Android 播放器画面，保留官方空间视频样例的窗口与球面结构。
 
 > 一个 Planar `WindowContainer` 当播放面板 + 一条 `Toolbar` 控制条（浮在窗口下方）
 > ＋ 一个 `Stage` 里的球面当沉浸播放，**共用一个播放器**；窗口自带的标题栏提供
@@ -81,7 +80,7 @@
 | | 隐藏（最小化） | 关闭 |
 | --- | --- | --- |
 | 生命周期 | `ON_PAUSE → ON_STOP`（**不销毁**）→ 再打开 `ON_START → ON_RESUME` | `ON_PAUSE → ON_STOP → ON_DESTROY` |
-| 我们该做什么 | 暂停播放、**保留**播放器与进度 | 释放播放器（`stop()` + `unregister…` + `close()`）、清状态 |
+| 我们该做什么 | 暂停播放、**保留**播放器与进度 | 解绑视频材质，释放播放器与输出，清空状态 |
 | 再次打开 | `openWindowContainer(id, tag = "…")` **复用**同一个窗口 ⇒ 状态还在 | 新窗口（`ON_CREATE`）⇒ 全新 |
 
 也就是说 **M5 / M6 不需要自造缓存状态机**：`tag` 非空 + 在 `ON_STOP` 里不释放，
@@ -95,8 +94,8 @@
 | 平面 3D（SBS / TB） | 同一个平面网格 + `VideoDimensionMode.SIDE_BY_SIDE` / `TOP_AND_DOWN` | `DisplayMode.MONO/STEREO` 切「当 2D 看 / 当 3D 看」 |
 | 180° / 360° | **球 / 半球网格** + `MaterialCullingMode.FRONT`（剔正面看内壁） | 双目用 SBS / TB；`MULTIPLE_VIEW` 画质最高但显存翻倍 |
 
-- 播放器用 **`CypressMediaPlayer`**（h264/h265/av1/vp9…，mp4/mkv/webm…，可直接吃 HTTPS URL），
-  **不要**为视频引入 Media3（那条路才需要 `TextureResource` 的曲线救国）。
+- 使用 Android `MediaPlayer` 解码，通过 PICO `SurfaceRenderTexture` 和 `VideoComponent` 显示。
+  支持范围取决于设备解码器和片源。内置样片、本机文档与网页视频共用控制逻辑。
 - 控制条放 **`Toolbar`（窗口下方）**，第一帧出来之前禁用进度与沉浸按钮；
   加载 / 失败用 `AttachmentPanel` 盖在画面上。
 - 尺寸三处必须同源：窗口 `defaultSize`(dp) → `SpatialView.fillMaxSize()` →
@@ -118,7 +117,8 @@ com.spacetraveler.media            // 纯领域（JVM 可测，不 import com.pi
 
 com.spacetraveler.media.adapter    // 平台
 ├─ MediaScreenRig.kt               // WindowContainer 内容：SpatialView + 视频实体 + setMesh
-├─ MediaPlayerRig.kt               // CypressMediaPlayer 的创建/释放/回调节流
+├─ MediaPlayerRig.kt               // Android MediaPlayer 生命周期、定位与实际位置回读
+├─ MediaVideoOutput.kt             // 供两个空间场景共享的纹理和 Surface
 └─ MediaImmersiveStage.kt          // 沉浸球 Stage（与平面共用同一个播放器）
 ```
 
@@ -159,7 +159,7 @@ com.spacetraveler.media.adapter    // 平台
 | 右 3 | 沉浸播放（进出球面 Stage） | 第一帧前禁用 |
 | 最右 | **隐藏** / **关闭** | 隐藏 = 系统最小化；关闭 = 系统关闭 |
 
-2026-12-21 复验。暂停后优先调用 `resume()`，底层拒绝时再调用 `play()`。平台回调在主线程检查播放器归属，换源后丢弃旧实例的回调。模拟器上长关键帧间隔的视频可能在定位回调时返回目标值，恢复播放时却跳回更早的同步帧。验收时还要检查续播后的实际进度，见[修复与对照方案](../changes/2026-12-21-v1.0.1-repair-plan.md)。
+定位使用毫秒和 [Android SEEK_CLOSEST](https://developer.android.com/reference/android/media/MediaPlayer#SEEK_CLOSEST)，目标可以位于两个关键帧之间。平台回调在主线程检查播放器归属，换源后丢弃旧实例的回调。定位完成、续播后均回读解码器，验收还要对照实际帧画面。详见[长关键帧定位](../changes/2026-12-26-media-seek.md)。
 
 #### 3.3.2 抓手圆点：**不做**（2026-12-06 定，三条证据）
 
@@ -218,8 +218,8 @@ com.spacetraveler.media.adapter    // 平台
     窗口形态的控制条是 2D Compose，只能做到"按下按钮时保活"，**悬停 / 拖动保活未接入**。
   - 捏合取**上升沿**（`HandGestureTracker` 去抖后 `PINCH` 的 false→true），
     按住不放不会连点；剑指滑动与捏合互斥（同一次手势只给一个语义）。
-- **只允许一个 `CypressMediaPlayer`**：窗口预览面与球面是两个 `VideoPlayerComponent` sink，
-  共用同一个播放器实例（`MediaPlaybackSession` 统一改绑）；建两个会各自漂移。
+- **一个片源只用一个解码器**。窗口预览面与球面各自通过 `VideoComponent` 绑定同一份跨场景纹理。
+  由 `MediaPlaybackSession` 保管会话。切换投影时更换网格与材质，保持播放位置。
 
 网格由纯函数 `media/PanoMesh.kt` 的 `buildPanoMesh(halfLongitudeDegrees, radiusM, …)` 生成
 （顶点 2145 / 三角形 4096，JVM 可测），不走 Spatial Editor 导出的球网格 bundle。
@@ -231,7 +231,7 @@ com.spacetraveler.media.adapter    // 平台
 | `ON_PAUSE` | `pause()`；记录 `positionMs` |
 | `ON_STOP`（隐藏） | **不释放**播放器；只停解码与音频 |
 | `ON_RESUME`（再次打开） | `play()` 或按上次状态停在原位（不自动播，避免"打开就吵"） |
-| `ON_DESTROY`（关闭） | `stop()` → `unregisterCypressMediaPlayerCallback()` → `close()`；清 `MediaSessionState` |
+| `ON_DESTROY`（关闭） | 停止接收旧回调，解绑场景，释放播放器、Surface 和纹理，清空 `MediaSessionState` |
 | 播放出错 | 保留窗口，画错误态（`AttachmentPanel`），关闭后才清 |
 
 > 这条同时解决一个容易忽略的坑：**隐藏后如果还在播，声音会留在舱里**（且官方说
@@ -277,7 +277,7 @@ com.spacetraveler.media.adapter    // 平台
 
 | # | 问题 | 结论 | 档位 |
 | --- | --- | --- | --- |
-| **Q-A** | 模拟器里 `CypressMediaPlayer` 能不能出第一帧、连续播 | **能**。`onPrepared` / `onVideoSizeChanged` / `onStarted` 齐全，1280×720 与 2048×1024 都能播，截图有画面 | `模拟器已验证` |
+| **Q-A** | 旧版 `CypressMediaPlayer` 的第一帧和连续播放 | 1280×720 与 2048×1024 均有画面，旧记录仅用于历史对照 | `旧版模拟器已验证` |
 | **Q-B** | Full Stage 在场时能否再开 `WindowContainer` | **能**。`UniverseStage` 打开状态下系统显示屏正常合成（本项目的日常形态） | `模拟器已验证` |
 | **Q-C** | 180° / 360° 球面网格从哪来 | **程序化生成**。`MeshResource.createWithMeshModel` + 自建 `PanoMesh`（2145 顶点 / 4096 三角形），不依赖 Editor 导出 | `模拟器已验证` |
 

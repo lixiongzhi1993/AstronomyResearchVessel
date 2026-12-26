@@ -186,4 +186,15 @@ class FlightSaveCodecTest {
         val text = FlightSaveCodec.encode(sampleSave()) + "futureKey=whatever\n"
         assertEquals(sampleSave(), FlightSaveCodec.decode(text))
     }
+
+    @Test
+    fun rawDiskPositionAndBoundaryRoundTrip() {
+        val save = sampleSave()
+        val point = com.spacetraveler.galaxy.GalacticObserver(save.address.galaxyId!!, 2.0, -7.0, 391.0)
+        val encoded = FlightSaveCodec.encode(save.copy(galacticObserver = point, galaxyBoundaryKpc = 19.7))
+        val decoded = FlightSaveCodec.decode(encoded)!!
+        assertEquals(point, decoded.galacticObserver)
+        assertEquals(19.7, decoded.galaxyBoundaryKpc!!, 1e-8)
+        assertEquals(save, FlightSaveCodec.decode(encoded.replace("diskH=-7.0", "diskH=NaN")))
+    }
 }

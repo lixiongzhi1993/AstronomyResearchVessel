@@ -253,17 +253,9 @@ class GalaxyModelRig(
 
         val models =
             effectiveClouds.mapIndexed { index, cloud ->
-                createGalaxyModelMeshModel(
-                    cloud = cloud,
-                    atlas = atlas,
-                    diskRadiusM = diskRadiusM,
-                    axisRatio = axisRatio,
-                    // 底盘只并进第一层：再有几层星点，盘面也只有一块
-                    includeDiskPlate = includeDiskPlate && index == 0,
-                    lensStrength = lensStrength,
-                    approach = approach,
-                    referencePeak = effectiveClouds.first().stars.firstOrNull()?.flux,
-                )
+                // 只有首层带底盘，各层使用同一份首星亮度基准。
+                modelForCloud(cloud, atlas, diskRadiusM, axisRatio, includeDiskPlate && index == 0,
+                    lensStrength, effectiveClouds.first())
             }
         return buildLayerEntities(
             models = models,
@@ -276,10 +268,39 @@ class GalaxyModelRig(
         )
     }
 
+    private fun modelForCloud(
+        cloud: GalaxyCloud, atlas: GalaxyModelAtlas.AtlasPixels, radiusM: Float, axisRatio: Double,
+        plate: Boolean, lens: Float, reference: GalaxyCloud,
+    ) = createGalaxyModelMeshModel(
+        cloud = cloud, atlas = atlas, diskRadiusM = radiusM, axisRatio = axisRatio,
+        includeDiskPlate = plate, lensStrength = lens, approach = approach,
+        referencePeak = reference.stars.firstOrNull()?.flux,
+    )
+
+    /** 离场复用同一配方与上传路径。只读点云和常量，绝不在这里操作实体。 */
+    internal fun uploadDeparture(
+        galaxy: GalaxyModelBake.BakedGalaxy, radiusM: Float, axisRatio: Double, includePlate: Boolean,
+    ): Uploaded {
+        val atlas = if (includePlate) GalaxyModelAtlas.compose(checkNotNull(galaxy.plate)) else GalaxyModelAtlas.psfOnly()
+        val cloud = galaxy.cloud
+        val model = modelForCloud(cloud, atlas, radiusM, axisRatio, includePlate, 0f, cloud)
+        return upload(galaxy.galaxyId, cloud.stars.size, listOf(model), radiusM, atlas)
+    }
+
+    /** 单层离场没有逼近的分层亮度和拉线索引。appendLayer 失败时同时关闭纹理。 */
+    internal fun attachDeparture(batch: Uploaded): Boolean {
+        close()
+        texture = batch.atlas
+        if (!appendLayer(batch.meshes.removeFirst(), batch.atlas)) return false
+        layerRamps = floatArrayOf(1f)
+        hostLayers()
+        return true
+    }
+
     /**
      * 建层：每层一个网格 + 一份材质 + 一个实体，最后挂进世界并写初始变换与颜色。
      *
-     * 离别和调试同步建件，逼近分帧装配。两处共享 [appendLayer] 的回滚逻辑。
+     * 调试与离别回退同步建件，逼近分帧装配。各路径共享 [appendLayer] 的回滚逻辑。
      *
      * @param models 从亮到暗的各层网格
      * @param atlasWidthPx 贴图宽（像素，读数用）

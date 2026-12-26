@@ -102,6 +102,12 @@ object FlightSaveCodec {
             append("fy=").append(save.frameForward.y).append('\n')
             append("fz=").append(save.frameForward.z).append('\n')
             append("docked=").append(if (save.docked) "1" else "0").append('\n')
+            save.galacticObserver?.takeIf { it.galaxyId == address.galaxyId }?.let { point ->
+                append("diskR=").append(point.radiusKpc).append('\n')
+                append("diskH=").append(point.heightKpc).append('\n')
+                append("diskA=").append(point.azimuthDegrees).append('\n')
+                save.galaxyBoundaryKpc?.let { append("diskEdge=").append(it).append('\n') }
+            }
             append("lock=").append(save.lockedTargetId ?: NULL_PLACEHOLDER).append('\n')
         }
     }
@@ -184,6 +190,14 @@ object FlightSaveCodec {
         if (!up.x.isFinite() || !up.y.isFinite() || !up.z.isFinite()) return null
         if (!fx.isFinite() || !fy.isFinite() || !fz.isFinite()) return null
 
+        fun diskValue(key: String) = fields[key]?.toDoubleOrNull()?.takeIf { it.isFinite() }
+        val radius = diskValue("diskR")
+        val height = diskValue("diskH")
+        val angle = diskValue("diskA")
+        val galaxy = idOf(fields["galaxy"])
+        val observer = if (galaxy != null && radius != null && radius >= 0.0 && height != null && angle != null) {
+            com.spacetraveler.galaxy.GalacticObserver(galaxy, radius, height, angle)
+        } else null
         return FlightSave(
             address =
                 BodyAddress(
@@ -198,6 +212,8 @@ object FlightSaveCodec {
             frameForward = Vec3(fx, fy, fz),
             lockedTargetId = idOf(fields["lock"]),
             docked = docked,
+            galacticObserver = observer,
+            galaxyBoundaryKpc = diskValue("diskEdge")?.takeIf { observer != null && it > 0.0 },
         )
     }
 

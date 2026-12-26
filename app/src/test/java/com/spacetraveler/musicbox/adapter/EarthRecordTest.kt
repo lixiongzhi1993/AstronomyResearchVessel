@@ -59,7 +59,8 @@ class EarthRecordTest {
         }
         val body = checkNotNull(BodyDescriptorCodec.decode(text(RecordLayout.BODY_ENTRY)))
         assertEquals(EarthRecord.descriptor().identity, body.identity)
-        assertEquals(721619L, body.appearance.seed)
+        assertEquals(721619L, body.assetSeed)
+        assertEquals(3616163428340483055L, body.appearance.seed)
         val cover = checkNotNull(source.read(0, manifest.coverLength.toInt()))
         assertEquals(body.bake.iconHash, BodyIdentityCodec.sha256Hex(cover))
         assertEquals(512, body.bake.iconWidth)

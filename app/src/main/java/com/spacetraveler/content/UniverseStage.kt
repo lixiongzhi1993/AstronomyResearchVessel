@@ -132,6 +132,9 @@ import com.spacetraveler.universe.loadHomeGalaxyPanorama
 import com.spacetraveler.window.probe.runMeshRebuildProbe
 import com.spacetraveler.window.probe.runPortholeRenderProbe
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import com.spacetraveler.window.render.prepareWindowMeshes
+import com.spacetraveler.window.render.windowMeshReserve
 import kotlinx.coroutines.withContext
 
 /**
@@ -295,11 +298,24 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
         if (opening != null) LaunchedEffect(editor) { opening.preload(context, editor) }
         // BUG-0399。直达与开场共用同一条创建链，重组不重复申请大图。
         LaunchedEffect(editor) {
+            com.spacetraveler.surface.adapter.SkinLibrary.watchPressure()
+            // 开场遮罩等待清理完成。媒体回舱和其他重组不再扫描。
+            withContext(Dispatchers.IO) {
+                com.spacetraveler.surface.adapter.SkinLibrary.open(context, editor.initialFlightSave?.address?.systemId)
+            }
             val requested = editor.skyQuality.quality
             var pending: StageAssets? = null
+            var cold: WindowMeshTransfer<MeshResource>? = null
             try {
                 pending = mediaSky.take { it.quality == requested && it.skyTexture.valid }
                 if (pending == null) {
+                    if (com.spacetraveler.debug.DEBUG_PREALLOCATE_WINDOW_MESHES &&
+                        com.spacetraveler.platform.RenderReserve.enabled
+                    ) {
+                        val reserve = windowMeshReserve()
+                        cold = reserve
+                        launch(Dispatchers.IO) { prepareWindowMeshes(reserve) }
+                    }
                     withContext(Dispatchers.IO) { pending = prepareStageAssets(context, requested) }
                 } else {
                     Log.i(TAG, "MEDIA-RETURN: 复用银河带 ${requested.title} identity=${System.identityHashCode(pending?.skyTexture)}")
@@ -307,16 +323,18 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
                 // 先释放大位图，再串行预取地球两图。不要在同一帧同步上传。
                 EarthDemTexture.pollTexture(context)
                 EarthAlbedoTexture.pollTexture(context)
-                val transferred = pending?.windowMeshes
+                val transferred = pending?.windowMeshes ?: cold
                 editor.mediaReturn.meshes = transferred
                 assets = pending
                 pending = null
                 if (transferred != null) {
                     // 已取用的网格已从表中移除。墙面变化、权限不足时不长期保留未认领的窗。
-                    kotlinx.coroutines.delay(15_000L)
+                    // 冷启望远镜随扫描和装配晚于首扇窗，实测会超过 15 秒。回舱仍沿用原时限。
+                    kotlinx.coroutines.delay(if (cold != null) 45_000L else 15_000L)
                     transferred.clear()
                 }
             } finally {
+                cold?.stopPreparing()
                 pending?.let { releaseReturnAssets(it) }
             }
         }
@@ -350,6 +368,7 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
             // `scene.starTexture` 是"当前那张"（换档时穹顶侧会跟着换成新的）。
             // 只有在它还是 null（content lambda 没跑过）时才用首帧那张兜底 ——
             // 这样不会把换档时**已经关掉的旧图**再关一次。
+            com.spacetraveler.porthole.CruiseResourcePlan.clear()
             opening?.release()
             val current = assets
             val texture = scene.starTexture ?: current?.skyTexture
@@ -497,6 +516,8 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
                 val intervalNanos = if (previousFrameNanos == 0L) 0L else frameNanos - previousFrameNanos
                 val deltaSeconds = intervalNanos.toFloat() / 1_000_000_000f
                 previousFrameNanos = frameNanos
+                com.spacetraveler.platform.ResourceSubmissions.frame(intervalNanos)
+                com.spacetraveler.frame.SceneCommitBudget.cabin.begin(com.spacetraveler.platform.ResourceSubmissions.busy())
                 val bodyStartNanos = System.nanoTime()
                 // 清掉上一帧的切片累计：本帧结束时要把"最贵的几段"写进慢帧日志
                 FrameSectionRecorder.reset()
@@ -504,6 +525,9 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
                 // 开场遮罩下的 mount 会创建 HUD、星图与飞行会话。把首次建窗、轨道和
                 // 天体刷新留给下一次 vsync，避免把装配与第一帧飞行塞进同一输入分发窗口。
                 val hadFlight = editor.flight != null
+                // 天图上传和房间扫描仍在进行时，材质一旦预热完成就提前排队。
+                // 首次恢复存档可能就在行星旁，等到世界第一次更新才排队已来不及。
+                if (!hadFlight && com.spacetraveler.porthole.SKY_DISC_PLANETS_ENABLED) editor.stageDiscs.advance()
                 opening?.tick(editor, deltaSeconds)
                 if (opening == null || opening.finished) editor.drainDebugCommands()
                 // 房间扫描自愈：**必须在这里**（而不是 `advanceFlight` 里）。
@@ -1467,7 +1491,7 @@ private fun closeQuietly(material: UnlitMaterial?, label: String) {
 private fun createSkyTexture(bitmap: Bitmap, assetPath: String): TextureResource? =
     try {
         val startedMs = SystemClock.elapsedRealtime()
-        TextureResource.create(bitmap).also {
+        com.spacetraveler.platform.ResourceSubmissions.register("Panorama") { TextureResource.create(bitmap) }.also {
             Log.i(TAG, "MILKYWAY: 贴图已注册 $assetPath ${bitmap.width}x${bitmap.height} 线程=${Thread.currentThread().name}")
             // 注册耗时按线程记账（BUG-0213）：热切换与冷启动均走 IO；判据是"慢的那次在哪个线程"。
             val costMs = SystemClock.elapsedRealtime() - startedMs

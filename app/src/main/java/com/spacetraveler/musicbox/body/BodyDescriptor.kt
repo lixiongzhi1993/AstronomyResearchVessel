@@ -1,6 +1,7 @@
 package com.spacetraveler.musicbox.body
 
 import com.spacetraveler.celestial.appearance.PlanetAppearance
+import com.spacetraveler.planet.SurfaceStyle
 import com.spacetraveler.celestial.ring.RingSystemSpec
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.musicbox.CollectRules
@@ -50,6 +51,10 @@ data class BodyDescriptor(
     val stellarTemperatureK: Double? = null,
     /** 星环径向 × 周向 ARGB 采样，随 body.json 一起赠送。 */
     val ringArgb: String? = null,
+    /** 旧版高清图、外观包与星环文件键。旧档缺省时与程序纹理种子相同。 */
+    val assetSeed: Long = appearance.seed,
+    /** v2 程序包只能与原分型匹配。 */
+    val surfaceStyle: SurfaceStyle? = null,
 ) {
     val canMakeRecord: Boolean get() = CollectRules.canMakeRecord(identity.bodyClass)
 }

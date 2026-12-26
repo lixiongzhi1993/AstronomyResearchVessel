@@ -200,5 +200,75 @@ class SkyFollowTest {
         follow.tick(testGalaxyId, 1100.0 * kpc, DoubleVec3(0.0, -1.0, 0.0))
         assertEquals("夹住之后高度桶不该再动", keyBefore, follow.pendingSkyKey)
     }
-}
 
+    @Test
+    fun lateBakeDoesNotSwallowTheLastKiloparsec() {
+        val follow = entered()
+        val inward = DoubleVec3(-1.0, 0.0, 0.0)
+        val unit = GalacticOdometry.LIGHT_YEARS_PER_KPC
+        val first = follow.tick(testGalaxyId, .31 * unit, inward).bakeOrder!!
+        assertNull(follow.tick(testGalaxyId, 1.31 * unit, inward).bakeOrder)
+        follow.onBound(follow.takeApplicableOrder { it == first.key }!!.key)
+        val latest = follow.tick(testGalaxyId, 1.31 * unit, inward).bakeOrder!!
+        assertEquals(6.84, latest.parameters.observerRadiusKpc, 1e-6)
+        follow.onBound(latest.key)
+        repeat(1000) { assertNull(follow.tick(testGalaxyId, 1.31 * unit, inward).bakeOrder) }
+    }
+
+    @Test
+    fun turnBackRejectsLateRegistrationAndKeepsTheOriginal() {
+        val follow = entered()
+        val entry = follow.appliedSkyKey
+        val unit = GalacticOdometry.LIGHT_YEARS_PER_KPC
+        val first = follow.tick(testGalaxyId, .31 * unit, DoubleVec3(-1.0, 0.0, 0.0)).bakeOrder!!
+        follow.tick(testGalaxyId, .62 * unit, DoubleVec3(1.0, 0.0, 0.0))
+        assertNull(follow.takeApplicableOrder { true })
+        follow.onBound(first.key)
+        assertEquals(entry, follow.appliedSkyKey)
+    }
+
+    @Test
+    fun lostSameKeyRetriesOnceWithoutMoving() {
+        val follow = entered()
+        val heading = DoubleVec3(1.0, 0.0, 0.0)
+        val travel = .35 * GalacticOdometry.LIGHT_YEARS_PER_KPC
+        val first = follow.tick(testGalaxyId, travel, heading).bakeOrder!!
+        val retries = List(SkyFollow.PENDING_TIMEOUT_FRAMES + 1) {
+            follow.tick(testGalaxyId, travel, heading).bakeOrder?.key
+        }.filterNotNull()
+        assertEquals(listOf(first.key), retries)
+    }
+
+    @Test
+    fun fullQuarterOrbitChangesTheSamplingPoint() {
+        val follow = entered()
+        val r = 8.15
+        val order = follow.tick(testGalaxyId, r * kotlin.math.sqrt(2.0) * GalacticOdometry.LIGHT_YEARS_PER_KPC,
+            DoubleVec3(-1.0, 0.0, 1.0)).bakeOrder!!
+        assertEquals(r, order.parameters.observerRadiusKpc, 1e-6)
+        assertEquals(90.0, order.parameters.observerAzimuthDegrees, 1e-6)
+        assertTrue(order.key != follow.appliedSkyKey)
+    }
+
+    @Test
+    fun slowInFlightBakeSurvivesTimeoutAndCatchesUp() {
+        val moving = entered()
+        val ly = GalacticOdometry.LIGHT_YEARS_PER_KPC
+        val direction = DoubleVec3(-1.0, 0.0, 0.0)
+        val order = moving.tick(testGalaxyId, .31 * ly, direction).bakeOrder!!
+        repeat(2000) { i ->
+            moving.advance((.31 + i * .0005) * ly, direction)
+            assertNull(moving.poll { it == order.key }.bakeOrder)
+        }
+        moving.onBound(moving.takeApplicableOrder { true }!!.key)
+        assertEquals(6.84, moving.poll().bakeOrder!!.parameters.observerRadiusKpc, 1e-8)
+    }
+
+    @Test
+    fun azimuthCacheWrapsAndCrossingZeroDoesNotRebake() {
+        val a = GalaxySkyBakeOrder.following(testGalaxyId, 8.15, 0.0, -0.01)
+        val b = GalaxySkyBakeOrder.following(testGalaxyId, 8.15, 0.0, 359.99)
+        assertEquals(a.key, b.key)
+        assertEquals(GalaxySkyBakeOrder.entry(testGalaxyId).key, a.key)
+    }
+}

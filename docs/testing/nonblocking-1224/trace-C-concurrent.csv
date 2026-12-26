@@ -1,0 +1,49 @@
+"section","at_ms","proc","thr","event","max_overlap_ms"
+"concurrent",3686141.470000,"com.spacetraveler","ST-OrbitPaths","ST/cruiseOrbitPaths",200.949000
+"concurrent",3695306.946000,"com.spacetraveler","ST-SceneMesh","ST/prepare/Orbit5",182.470000
+"concurrent",3673003.606000,"com.spacetraveler","ST-SceneMesh","ST/prepare/NavRing",174.972000
+"concurrent",3670108.944000,"com.pico.spatial.runtime","Spatial_Main","XrWaitFrameI 112638",135.210000
+"concurrent",3674620.689000,"com.pico.spatial.runtime","Spatial_Main","XrWaitFrameI 112659",114.454000
+"concurrent",3685007.814000,"com.spacetraveler","ST-SceneMesh","ST/prepare/Orbit0",104.404000
+"concurrent",3686141.470000,"com.pico.xr.openxr_runtime","compositor","eglSwapBuffers",88.472000
+"concurrent",3685007.814000,"com.spacetraveler","ST-SceneMesh","ST/prepare/Orbit1",82.048000
+"concurrent",3685007.814000,"com.pico.spatial.runtime","Spatial_Main","XrWaitFrameI 112736",63.951000
+"concurrent",3690293.446000,"com.spacetraveler","ST-SceneMesh","ST/prepare/Bodies",56.172000
+"concurrent",3674620.689000,"com.pico.xr.openxr_runtime","compositor","eglSwapBuffers",54.466000
+"concurrent",3686141.470000,"com.pico.spatial.runtime","Thread-5","vkWaitForFences",42.782000
+"concurrent",3691512.636000,"com.spacetraveler","ST-OrbitPaths","ST/cruiseOrbitPaths",41.849000
+"concurrent",3690293.446000,"com.pico.spatial.runtime","Spatial_Main","XrWaitFrameI 112768",37.985000
+"concurrent",3691512.636000,"com.pico.spatial.runtime","Spatial_Main","XrWaitFrameI 112774",37.858000
+"concurrent",3686141.470000,"com.spacetraveler","ST-SceneMesh","ST/prepare/Orbit0",37.462000
+"concurrent",3687950.412000,"com.pico.xr.openxr_runtime","GPU completion","waiting for GPU completion 2698",36.392000
+"concurrent",3687950.412000,"com.pico.xr.openxr_runtime","compositor","eglSwapBuffers",35.333000
+"concurrent",3691512.636000,"com.pico.spatial.runtime","gpu_frame_end","vkWaitForFences",22.815000
+"concurrent",3673003.606000,"com.pico.spatial.runtime","Thread-5","vkQueueSubmit",19.583000
+"concurrent",3690293.446000,"com.spacetraveler","ST-SceneMesh","ST/prepare/Orbit5",18.947000
+"concurrent",3686141.470000,"com.spacetraveler","ST-SceneMesh","ST/prepare/NavDots",14.528000
+"concurrent",3674620.689000,"com.pico.spatial.runtime","Thread-5","vkQueueSubmit",14.254000
+"concurrent",3673003.606000,"com.pico.xr.openxr_runtime","compositor","eglSwapBuffers",13.681000
+"concurrent",3686141.470000,"com.pico.spatial.runtime","Spatial_Main","XrWaitFrameI 112742",12.145000
+"concurrent",3673729.679000,"com.pico.spatial.runtime","gpu_frame_end","vkWaitForFences",11.078000
+"concurrent",3691512.636000,"com.spacetraveler","ST-SceneMesh","ST/prepare/Orbit4",10.973000
+"concurrent",3673003.606000,"com.pico.xr.openxr_runtime","compositor","dequeueBuffer",10.304000
+"concurrent",3691512.636000,"com.pico.xr.openxr_runtime","compositor","eglSwapBuffers",9.870000
+"concurrent",3690293.446000,"com.pico.xr.openxr_runtime","compositor","eglSwapBuffers",9.779000
+"concurrent",3686141.470000,"com.pico.spatial.runtime","Thread-5","vkQueueSubmit",9.561000
+"concurrent",3687950.412000,"com.pico.spatial.runtime","Spatial_Main","XrWaitFrameI 112753",8.728000
+"concurrent",3690293.446000,"com.pico.xr.openxr_runtime","compositor","dequeueBuffer",8.078000
+"concurrent",3687950.412000,"com.pico.xr.openxr_runtime","GPU completion","waiting for GPU completion 2699",8.041000
+"concurrent",3686141.470000,"com.pico.xr.openxr_runtime","GPU completion","waiting for GPU completion 2674",7.465000
+"concurrent",3685007.814000,"com.pico.xr.openxr_runtime","compositor","eglSwapBuffers",7.045000
+"concurrent",3673729.679000,"com.spacetraveler","hud-texture-upl","vkWaitForFences",6.762000
+"concurrent",3673729.679000,"com.pico.xr.openxr_runtime","compositor","eglSwapBuffers",6.537000
+"concurrent",3690293.446000,"com.pico.xr.openxr_runtime","GPU completion","waiting for GPU completion 2729",6.531000
+"concurrent",3670108.944000,"com.pico.spatial.runtime","gpu_frame_end","vkWaitForFences",5.199000
+"concurrent",3687950.412000,"com.pico.spatial.runtime","Thread-5","vkQueueSubmit",5.132000
+"concurrent",3690293.446000,"com.pico.spatial.runtime","Thread-5","vkQueueSubmit",4.081000
+"concurrent",3695306.946000,"com.pico.xr.openxr_runtime","compositor","eglSwapBuffers",4.054000
+"concurrent",3673729.679000,"com.pico.xr.openxr_runtime","GPU completion","waiting for GPU completion 2486",3.754000
+"concurrent",3673729.679000,"com.pico.xr.openxr_runtime","compositor","Trace GPU completion fence 2486",3.544000
+"concurrent",3673729.679000,"com.pico.xr.openxr_runtime","GPU completion","waiting for GPU completion 2487",3.522000
+"concurrent",3690293.446000,"com.pico.spatial.runtime","Thread-5","vkWaitForFences",2.767000
+"concurrent",3691512.636000,"com.pico.xr.openxr_runtime","GPU completion","waiting for GPU completion 2746",2.685000

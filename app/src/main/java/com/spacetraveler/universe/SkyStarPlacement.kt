@@ -173,6 +173,9 @@ object SkyStarPlacement {
         /** 全部权重之和（`[0, totalWeight)` 内的均匀数就是一次采样的目标）。 */
         val totalWeight: Float = cumulative[cumulative.lastIndex]
 
+        /** 只搬运 IEEE 754 原始位，重访时不重算累加顺序。 */
+        internal fun snapshot(): IntArray = IntArray(cumulative.size) { cumulative[it].toRawBits() }
+
         /**
          * 某个均匀数落在哪一格（线性下标 = `row * widthPx + column`）。
          *
@@ -211,7 +214,7 @@ object SkyStarPlacement {
      */
     fun fieldOf(galaxyId: String): Field =
         cachedFieldOf(galaxyId) ?: synchronized(bakeLock) {
-            cachedFieldOf(galaxyId) ?: bakeField(galaxyId).also { field ->
+            cachedFieldOf(galaxyId) ?: loadField(galaxyId).also { field ->
                 synchronized(fieldLock) { fieldCache[galaxyId] = field }
             }
         }
@@ -331,6 +334,22 @@ object SkyStarPlacement {
     }
 
     /** 按星系 id 烘一张权重表（粗网格 + 少步数积分，见类注释"成本"）。 */
+    private fun loadField(galaxyId: String): Field {
+        // 星点使用固定基准观察者，键与沿途移动的背景分开。配方/采样/权重变化须提升版本。
+        val key = "sky:stars-v1|$galaxyId|${SOURCE_GRID_WIDTH_PX}x$SOURCE_GRID_HEIGHT_PX|" +
+            "$SOURCE_MARCH_STEPS|${FIELD_WIDTH_PX}x$FIELD_HEIGHT_PX|$UNIFORM_SHARE|" +
+            "$LONGITUDE_FLOOR|$LONGITUDE_EXPONENT|$BAND_EXPONENT"
+        val bits = com.spacetraveler.surface.adapter.SkinLibrary.pixels(
+            key, galaxyId, FIELD_WIDTH_PX * FIELD_HEIGHT_PX, { true },
+        ) { bakeField(galaxyId).snapshot() }
+        return restoreField(galaxyId, bits)
+    }
+
+    internal fun restoreField(galaxyId: String, bits: IntArray): Field {
+        require(bits.size == FIELD_WIDTH_PX * FIELD_HEIGHT_PX)
+        return Field(galaxyId, FIELD_WIDTH_PX, FIELD_HEIGHT_PX, FloatArray(bits.size) { Float.fromBits(bits[it]) })
+    }
+
     private fun bakeField(galaxyId: String): Field {
         val startedAt = System.nanoTime()
         val source =

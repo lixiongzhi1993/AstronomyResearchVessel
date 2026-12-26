@@ -1,0 +1,3 @@
+Z20|谷神星表面|panel hide;tablet stop;tablet hide;hud hide;hud status;porthole force room;land 3100000 4 20 110;sun phase 60;nav face window;face window body 5;24;status;telescope status;porthole list;shot
+Z24|原位继续观察|20;status;shot;sun phase auto
+Z23|复位|hud show;hud collapse;planet 24 2;lever 0.5;tier auto;porthole force auto;4;res;room status;status

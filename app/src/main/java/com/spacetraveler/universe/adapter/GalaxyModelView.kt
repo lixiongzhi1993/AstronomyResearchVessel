@@ -145,19 +145,36 @@ class GalaxyModelView(
                 )
             } ?: return null
 
-        if (shaderUsable) {
-            if (!shader.show(diskProperties, diskRadiusM, lensStrength)) {
-                Log.w(TAG, "GALAXY-MODEL: 着色器底盘建件失败，本件只有星点")
-            } else {
-                // 补上此前记下的变换状态：建件顺序里底盘可能刚建出来
-                lastCenterM?.let { center -> shader.placeAt(center, lastTowardViewerM ?: Vector3.ZERO) }
-                shader.setExposure(lastExposure)
-                shader.setScale(lastScale)
-                shader.setStretch(lastStretch)
-                shader.setVisible(lastVisible)
-            }
-        }
+        if (shaderUsable) showDisk(shader, diskProperties, diskRadiusM, lensStrength)
         return report
+    }
+
+    internal fun uploadDeparture(galaxy: GalaxyModelBake.BakedGalaxy, radiusM: Float, ratio: Double) =
+        stars.uploadDeparture(galaxy, radiusM, ratio, includePlate = disk == null || galaxy.diskProperties == null)
+
+    internal fun discardDeparture(batch: GalaxyModelRig.Uploaded) = stars.discardOnMain(batch)
+
+    internal fun attachDeparture(
+        batch: GalaxyModelRig.Uploaded, properties: GalaxyDiskProperties?, radiusM: Float,
+    ): Boolean {
+        if (!stars.attachDeparture(batch)) return false
+        if (disk != null && properties != null) showDisk(disk, properties, radiusM, 0f)
+        return true
+    }
+
+    private fun showDisk(
+        shader: GalaxyDiskShader, diskProperties: GalaxyDiskProperties, diskRadiusM: Float, lensStrength: Float,
+    ) {
+        if (!shader.show(diskProperties, diskRadiusM, lensStrength)) {
+            Log.w(TAG, "GALAXY-MODEL: 着色器底盘建件失败，本件只有星点")
+        } else {
+            // 补上此前记下的变换状态：建件顺序里底盘可能刚建出来
+            lastCenterM?.let { center -> shader.placeAt(center, lastTowardViewerM ?: Vector3.ZERO) }
+            shader.setExposure(lastExposure)
+            shader.setScale(lastScale)
+            shader.setStretch(lastStretch)
+            shader.setVisible(lastVisible)
+        }
     }
 
     /**

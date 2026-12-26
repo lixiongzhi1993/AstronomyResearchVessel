@@ -61,4 +61,28 @@ class WindowMeshTransferTest {
         transfer.clear()
         assertEquals(listOf(mesh, newer), released)
     }
+
+    @Test fun reserveRequiresExactLayoutAndSuccessfulFullWrite() {
+        transfer.offerUnused(false, mesh)
+        assertNull(transfer.takeUnused(true) { error("不能把平面槽交给带 UV 的窗框") })
+        assertNull(transfer.take(face, listOf(a)) { true })
+        assertSame(mesh, transfer.takeUnused(false) { true })
+        transfer.clear()
+        assertEquals(emptyList<Any>(), released)
+    }
+
+    @Test fun failedWritePressureAndLateWorkerReleaseOnlyUnclaimedResources() {
+        val invalid = Any()
+        val spare = Any()
+        val late = Any()
+        transfer.offerUnused(true, mesh)
+        transfer.offerUnused(true, invalid)
+        transfer.offerUnused(true, spare)
+        assertNull(transfer.takeUnused(true) { false })
+        assertNull(transfer.takeUnused(true) { error("SDK") })
+        transfer.stopPreparing()
+        transfer.offerUnused(false, late)
+        transfer.clear()
+        assertEquals(listOf(mesh, invalid, spare, late), released)
+    }
 }

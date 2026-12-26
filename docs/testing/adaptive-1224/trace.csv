@@ -1,0 +1,11 @@
+case,slice,n,ge50,peak_wall_ms,peak_running_ms,peak_runnable_ms,peak_sleeping_ms,ge50_sleep_pct
+A03,endFrame,745,31,144.989,0.517,0.008,144.464,99.12
+A03,ST/systemCruise,745,13,145.617,50.651,0.385,93.606,88.45
+A03,ST/skyProxy,746,5,140.907,48.204,0.338,91.39,84.19
+A03,ST/proxyUpload,1,1,56.735,19.77,0.146,36.744,64.76
+A03,ST/orbitCommit,746,0,35.526,0.572,0.033,34.921,
+C03,endFrame,783,26,134.382,0.63,0.006,133.746,99.22
+C03,ST/systemCruise,783,9,145.432,50.176,0.304,94.186,86.78
+C03,ST/skyProxy,783,5,135.285,46.417,0.289,87.814,87.07
+C03,ST/proxyUpload,1,0,45.999,18.077,0.101,27.82,
+C03,ST/orbitCommit,783,0,11.776,0.108,0.003,11.666,

@@ -4,6 +4,8 @@ import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.platform.PendingResource
+import com.spacetraveler.platform.perfTrace
 import com.spacetraveler.warp.GalaxyDepartureTimeline
 import com.spacetraveler.warp.GalaxyDepartureVisual
 import com.spacetraveler.warp.WarpApproachTimeline
@@ -38,21 +40,18 @@ import kotlin.math.floor
  *
  * ## 线程
  *
- * [start] / [advance] / [stop] / [close] 只在主线程（帧循环）调用；烘焙线程只碰纯 CPU 数据。
+ * [start] / [advance] / [stop] / [close] 只在场景线程调用。后台生成并上传未绑定资源，领取后才建实体。
  */
 class GalaxyDepartureRig(
     private val content: SpatialViewContent,
     /** 共享宇宙世界根（舷窗 Portal 的那棵树）；`null` = 世界还没建（见 [GalaxyModelRig]）。 */
-    universeWorld: (() -> Entity?)? = null,
-    /** 底盘走不走着色器（与 [WarpApproachRig] 同一个开关，由组合根给）。 */
-    useShaderDisk: Boolean = false,
+    private val universeWorld: (() -> Entity?)? = null,
+    /** 首次复核会加载资源包和节点图，只由烘焙线程调用。 */
+    private val useShaderDisk: () -> Boolean = { false },
 ) {
 
-    /** 平台侧的建 / 摆 / 隐（两版共用，见 [GalaxyModelView]）。 */
-    private val rig = GalaxyModelView(content, universeWorld, useShaderDisk = useShaderDisk)
-
-    /** 底盘走着色器时不烘贴片。 */
-    private val bakesPlate: Boolean = !useShaderDisk
+    /** 场景只持有已领取的模型。切换目标时旧任务仍可独立结束。 */
+    private var active: GalaxyModelView? = null
 
     /** 单线程烘焙器：一次只烘一颗（与逼近、天图烘焙同一条纪律）。 */
     private val bakeExecutor =
@@ -63,8 +62,15 @@ class GalaxyDepartureRig(
     /** 正在离别的星系 id（`null` = 没在跑）。 */
     private var requestedGalaxyId: String? = null
 
-    /** 后台烘好的成品（一次性取走）。 */
-    @Volatile private var baked: GalaxyModelBake.BakedGalaxy? = null
+    private class Prepared(
+        val view: GalaxyModelView,
+        val galaxy: GalaxyModelBake.BakedGalaxy,
+        val upload: GalaxyModelRig.Uploaded?,
+    )
+
+    private val pending = PendingResource<String, Prepared>(bakeExecutor) { result ->
+        result.upload?.let(result.view::discardDeparture)
+    }
 
     /** 建件失败过的星系 id：同一颗不再重试（避免每次离别都白烘 1.3 s）。 */
     private var failedGalaxyId: String? = null
@@ -111,15 +117,15 @@ class GalaxyDepartureRig(
     /**
      * 开始一段离别并排入烘焙（幂等：同一颗星系重复调用只花几次比较）。
      *
-     * 模型建件在烘焙线程完成后、由 [advance] 在主线程做（建件会掉一帧，
-     * 放在帧循环里至少能和其它一帧开销摊在一起）。
+     * 后台生成并上传一层星点。场景回调只领取当前目标，建实体和着色器底盘。
      *
      * @param galaxyId 刚离开的那颗星系；换一颗会丢掉上一件的模型与烘焙
      */
     fun start(galaxyId: String) {
         if (galaxyId == requestedGalaxyId) return
-        rig.close()
-        baked = null
+        active?.close()
+        active = null
+        pending.clear()
         requestedGalaxyId = null
         clockStarted = false
         elapsedSeconds = 0.0
@@ -138,18 +144,20 @@ class GalaxyDepartureRig(
                 " → ${"%.0f".format(GalaxyDepartureTimeline.END_DISTANCE_M)} m" +
                 "（<${GalaxyDepartureTimeline.PIXEL_ANGULAR_DIAMETER_DEGREES}°/px）",
         )
-        bakeExecutor.execute {
-            val result =
-                runCatching { GalaxyModelBake.bake(galaxyId, withPlate = bakesPlate) }
-                    .onFailure {
-                        Log.w(
-                            TAG_DEPARTURE,
-                            "GALAXY-DEPARTURE: 烘焙失败 星系=$galaxyId -> " +
-                                "${it.javaClass.simpleName}: ${it.message}",
-                        )
-                    }
-                    .getOrNull()
-            if (result == null) failedGalaxyId = galaxyId else baked = result
+        pending.request(galaxyId) {
+            // 先用实际材质探测结果决定是否需要贴片。这里只准备资源，读取世界和挂实体仍在领取后。
+            val shader = perfTrace("ST/prepare/DepartureDisk") { useShaderDisk() }
+            val rig = GalaxyModelView(content, universeWorld, useShaderDisk = shader)
+            val galaxy = GalaxyModelBake.bake(galaxyId, withPlate = !shader)
+            val upload = try {
+                perfTrace("ST/prepare/Departure") {
+                    rig.uploadDeparture(galaxy, WarpApproachTimeline.MODEL_DISK_RADIUS_M, GalaxyModelBake.AXIS_RATIO.toDouble())
+                }
+            } catch (failure: Exception) {
+                Log.w(TAG_DEPARTURE, "GALAXY-DEPARTURE: 后台上传失败，沿用同步建件", failure)
+                null
+            }
+            Prepared(rig, galaxy, upload)
         }
     }
 
@@ -164,7 +172,8 @@ class GalaxyDepartureRig(
     fun advance(deltaSeconds: Float, eyeM: Vector3, directionM: Vector3): GalaxyDepartureVisual? {
         val galaxyId = requestedGalaxyId ?: return null
         takeBakeIfReady()
-        if (!rig.isBuilt) {
+        val rig = active
+        if (rig == null || !rig.isBuilt) {
             // 烘焙没赶上的兜底：超时就整段放弃，别让模型在飞船飞走之后才蹦出来
             val waited = (System.nanoTime() - requestedAtNanos) / 1_000_000_000.0
             if (failedGalaxyId == galaxyId || waited >= MODEL_WAIT_SECONDS) {
@@ -238,10 +247,11 @@ class GalaxyDepartureRig(
      * 留着一张 6 k 星点的网格过夜没有意义。
      */
     fun stop() {
-        rig.setVisible(false)
-        rig.close()
+        active?.setVisible(false)
+        active?.close()
+        active = null
         requestedGalaxyId = null
-        baked = null
+        pending.clear()
         clockStarted = false
         elapsedSeconds = 0.0
         fixedDirection = null
@@ -256,20 +266,31 @@ class GalaxyDepartureRig(
         Log.i(TAG_DEPARTURE, "GALAXY-DEPARTURE: 已释放（模型与烘焙线程）")
     }
 
-    /** 后台结果到了就建件（建件会掉一帧，所以只在主线程做一次）。 */
+    /** 先核对任务代次，已取消的任务只释放自身资源。 */
     private fun takeBakeIfReady() {
-        val ready = baked ?: return
-        baked = null
-        if (ready.galaxyId != requestedGalaxyId) return
-        val report =
+        val id = requestedGalaxyId ?: return
+        val result = pending.take(id)?.getOrElse {
+            failedGalaxyId = id
+            Log.w(TAG_DEPARTURE, "GALAXY-DEPARTURE: 烘焙失败 星系=$id", it)
+            return
+        } ?: return
+        val ready = result.galaxy
+        val rig = result.view
+        active = rig
+        val success = if (result.upload != null) {
+            perfTrace("ST/publish/Departure") {
+                rig.attachDeparture(result.upload, ready.diskProperties, WarpApproachTimeline.MODEL_DISK_RADIUS_M)
+            }
+        } else {
             rig.show(
                 cloud = ready.cloud,
                 plate = ready.plate,
                 diskProperties = ready.diskProperties,
                 diskRadiusM = WarpApproachTimeline.MODEL_DISK_RADIUS_M,
                 axisRatio = GalaxyModelBake.AXIS_RATIO.toDouble(),
-            )
-        if (report == null) {
+            ) != null
+        }
+        if (!success) {
             failedGalaxyId = ready.galaxyId
             Log.w(TAG_DEPARTURE, "GALAXY-DEPARTURE: 建件失败（星系=${ready.galaxyId}）")
         }

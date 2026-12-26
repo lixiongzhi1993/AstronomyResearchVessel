@@ -19,6 +19,8 @@ internal class MountedWindow(
 internal class WallMeshRetention {
     private class Missing(val window: MountedWindow, val source: WallPlane, val planeOnly: Boolean, var since: Long?)
     private val missing = mutableListOf<Missing>()
+    /** 缺失保护期间每轮都要确认实际支撑是否回来。 */
+    val hasMissing get() = missing.isNotEmpty()
     var windows = emptyList<MountedWindow>()
 
     fun interrupt() {

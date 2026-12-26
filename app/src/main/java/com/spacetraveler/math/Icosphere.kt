@@ -58,7 +58,7 @@ object Icosphere {
     }
 
     /** 已算过的细分结果（上层会反复取同一级别的顶点与索引）。 */
-    private val cache = HashMap<Int, Pair<List<DoubleVec3>, IntArray>>()
+    private val cache = java.util.concurrent.ConcurrentHashMap<Int, Pair<List<DoubleVec3>, IntArray>>()
 
     /**
      * 取（并缓存）某个级别的顶点与索引。
@@ -69,7 +69,7 @@ object Icosphere {
         require(subdivision in 0..MAX_SUBDIVISION) {
             "细分级别必须在 0..$MAX_SUBDIVISION，收到 $subdivision"
         }
-        return cache.getOrPut(subdivision) { icosphere(subdivision) }
+        return cache.computeIfAbsent(subdivision) { icosphere(it) }
     }
 
     /** 二十面体的 12 个基础顶点（未单位化；标准构造，边长 2、外接球半径 √(1+t²)）。 */

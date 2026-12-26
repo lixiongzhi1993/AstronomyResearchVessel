@@ -296,6 +296,7 @@ class TelescopeInstallationRig private constructor(
             universe: RealPortholeUniverse?,
             windowId: Long = WINDOW_ID,
             avoidWallPolygons: List<List<Point2>> = emptyList(),
+            preparedMeshes: com.spacetraveler.window.render.WindowMeshTransfer<com.pico.spatial.core.ecs.resource.MeshResource>? = null,
             stillCurrent: () -> Boolean = { true },
         ): TelescopeInstallationRig? {
             val mountScale = TelescopeMountScale.forEyeHeight(eyePositionM.y.toDouble())
@@ -465,6 +466,7 @@ class TelescopeInstallationRig private constructor(
                 PortholeSurface.createSolidOrNull(
                     parent = portholeRoot,
                     name = "TelescopePortholeGlass",
+                    returning = preparedMeshes,
                     triangles = cap.glass,
                     material = glassMaterial,
                 ) ?: run {
@@ -481,6 +483,7 @@ class TelescopeInstallationRig private constructor(
                     PortholeSurface.createSolidOrNull(
                         parent = portholeRoot,
                         name = "TelescopePortholeBezel",
+                        returning = preparedMeshes,
                         triangles =
                             buildSphericalCapBezel(
                                 rimRadiusM = placement.aperture.rimRadiusM,

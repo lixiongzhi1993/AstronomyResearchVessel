@@ -181,6 +181,13 @@ object DebugSwitches {
  */
 const val DEBUG_OBSERVATION_PORTHOLES = false
 
+// BUG-0065 §20。分别测量两项提前准备，尚未证实能稳定保持整段帧率。
+/** 冷启预留四个未挂载网格。关闭时不影响媒体回舱的精确几何复用。 */
+const val DEBUG_PREALLOCATE_WINDOW_MESHES = false
+
+/** 允许在窗外预采样待显示的近轨球面。关闭时仍异步处理实际可见的请求。 */
+const val DEBUG_ANTICIPATE_PLANET_PROXY = false
+
 /**
  * 房间扫描完成后自动摆出多舷窗测试布置（6 扇正多边形 / 圆形 / 椭圆，分布在前墙与侧墙）。
  *

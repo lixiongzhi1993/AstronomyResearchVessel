@@ -37,6 +37,13 @@ import com.spacetraveler.planet.SurfaceClimate
  * 无大气 → 近黑 —— 否则"火星夜里天空是橙的"会是同一个错误的镜像。
  */
 object GroundSkyPalette {
+    /** 新天体读独立散射配色。旧存档及手工构造的尺度继续使用气候档。 */
+    fun daySkyOf(body: BodyScale): LinearRgb {
+        if (!body.hasAtmosphere) return AIRLESS_DAY_SKY
+        val layer = body.scattering ?: return daySkyOf(body.climate)
+        return LinearRgb(layer.red, layer.green, layer.blue)
+    }
+
 
     /** 温带（地球类）的白昼天空色；与 [AtmosphereSky.DAY_SKY] 同一个值。 */
     val TEMPERATE_DAY_SKY: LinearRgb = AtmosphereSky.DAY_SKY

@@ -1,6 +1,7 @@
 package com.spacetraveler.starmap.immersive
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.planet.BodyScale
 import kotlin.math.abs
 
 /** 轨道球与放大球共用的表面分类。缺少行星资料时使用普通岩面。 */
@@ -17,6 +18,8 @@ data class ImmersiveBody(
     val orbitNormal: Vec3,
     /** 着陆系统的天体种子，用于查找内置全球图，与星图纹理噪声种子分开。 */
     val planetSeed: Long? = null,
+    /** 飞行目标的完整外观，合成预览和旧记录可缺省。 */
+    val scale: BodyScale? = null,
 ) {
     val star: Boolean get() = surface.stellar
 }

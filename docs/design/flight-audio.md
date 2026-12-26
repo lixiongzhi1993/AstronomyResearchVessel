@@ -177,8 +177,10 @@ ffmpeg -v quiet -i app/src/main/res/raw/sfx_takeoff_end.ogg -f f32le -ac 1 -ar 4
 **线程可重启**：渲染线程把手上的活儿做完就退出（不留空转线程），下一次 `prefetch`
 按 `isAlive` 判据重新起线程 —— 只看"非空"会让第二个行星系永远渲不出来（同日实测踩到）。
 
-渲染成本（本机 JVM 21 实测）：30 s ≈ 3.0 s，36 s 渲染期 `StereoMix` 约 55 MB（4 条
-`DoubleArray`），折完只留 5.76 MB PCM。所以：
+本机 JVM 21 渲染 30 s 循环约需 3 至 5 s。36 s 母带的四条 `DoubleArray` 共 55.30 MB，
+已含 6 s 的尾音。母带处理后在原缓冲的头部交叉淡化，有效长度收至 1,440,000 帧。
+归一化和转换 PCM 都只读有效帧。转换期间另需 5.76 MB 输出，转换后只保留 PCM。
+受限堆复现和逐字节核对见 [BUG-0425](../bugs/BUG-0425-star-music-fold-memory.md)。
 
 | 决定 | 取值 | 理由 |
 | --- | --- | --- |
@@ -294,7 +296,7 @@ ffmpeg -v quiet -i app/src/main/res/raw/sfx_takeoff_end.ogg -f f32le -ac 1 -ar 4
 | --- | --- | --- |
 | 音效解码常驻 | 8 条素材合计 40.00 s ⇒ **约 7.3 MB PCM**（48 kHz × 立体声 × 16 bit = 192 KB/s） | `SoundPool.load` 后按解码 PCM 常驻；文件本身只有 1.0 MB。2026-12-09 实测重算（原表写 0.7 MB，把文件字节当成了内存占用） |
 | BGM 常驻 | 5.76 MB PCM（30 s × 48 kHz × 4 B） | 每个已渲染系只留一份；换系重新渲 |
-| BGM 渲染峰值 | 约 55 MB（36 s `StereoMix` + 输出） | 与 72 s 方案（110 MB+）的关键差异 |
+| BGM 主要数组 | 母带 55.30 MB，转换期间加 PCM 共 61.06 MB | 原地折尾省去 46.08 MB 第二套总线。数字不含运行时、混响和其他临时对象 |
 | BGM 渲染耗时（模拟器实测） | 59–86 s / 系 | 4 核模拟器、`star-music-rend` 约 47% 单核 + JIT；真机数字未测。正因为耗时不短，才必须"抵达前预生成" |
 | 帧内开销 | 每帧一次 `director.update` + 一次方向摆位 | 无分配（`ArrayList(3)` 在判定里复用；摆位只写一个 `Vector3`） |
 

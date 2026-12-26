@@ -4,6 +4,8 @@ import android.util.Log
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.PhaseBasis
+import com.spacetraveler.platform.RenderReserve
+import com.spacetraveler.platform.TextureBinding
 import com.spacetraveler.skin.EarthSkin
 import java.util.concurrent.Executor
 import kotlin.math.cos
@@ -47,8 +49,7 @@ import kotlin.math.cos
  *   等于要求调用方在主线程先付这笔钱（BUG-0342 的 ANR 就是这么来的）
  * @param executor 后台烘焙线程（必须是**单线程**：贴图按提交顺序生效）
  * @param postToMain 把结果回投到主线程（`Handler(Looper.getMainLooper())::post`）
- * @param onTextureReady 新图集可用时回调（主线程）：参数是新图集、它对应的观察基、以及这次烘的云层；
- *   回调方负责换绑到各窗材质，并在换绑成功后调用 [noteApplied]
+ * @param onTextureReady 主线程尝试换绑，返回 true 后才更新当前图与历史。贴图所有权留在调度器内。
  * @param minAngleDeg 重烘角阈值（度），默认 [EarthDiscRefreshPolicy.REBAKE_MIN_ANGLE_DEG]
  */
 internal class EarthDiscRefresher(
@@ -56,7 +57,7 @@ internal class EarthDiscRefresher(
     private val staticSlots: () -> IntArray,
     private val executor: Executor,
     private val postToMain: (Runnable) -> Unit,
-    private val onTextureReady: (TextureResource, PhaseBasis, DiscCloudInput?) -> Unit,
+    private val onTextureReady: (TextureResource) -> Boolean,
     private val minAngleDeg: Double = EarthDiscRefreshPolicy.REBAKE_MIN_ANGLE_DEG,
 ) {
 
@@ -76,6 +77,12 @@ internal class EarthDiscRefresher(
      * "没有云的圆面"上，正是 BUG-0156 复现 #4 的"远看地球完全没有云"。
      */
     private var appliedCloud: DiscCloudInput? = null
+
+    // 12 张 1536×256 RGBA8 历史图约 18 MiB，不含驱动开销。回收不影响当前图。
+    private val history = DiscAtlasHistory<TextureResource> { TextureBinding.retire(it, "地球圆面历史图") }
+    private val clearHistory = RenderReserve.onTrim(history::clear)
+    var current: TextureResource? = null
+        private set
 
     /** 是否有一张图正在后台烘（主线程读写，后台线程不碰）。 */
     private var inFlight: Boolean = false
@@ -128,19 +135,28 @@ internal class EarthDiscRefresher(
         if (System.nanoTime() < retryAllowedNanos) return
         val angleChanged = EarthDiscRefreshPolicy.shouldRebake(appliedView.outward, view.outward, minAngleDeg)
         if (!angleChanged && cloud == appliedCloud) return
+        val hit = history.take(view, cloud)
+        if (hit != null) {
+            if (hit.texture.valid && applyAtlas(hit.texture, hit.view, hit.cloud)) {
+                Log.i(TAG_EARTH_DISC, "PORTHOLE-SPACE: 地球圆面复用 免烘焙和上传 累计重烘=$bakeCount")
+                return
+            }
+            TextureBinding.retire(hit.texture, "地球圆面复用失败")
+        }
         submit(view, cloud)
     }
 
-    /**
-     * 记录"这张图已经换绑到所有窗了"。
-     *
-     * 由 `onTextureReady` 的接收方在换绑成功后调用；不调用的话下一帧会用同一个方向
-     * 再请求一次（阈值判据永远成立），表现为反复重烘。
-     *
-     * @param view 刚生效的观察基
-     * @param cloud 刚生效的云层输入（必须与那次烘焙传下去的一致）
-     */
-    fun noteApplied(view: PhaseBasis, cloud: DiscCloudInput? = null) {
+    /** 先换绑再移交旧图，任何失败都保留当前图及其观察基。 */
+    private fun applyAtlas(texture: TextureResource, view: PhaseBasis, cloud: DiscCloudInput?): Boolean {
+        val bound = runCatching { onTextureReady(texture) }
+            .onFailure { Log.w(TAG_EARTH_DISC, "PORTHOLE-SPACE: 地球圆面换绑失败", it) }
+            .getOrDefault(false)
+        if (!bound) return false
+        current?.let { old ->
+            if (RenderReserve.enabled && old.valid) history.keep(old, appliedView, appliedCloud)
+            else TextureBinding.retire(old, "地球圆面换下")
+        }
+        current = texture
         appliedView = view
         appliedCloud = cloud
         val queuedView = pendingView
@@ -149,11 +165,15 @@ internal class EarthDiscRefresher(
         pendingCloud = null
         // 排队的请求如果已经偏离新图，立刻接着烘（例如快速绕行时）
         if (queuedView != null && !disposed) request(queuedView, queuedCloud)
+        return true
     }
 
     /** 停止接受新请求；正在跑的那次回来时会被丢弃并关闭贴图。 */
     fun dispose() {
         disposed = true
+        clearHistory()
+        TextureBinding.retire(current, "地球圆面拆场")
+        current = null
         pendingView = null
         pendingCloud = null
     }
@@ -208,13 +228,15 @@ internal class EarthDiscRefresher(
         }
         failureLogged = false
         bakeCount++
-        runCatching { onTextureReady(texture, view, cloud) }
-            .onFailure {
-                // 回调方换绑失败：贴图没人用，必须自己关（BUG-0112：漏关会一路吃显存池）
-                runCatching { texture.close() }
-                Log.w(TAG_EARTH_DISC, "PORTHOLE-SPACE: 地球圆面换绑失败 -> ${it.message}")
-            }
-        // 换绑成功之后才记"这张图已经生效"；失败时保持旧值，下一帧会再请求一次
+        // 多扇窗共享同一贴图。只有成功转全局的图才能跨材质、跨实体复用。
+        val retained = runCatching { texture.toGlobal() }
+            .onFailure { Log.w(TAG_EARTH_DISC, "PORTHOLE-SPACE: 地球圆面保留失败", it) }.isSuccess
+        if (!retained || !applyAtlas(texture, view, cloud)) {
+            TextureBinding.retire(texture, "地球圆面换绑失败")
+            retryAllowedNanos = System.nanoTime() + FAILURE_COOLDOWN_NANOS
+            return
+        }
+        Log.i(TAG_EARTH_DISC, "PORTHOLE-SPACE: 地球圆面重烘生效 中心=${view.outward} 累计=$bakeCount")
         if (cloud != lastBakedCloud) {
             Log.i(
                 TAG_EARTH_DISC,

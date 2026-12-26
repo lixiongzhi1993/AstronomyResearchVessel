@@ -131,4 +131,14 @@ adb logcat -d | Select-String "NO_MEMORY|ResourceLoadingException"
 
 后台只创建独占资源。实体挂载和在用网格的修改保留原有线程边界，参见 [ADR-0029](ADR-0029-starmap-mesh-build-offload.md)。各路径的回退行为见[帧数据契约 §8](../design/frame-data-contract.md#8-进舱与飞行资源交接)。
 
-**代价与验证**　暂时并存的像素、候选资源和当前画面会增加内存占用。[模拟器采样](../testing/streaming-1217/report.md#4-内存与失败处理)只覆盖主进程，无法据此确定 SPR 池余量。全局字节限额和压力回收仍属于[后续方案](../plans/2026-12-17-frame-streaming.md)。取消、迟到与失败回收由 [PendingResourceTest](../../app/src/test/java/com/spacetraveler/platform/PendingResourceTest.kt) 和 [StagedResourceBatchTest](../../app/src/test/java/com/spacetraveler/platform/StagedResourceBatchTest.kt) 覆盖。
+**代价与验证**　暂时并存的像素、候选资源和当前画面会增加内存占用。[模拟器采样](../testing/streaming-1217/report.md#4-内存与失败处理)只覆盖主进程，无法据此确定 SPR 池余量。[后续方案](../plans/2026-12-17-frame-streaming.md)中的全局字节限额仍未落地。2026-12-23 已对部分备用资源实现压力回收，见下节。取消、迟到与失败回收由 [PendingResourceTest](../../app/src/test/java/com/spacetraveler/platform/PendingResourceTest.kt) 和 [StagedResourceBatchTest](../../app/src/test/java/com/spacetraveler/platform/StagedResourceBatchTest.kt) 覆盖。
+
+## 8. 备用渲染资源的所有权与回收
+
+2026-12-23 采纳并实现。开发人员允许常用资源多占内存，目标是减少重复计算、解码与上传，并保留原有高清画质。此前报告中的 643.25 MiB 是一次正式包监测窗口的主进程 PSS 峰值，同进程含启动的峰值为 832.65 MiB。两者均不能用来推算头显的图形资源余量。
+
+1. **区分持有者。** [PortholeSpace](../../app/src/main/java/com/spacetraveler/porthole/PortholeSpace.kt) 管理占位图，进程共享首张补全图，[EarthDiscRefresher](../../app/src/main/java/com/spacetraveler/universe/adapter/EarthDiscRefresher.kt) 持有当前动态圆面图和换下的历史图。默认半球迟到时不得覆盖已生效的动态视角。换绑成功才把上一张动态贴图移入历史队列，命中时从队列取出。淘汰和拆场走 [TextureBinding.retire](../../app/src/main/java/com/spacetraveler/platform/TextureBinding.kt)，避免关闭仍有异步绑定在途的贴图。
+2. **限制备用数量。** 只保留最近视角和一个尚未领取的全球图，具体上限见[帧数据契约 §9](../design/frame-data-contract.md#9-航行中的资源复用)。[AppearanceAssets](../../app/src/main/java/com/spacetraveler/surface/adapter/AppearanceAssets.kt) 在首次实际请求时撤销备用标记，即便此时上传尚未完成。已经领取的图仍随世界释放。这样换目标或清理备用图时不会错误释放正在使用的材质资源。沿用 [ADR-0026](ADR-0026-external-planet-disc-via-surface-shader.md) 的单线程解码和有序关闭。
+3. **压力回收优先于继续填充。** [SpatialApplication](../../app/src/main/java/com/spacetraveler/platform/SpatialApplication.kt) 收到 `TRIM_MEMORY_RUNNING_LOW` 或更高等级通知时调用 [RenderReserve](../../app/src/main/java/com/spacetraveler/platform/RenderReserve.kt)。主线程通过弱引用通知场景，清空历史图、释放未领取的备用图和闲置蜂鸟模型，对正在上传的资源在完成时复查。随后 60 秒暂停新增备用资源，按需加载继续工作。冷却结束不强制补齐缓存。
+
+**代价与验证。** 提前装配也会占用渲染时间。第一版在绑定场景时并发预热，两轮启动轮询超时，期间记录到一次平板子进程启动 ANR。调整为[舱室就绪后串行预热](../design/hummingbird-companion.md#已购蜂鸟与休息横杆的预热)后，探针包和普通 Perf 包均进入舱室。独立模拟器注入内存通知后，旧视角重新烘焙，蜂鸟与横杆可再次召唤，主进程未重启。仍需在真机验证持续帧率与显存余量。

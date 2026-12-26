@@ -1,0 +1,8 @@
+00|冷启定位到地球与房间就绪|restart;tablet stop;tablet hide;hud show;hud collapse;panel hide;10;porthole attach 1 front;porthole force room;planet 24 2;lever 0.5;tier auto;nav face window;face window body 3;8;room status;hud status;status;sky follow status
+01|地球旁静置|32
+02|火星启航前|route clear;route add 火星;route draft;status;3
+03|火星启航|route start;2;route status;28;status
+04|火星途中|30
+05|火星落位|finish;route status;route draft;status;res
+06|火星冷启恢复|restart;panel hide;tablet hide;hud collapse;porthole force room;nav face window;45;status;room status
+09|恢复|hud show;hud collapse;tablet stop;planet 24 2;lever 0.5;tier auto;porthole force auto;5;status;res

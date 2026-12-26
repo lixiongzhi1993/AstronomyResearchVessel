@@ -130,7 +130,7 @@ const val GALAXY_SKY_FLOOR = 0.015f
  *   `null` = 球面均匀（只给没有星系模型的单测 / 调试用）
  * @return ARGB_8888 位图，alpha 恒为 255
  */
-fun createGalaxySkyBitmap(
+internal fun createGalaxySkyBitmap(
     source: GalaxySkyRadianceSource,
     widthPx: Int = GALAXY_SKY_TEXTURE_WIDTH_PX,
     heightPx: Int = GALAXY_SKY_TEXTURE_HEIGHT_PX,
@@ -139,14 +139,56 @@ fun createGalaxySkyBitmap(
     nebulaSeed: Long = 0L,
     starCount: Int = 0,
     starField: SkyStarPlacement.Field? = null,
+    buffers: SkyBakeBuffers? = null,
 ): Bitmap {
     val pixels = renderGalaxySkyPixels(
         source, widthPx, heightPx, envelopeWidthPx, envelopeHeightPx, nebulaSeed, starCount, starField,
         report = { Log.i(TAG_GALAXY_SKY, it) },
+        buffers = buffers,
     )
     return Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888).apply {
         setPixels(pixels, 0, widthPx, 0, 0, widthPx, heightPx)
     }
+}
+
+// 生产尺寸固定，分形只依赖 UV。一次计算占 2 MiB；其它尺寸仍按需计算。
+private var cachedDetail: FloatArray? = null
+
+@Synchronized
+private fun standardDetail(buffers: SkyBakeBuffers?): FloatArray {
+    cachedDetail?.let { return it }
+    return FloatArray(DETAIL_MAX_WIDTH_PX * (DETAIL_MAX_WIDTH_PX / 2)) { index ->
+        if (index % DETAIL_MAX_WIDTH_PX == 0) buffers?.yieldIfBusy()
+        val u = (index % DETAIL_MAX_WIDTH_PX + 0.5f) / DETAIL_MAX_WIDTH_PX
+        val v = (index / DETAIL_MAX_WIDTH_PX + 0.5f) / (DETAIL_MAX_WIDTH_PX / 2)
+        (fractalNoise(u, v) - 0.5f) * 2f
+    }.also { cachedDetail = it }
+}
+
+/** 超预算时每约 2 ms 交出线程三倍时长。按射线检查，单条慢射线不会积累长时间欠账。 */
+internal fun skyBakePauseNanos(elapsed: Long): Long =
+    if (elapsed < 2_000_000L) 0L else 3L * elapsed.coerceAtMost(4_000_000L)
+
+/** 仅供单个烘焙线程复用。Bitmap.setPixels 返回后不再引用这两个数组。 */
+internal class SkyBakeBuffers(private val busy: () -> Boolean = { false }) {
+    private var lastSlice = 0L
+
+    /** 在持续超预算时把积分分片。保留全部射线和步数，每片最多休息 12ms，避免永久饿死。 */
+    fun yieldIfBusy() {
+        if (!busy()) {
+            lastSlice = 0L
+            return
+        }
+        val now = System.nanoTime()
+        if (lastSlice == 0L) lastSlice = now
+        val pause = skyBakePauseNanos(now - lastSlice)
+        if (pause == 0L) return
+        java.util.concurrent.locks.LockSupport.parkNanos(pause)
+        lastSlice = System.nanoTime()
+    }
+
+    val detail = IntArray(DETAIL_MAX_WIDTH_PX * (DETAIL_MAX_WIDTH_PX / 2))
+    val pixels = IntArray(GALAXY_SKY_TEXTURE_WIDTH_PX * GALAXY_SKY_TEXTURE_HEIGHT_PX)
 }
 
 /** 与设备共用的像素烘焙路径。分离平台位图分配，便于离线对照相同观察位置。 */
@@ -161,6 +203,7 @@ internal fun renderGalaxySkyPixels(
     starField: SkyStarPlacement.Field? = null,
     gridOf: (Long) -> SkyNebulaOverlay.NebulaColorGrid = { SkyNebulaOverlay.gridOf(it) },
     report: ((String) -> Unit)? = null,
+    buffers: SkyBakeBuffers? = null,
 ): IntArray {
     require(widthPx > 0 && heightPx > 0) { "程序化天图尺寸必须为正：${widthPx}x$heightPx" }
     val startedAt = System.nanoTime()
@@ -179,6 +222,7 @@ internal fun renderGalaxySkyPixels(
         val latitudeDegrees = 90f - (row + 0.5f) * (180f / envelopeHeight)
         for (column in 0 until envelopeWidth) {
             // u = 0.5 对准银心（l = 0°），两侧各 180°
+            buffers?.yieldIfBusy()
             val longitudeDegrees = (column + 0.5f) * (360f / envelopeWidth) - 180f
             val sample = source.sample(longitudeDegrees, latitudeDegrees)
             val index = row * envelopeWidth + column
@@ -211,8 +255,13 @@ internal fun renderGalaxySkyPixels(
     // "细密"正是靠这一点，放大星点会把它变回软团。
     val detailWidthPx = widthPx.coerceAtMost(DETAIL_MAX_WIDTH_PX)
     val detailHeightPx = (heightPx.toLong() * detailWidthPx / widthPx).toInt().coerceAtLeast(1)
-    val detailPixels = IntArray(detailWidthPx * detailHeightPx)
+    val noise = if (detailWidthPx == DETAIL_MAX_WIDTH_PX && detailHeightPx == DETAIL_MAX_WIDTH_PX / 2) {
+        standardDetail(buffers)
+    } else null
+    val detailPixels = buffers?.detail?.takeIf { it.size == detailWidthPx * detailHeightPx }
+        ?: IntArray(detailWidthPx * detailHeightPx)
     for (row in 0 until detailHeightPx) {
+        buffers?.yieldIfBusy()
         val v = (row + 0.5f) / detailHeightPx
         for (column in 0 until detailWidthPx) {
             val u = (column + 0.5f) / detailWidthPx
@@ -223,7 +272,7 @@ internal fun renderGalaxySkyPixels(
 
             // 细节只乘在**有光**的地方：全黑处加噪声会变成满天灰点
             val mask = (brightness / source.displayPeak).coerceIn(0f, 1f)
-            val detail = (fractalNoise(u, v) - 0.5f) * 2f
+            val detail = noise?.get(row * detailWidthPx + column) ?: ((fractalNoise(u, v) - 0.5f) * 2f)
             val modulated =
                 (brightness * (1f + detail * GALAXY_SKY_DETAIL_AMPLITUDE * mask))
                     .coerceIn(GALAXY_SKY_FLOOR, 1f)
@@ -250,7 +299,11 @@ internal fun renderGalaxySkyPixels(
         if (detailWidthPx == widthPx && detailHeightPx == heightPx) {
             detailPixels
         } else {
-            upscaleBilinearArgb(detailPixels, detailWidthPx, detailHeightPx, widthPx, heightPx)
+            if (widthPx == detailWidthPx * 2 && heightPx == detailHeightPx * 2) {
+                upscaleDouble(detailPixels, detailWidthPx, detailHeightPx, buffers?.pixels)
+            } else {
+                upscaleBilinearArgb(detailPixels, detailWidthPx, detailHeightPx, widthPx, heightPx)
+            }
         }
     val upscaleElapsedMs =
         (System.nanoTime() - startedAt) / 1_000_000 - envelopeElapsedMs - nebulaElapsedMs - detailElapsedMs
@@ -304,6 +357,38 @@ private fun bilinear(grid: FloatArray, width: Int, height: Int, u: Float, v: Flo
 }
 
 /**
+ * 2× 放大的像素中心权重只有 1/4 与 3/4。相邻列复用纵向插值，
+ * 以 16 为分母，末尾只截断一次。红蓝分开 16 位，相加最大 4080，不会串位。
+ */
+internal fun upscaleDouble(source: IntArray, width: Int, height: Int, reusable: IntArray? = null): IntArray {
+    val stride = width * 2
+    val target = reusable?.takeIf { it.size == source.size * 4 } ?: IntArray(source.size * 4)
+    for (y in 0 until height * 2) {
+        val a = ((y - 1) / 2) * width
+        val b = ((y + 1) / 2).coerceAtMost(height - 1) * width
+        val bottom = if (y % 2 == 0) 3 else 1
+        val top = 4 - bottom
+        val row = y * stride
+        var rb = (source[a + width - 1] and 0xff00ff) * top + (source[b + width - 1] and 0xff00ff) * bottom
+        var g = (source[a + width - 1] and 0xff00) * top + (source[b + width - 1] and 0xff00) * bottom
+        for (x in 0 until width) {
+            val rightRb = (source[a + x] and 0xff00ff) * top + (source[b + x] and 0xff00ff) * bottom
+            val rightG = (source[a + x] and 0xff00) * top + (source[b + x] and 0xff00) * bottom
+            val i = row + x * 2
+            target[if (x == 0) row + stride - 1 else i - 1] =
+                packWeighted(rb * 3 + rightRb, g * 3 + rightG)
+            target[i] = packWeighted(rb + rightRb * 3, g + rightG * 3)
+            rb = rightRb
+            g = rightG
+        }
+    }
+    return target
+}
+
+private fun packWeighted(rb: Int, g: Int): Int =
+    (255 shl 24) or ((rb ushr 4) and 0xff00ff) or ((g ushr 4) and 0xff00)
+
+/**
  * 把一张 ARGB 位图双线性放大到目标尺寸（横向环绕、纵向夹紧，与等距柱面同口径）。
  *
  * 用在"低频内容按 [DETAIL_MAX_WIDTH_PX] 渲染、再铺满输出分辨率"这一段：
@@ -316,7 +401,7 @@ private fun bilinear(grid: FloatArray, width: Int, height: Int, u: Float, v: Flo
  * @param targetHeight 目标高
  * @return 目标像素（新数组）
  */
-private fun upscaleBilinearArgb(
+internal fun upscaleBilinearArgb(
     source: IntArray,
     sourceWidth: Int,
     sourceHeight: Int,

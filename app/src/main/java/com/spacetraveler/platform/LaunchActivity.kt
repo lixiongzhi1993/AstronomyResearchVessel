@@ -109,14 +109,20 @@ class LaunchActivity : SpatialLaunchActivity() {
         // 离开权限回调栈后再提交下一组，暂停期间等到 onResume。
         scheduleNext(if (retry) 750L else 0L)
         if (retry) return
-        MediaPermission.onPermissionResult(requestCode, grantResults)
-        MusicAudioAccess.onPermissionResult(requestCode, grantResults)
+        deliverMediaPermission(requestCode, grantResults)
     }
+}
+
+internal fun deliverMediaPermission(requestCode: Int, grantResults: IntArray) {
+    MediaPermission.onPermissionResult(requestCode, grantResults)
+    MusicAudioAccess.onPermissionResult(requestCode, grantResults)
 }
 
 /** 点击触发的媒体选择允许用户主动重试，自动请求在同一个宿主内只排队一次。 */
 internal fun Activity.queuePermission(permission: String, code: Int, automatic: Boolean = true): Boolean {
     val host = this as? LaunchActivity ?: if (!automatic) LaunchActivity.panelHost() else null
+    // 沉浸播放结束后，系统可能只重建空间面板。主动点选时由仍在前台的面板接收结果。
+    if (host == null && !automatic) return PanelMediaRequest.start(this, permission, code)
     if (host == null || host.isFinishing || host.isDestroyed || isFinishing || isDestroyed) {
         Log.w("SpaceTraveler", "PERMISSION: inactive host ${javaClass.name} for $permission")
         return false

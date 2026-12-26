@@ -2,6 +2,8 @@
 
 import com.spacetraveler.planet.SurfaceClimate
 import com.spacetraveler.planet.SurfaceClimateRules
+import com.spacetraveler.planet.SurfaceOrigin
+import com.spacetraveler.planet.SurfaceRegime
 import com.spacetraveler.skin.EarthIdentity
 import com.spacetraveler.universe.adapter.BodyDiscSkin
 
@@ -35,7 +37,12 @@ object BodyDiscSkinRules {
      * @return 该天体在 T0 图集里的槽
      */
     fun of(planet: Planet): BodyDiscSkin {
-        // 真实地球有独立皮肤（真实反照率），优先级高于一切类型判据
+        // 通用灰度圆面才接受天体自己的色调，避免给冰原或熔岩套上统一的沙漠色。
+        val surface = planet.surface
+        if (surface?.origin == SurfaceOrigin.INFERRED && surface.style.regime != SurfaceRegime.GIANT) {
+            return BodyDiscSkin.GENERIC
+        }
+        // 太阳系的真实地球有独立反照率。
         if (EarthIdentity.isEarth(planet.name)) return BodyDiscSkin.EARTH
         return when (planet.kind) {
             PlanetKind.GAS_GIANT -> BodyDiscSkin.GAS_GIANT

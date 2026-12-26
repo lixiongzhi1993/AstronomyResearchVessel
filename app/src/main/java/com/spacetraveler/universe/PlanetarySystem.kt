@@ -1,6 +1,7 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.fnv1a64
+import com.spacetraveler.planet.SurfaceIdentity
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -108,6 +109,8 @@ data class Planet(
     val equilibriumTemperatureK: Double,
     val albedo: Double,
     val orbitalPeriodYears: Double,
+    /** 星表或原始轨道槽位确定的外观。手工构造的旧天体允许缺省。 */
+    val surface: SurfaceIdentity? = null,
 ) {
     /** 一行说明，例如 `岩石行星 1.1 R⊕ · 0.42 AU · 96 d`。 */
     fun describe(): String {
@@ -170,6 +173,7 @@ data class Moon(
     val orbitalPeriodDays: Double,
     val surfaceGravityG: Double,
     val equilibriumTemperatureK: Double,
+    val surface: SurfaceIdentity? = null,
 ) {
     /** 一行说明，例如 `卫星 0.27 R⊕ · 0.0026 AU · 27 d`。 */
     fun describe(): String =
@@ -499,7 +503,7 @@ object PlanetarySystemGenerator {
                 }
             val albedo = PlanetOccurrence.albedoOfRadiusEarth(radiusEarth)
             val semiMajorAxisAu = semiMajorAxisAu(periodDays, starMassSolar)
-            generated +=
+            val planet =
                 Planet(
                     name = "$systemId ${'b' + index}",
                     kind = kind,
@@ -517,6 +521,9 @@ object PlanetarySystemGenerator {
                     albedo = albedo,
                     orbitalPeriodYears = periodDays / DAYS_PER_YEAR,
                 )
+            generated += planet.copy(
+                surface = PlanetSurfaceRules.resolve(systemId, index, star, centerKind, planet),
+            )
         }
 
         // 致密天体系统的行星数上限：脉冲星行星的观测情形就是"一两颗"。

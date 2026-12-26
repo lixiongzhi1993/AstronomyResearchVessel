@@ -70,5 +70,5 @@ object GasGiantSeaFloor {
 
     /** 光谱海配方（色板 + 下降剖面的唯一入口，与 T2 窗面同一个构造）。 */
     private fun skinOf(kind: PlanetSurfaceKind, body: BodyScale): GasGiantSeaSkin =
-        GasGiantSeaSkin.of(body.seed, GasGiantDescent.forPlanet(kind))
+        GasGiantSeaSkin.of(body.appearanceSeed, GasGiantDescent.forPlanet(kind))
 }

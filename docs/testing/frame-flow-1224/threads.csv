@@ -1,0 +1,373 @@
+run,start_ms,name,length_ms,proc,thr,tid,running_ms,ready_ms,sleep_ms,uninterruptible_ms
+A03,265894.169,endFrame,135.581,com.pico.spatial.runtime,Spatial_Main,1899,28.055,65.309,42.217,0.0
+A03,265894.169,endFrame,135.581,com.pico.spatial.runtime,Thread-5,2939,37.136,46.454,45.471,0.0
+A03,265894.169,endFrame,135.581,com.pico.spatial.runtime,gpu_frame_end,2771,6.024,7.223,122.334,0.0
+A03,265894.169,endFrame,135.581,com.pico.xr.openxr_runtime,GPU completion,5797,0.115,16.636,115.782,0.0
+A03,265894.169,endFrame,135.581,com.pico.xr.openxr_runtime,compositor,1792,27.873,55.163,52.545,0.0
+A03,265894.169,endFrame,135.581,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,6.283,50.306,78.991,0.0
+A03,265894.169,endFrame,135.581,com.spacetraveler,AndroidUI,6732,0.859,0.013,134.709,0.0
+A03,266408.982,endFrame,100.577,com.pico.spatial.runtime,Spatial_Main,1899,42.46,39.277,18.84,0.0
+A03,266408.982,endFrame,100.577,com.pico.spatial.runtime,Thread-5,2939,30.863,43.232,26.482,0.0
+A03,266408.982,endFrame,100.577,com.pico.spatial.runtime,gpu_frame_end,2771,1.675,9.829,89.073,0.0
+A03,266408.982,endFrame,100.577,com.pico.xr.openxr_runtime,GPU completion,5797,0.128,1.248,99.202,0.0
+A03,266408.982,endFrame,100.577,com.pico.xr.openxr_runtime,compositor,1792,19.914,26.242,54.421,0.0
+A03,266408.982,endFrame,100.577,com.pxr.scenarioprovider,GPU completion,5802,0.045,0.024,100.509,0.0
+A03,266408.982,endFrame,100.577,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,3.274,4.358,92.946,0.0
+A03,266408.982,endFrame,100.577,com.spacetraveler,AndroidUI,6732,2.744,0.01,97.823,0.0
+A03,278784.755,endFrame,219.027,com.pico.spatial.runtime,Spatial_Main,1899,27.73,3.929,187.368,0.0
+A03,278784.755,endFrame,219.027,com.pico.spatial.runtime,Thread-5,2939,24.629,14.301,180.096,0.0
+A03,278784.755,endFrame,219.027,com.pico.spatial.runtime,gpu_frame_end,2771,9.002,1.717,208.307,0.0
+A03,278784.755,endFrame,219.027,com.pico.xr.openxr_runtime,GPU completion,5797,0.107,0.275,218.645,0.0
+A03,278784.755,endFrame,219.027,com.pico.xr.openxr_runtime,compositor,1792,5.598,3.879,209.55,0.0
+A03,278784.755,endFrame,219.027,com.pxr.scenarioprovider,GPU completion,5802,0.059,0.055,218.914,0.0
+A03,278784.755,endFrame,219.027,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,8.619,2.685,207.723,0.0
+A03,278784.755,endFrame,219.027,com.spacetraveler,AndroidUI,6732,0.563,0.005,218.459,0.0
+A06,386417.552,ST/windowUpload,709.245,com.spacetraveler,AndroidUI,8142,0.55,0.013,708.682,0.0
+A06,387171.995,ST/windowUpload,357.376,com.spacetraveler,AndroidUI,8142,4.249,0.021,349.921,3.185
+A06,389022.895,ST/windowUpload,342.995,com.spacetraveler,AndroidUI,8142,49.115,0.211,293.669,0.0
+A06,389371.402,ST/windowUpload,46.878,com.spacetraveler,AndroidUI,8142,8.187,0.009,38.682,0.0
+A06,390143.578,endFrame,117.119,com.pico.spatial.runtime,Spatial_Main,1899,58.49,32.8,25.828,0.0
+A06,390143.578,endFrame,117.119,com.pico.spatial.runtime,Thread-5,2939,13.441,37.261,66.417,0.0
+A06,390143.578,endFrame,117.119,com.pico.spatial.runtime,gpu_frame_end,2771,0.205,0.692,116.222,0.0
+A06,390143.578,endFrame,117.119,com.pico.xr.openxr_runtime,GPU completion,5797,0.056,0.129,116.935,0.0
+A06,390143.578,endFrame,117.119,com.pico.xr.openxr_runtime,compositor,1792,13.98,70.01,33.128,0.0
+A06,390143.578,endFrame,117.119,com.pxr.scenarioprovider,GPU completion,5802,0.0,0.0,117.119,0.0
+A06,390143.578,endFrame,117.119,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,6.629,15.875,94.615,0.0
+A06,390143.578,endFrame,117.119,com.spacetraveler,AndroidUI,8142,0.546,0.005,116.568,0.0
+A06,390143.578,endFrame,117.119,com.spacetraveler,RenderThread,8192,0.0,0.0,117.119,0.0
+A06,390143.578,endFrame,117.119,com.spacetraveler,ST-Proxy,8592,5.15,69.595,42.374,0.0
+A06,392233.101,endFrame,276.291,com.pico.spatial.runtime,Spatial_Main,1899,144.598,112.462,19.232,0.0
+A06,392233.101,endFrame,276.291,com.pico.spatial.runtime,Thread-5,2939,18.322,75.723,182.246,0.0
+A06,392233.101,endFrame,276.291,com.pico.spatial.runtime,gpu_frame_end,2771,1.284,2.377,272.63,0.0
+A06,392233.101,endFrame,276.291,com.pico.xr.openxr_runtime,GPU completion,5797,0.119,4.137,272.035,0.0
+A06,392233.101,endFrame,276.291,com.pico.xr.openxr_runtime,compositor,1792,25.911,195.054,55.326,0.0
+A06,392233.101,endFrame,276.291,com.pxr.scenarioprovider,GPU completion,5802,0.046,13.53,262.715,0.0
+A06,392233.101,endFrame,276.291,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,11.71,29.898,234.683,0.0
+A06,392233.101,endFrame,276.291,com.spacetraveler,AndroidUI,8142,0.45,0.004,275.837,0.0
+A06,392233.101,endFrame,276.291,com.spacetraveler,RenderThread,8192,0.0,0.0,276.291,0.0
+A06,392233.101,endFrame,276.291,com.spacetraveler,ST-Proxy,8592,0.0,0.0,276.291,0.0
+A06,393169.776,endFrame,123.632,com.pico.spatial.runtime,Spatial_Main,1899,18.651,9.412,95.57,0.0
+A06,393169.776,endFrame,123.632,com.pico.spatial.runtime,Thread-5,2939,17.971,105.662,0.0,0.0
+A06,393169.776,endFrame,123.632,com.pico.spatial.runtime,gpu_frame_end,2771,1.135,7.633,114.865,0.0
+A06,393169.776,endFrame,123.632,com.pico.xr.openxr_runtime,GPU completion,5797,0.0,0.0,123.632,0.0
+A06,393169.776,endFrame,123.632,com.pico.xr.openxr_runtime,compositor,1792,12.112,93.607,17.914,0.0
+A06,393169.776,endFrame,123.632,com.pxr.scenarioprovider,GPU completion,5802,0.106,2.905,120.621,0.0
+A06,393169.776,endFrame,123.632,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,6.732,29.223,87.677,0.0
+A06,393169.776,endFrame,123.632,com.spacetraveler,AndroidUI,8142,0.464,0.005,123.163,0.0
+A06,393169.776,endFrame,123.632,com.spacetraveler,RenderThread,8192,0.0,0.0,123.632,0.0
+A06,393169.776,endFrame,123.632,com.spacetraveler,ST-Proxy,8592,0.0,0.0,123.632,0.0
+A07,408526.94,endFrame,125.021,com.pico.spatial.runtime,Spatial_Main,1899,29.093,14.341,81.587,0.0
+A07,408526.94,endFrame,125.021,com.pico.spatial.runtime,Thread-5,2939,23.4,32.041,69.58,0.0
+A07,408526.94,endFrame,125.021,com.pico.spatial.runtime,gpu_frame_end,2771,2.396,18.903,103.722,0.0
+A07,408526.94,endFrame,125.021,com.pico.xr.openxr_runtime,GPU completion,5797,0.055,0.542,124.424,0.0
+A07,408526.94,endFrame,125.021,com.pico.xr.openxr_runtime,compositor,1792,10.481,17.931,96.609,0.0
+A07,408526.94,endFrame,125.021,com.pxr.scenarioprovider,GPU completion,5802,0.038,3.681,121.302,0.0
+A07,408526.94,endFrame,125.021,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,3.151,4.747,117.124,0.0
+A07,408526.94,endFrame,125.021,com.spacetraveler,AndroidUI,8142,0.626,0.004,124.391,0.0
+A07,410828.901,endFrame,500.519,com.pico.spatial.runtime,Spatial_Main,1899,0.0,0.0,500.519,0.0
+A07,410828.901,endFrame,500.519,com.pico.spatial.runtime,Thread-5,2939,15.607,57.446,427.466,0.0
+A07,410828.901,endFrame,500.519,com.pico.spatial.runtime,gpu_frame_end,2771,0.0,0.0,500.519,0.0
+A07,410828.901,endFrame,500.519,com.pico.xr.openxr_runtime,GPU completion,5797,0.0,0.0,500.519,0.0
+A07,410828.901,endFrame,500.519,com.pico.xr.openxr_runtime,compositor,1792,0.0,0.0,500.519,0.0
+A07,410828.901,endFrame,500.519,com.pxr.scenarioprovider,GPU completion,5802,0.0,0.0,500.519,0.0
+A07,410828.901,endFrame,500.519,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,12.693,3.232,484.594,0.0
+A07,410828.901,endFrame,500.519,com.spacetraveler,AndroidUI,8142,0.5,0.023,499.996,0.0
+A07,411416.938,endFrame,331.719,com.pico.spatial.runtime,Spatial_Main,1899,36.712,17.286,277.721,0.0
+A07,411416.938,endFrame,331.719,com.pico.spatial.runtime,Thread-5,2939,40.551,42.352,248.815,0.0
+A07,411416.938,endFrame,331.719,com.pico.spatial.runtime,gpu_frame_end,2771,7.297,6.325,318.097,0.0
+A07,411416.938,endFrame,331.719,com.pico.xr.openxr_runtime,GPU completion,5797,0.028,0.018,331.673,0.0
+A07,411416.938,endFrame,331.719,com.pico.xr.openxr_runtime,compositor,1792,10.448,37.042,284.229,0.0
+A07,411416.938,endFrame,331.719,com.pxr.scenarioprovider,GPU completion,5802,0.1,0.086,331.532,0.0
+A07,411416.938,endFrame,331.719,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,8.682,11.433,311.603,0.0
+A07,411416.938,endFrame,331.719,com.spacetraveler,AndroidUI,8142,1.101,0.006,330.612,0.0
+C03,1383127.133,endFrame,501.583,com.pico.spatial.runtime,Spatial_Main,1899,0.0,0.0,501.583,0.0
+C03,1383127.133,endFrame,501.583,com.pico.spatial.runtime,Thread-5,2939,63.228,139.469,298.886,0.0
+C03,1383127.133,endFrame,501.583,com.pico.spatial.runtime,gpu_frame_end,2771,0.0,0.0,501.583,0.0
+C03,1383127.133,endFrame,501.583,com.pico.xr.openxr_runtime,GPU completion,5797,0.0,0.0,501.583,0.0
+C03,1383127.133,endFrame,501.583,com.pico.xr.openxr_runtime,compositor,1792,0.0,0.0,501.583,0.0
+C03,1383127.133,endFrame,501.583,com.pxr.scenarioprovider,GPU completion,5802,0.0,0.0,501.583,0.0
+C03,1383127.133,endFrame,501.583,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,27.271,5.759,468.552,0.0
+C03,1383127.133,endFrame,501.583,com.spacetraveler,AndroidUI,16210,1.526,0.058,499.998,0.0
+C03,1383922.962,endFrame,126.048,com.pico.spatial.runtime,Spatial_Main,1899,33.431,57.053,35.564,0.0
+C03,1383922.962,endFrame,126.048,com.pico.spatial.runtime,Thread-5,2939,36.018,90.03,0.0,0.0
+C03,1383922.962,endFrame,126.048,com.pico.spatial.runtime,gpu_frame_end,2771,5.6,8.057,112.391,0.0
+C03,1383922.962,endFrame,126.048,com.pico.xr.openxr_runtime,GPU completion,5797,0.409,15.813,109.826,0.0
+C03,1383922.962,endFrame,126.048,com.pico.xr.openxr_runtime,compositor,1792,25.949,77.628,22.47,0.0
+C03,1383922.962,endFrame,126.048,com.pxr.scenarioprovider,GPU completion,5802,0.12,2.956,122.972,0.0
+C03,1383922.962,endFrame,126.048,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,22.84,45.906,57.302,0.0
+C03,1383922.962,endFrame,126.048,com.spacetraveler,AndroidUI,16210,1.038,0.019,124.991,0.0
+C03,1390796.339,ST/proxyUpload,99.361,com.spacetraveler,AndroidUI,16210,22.702,0.12,76.539,0.0
+C03,1391259.074,endFrame,123.058,com.pico.spatial.runtime,Spatial_Main,1899,42.71,43.675,36.674,0.0
+C03,1391259.074,endFrame,123.058,com.pico.spatial.runtime,Thread-5,2939,31.295,85.726,6.037,0.0
+C03,1391259.074,endFrame,123.058,com.pico.spatial.runtime,gpu_frame_end,2771,0.893,5.745,116.421,0.0
+C03,1391259.074,endFrame,123.058,com.pico.xr.openxr_runtime,GPU completion,5797,0.0,0.0,123.058,0.0
+C03,1391259.074,endFrame,123.058,com.pico.xr.openxr_runtime,compositor,1792,4.891,39.129,79.038,0.0
+C03,1391259.074,endFrame,123.058,com.pxr.scenarioprovider,GPU completion,5802,0.0,0.0,123.058,0.0
+C03,1391259.074,endFrame,123.058,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,20.589,24.323,78.146,0.0
+C03,1391259.074,endFrame,123.058,com.spacetraveler,AndroidUI,16210,1.221,0.025,121.812,0.0
+C06,1484741.383,ST/windowReserve,124.234,com.spacetraveler,DefaultDispatch,17671,12.47,97.642,14.122,0.0
+C06,1484983.504,ST/windowReserve,248.931,com.spacetraveler,DefaultDispatch,17671,0.861,26.068,222.003,0.0
+C06,1485232.556,ST/windowReserve,382.944,com.spacetraveler,DefaultDispatch,17671,0.649,21.916,360.379,0.0
+C06,1485615.583,ST/windowReserve,64.689,com.spacetraveler,DefaultDispatch,17671,0.579,7.601,56.509,0.0
+C06,1494559.119,ST/proxySample,4416.867,com.spacetraveler,ST-Proxy,17986,452.41,3345.945,592.872,25.639
+C06,1498976.07,ST/proxyModel,56.351,com.spacetraveler,ST-Proxy,17986,8.764,47.587,0.0,0.0
+C06,1500973.951,endFrame,501.188,com.pico.spatial.runtime,Spatial_Main,1899,0.0,0.0,501.188,0.0
+C06,1500973.951,endFrame,501.188,com.pico.spatial.runtime,Thread-5,2939,44.888,250.198,206.102,0.0
+C06,1500973.951,endFrame,501.188,com.pico.spatial.runtime,gpu_frame_end,2771,0.0,0.0,501.188,0.0
+C06,1500973.951,endFrame,501.188,com.pico.xr.openxr_runtime,GPU completion,5797,0.0,0.0,501.188,0.0
+C06,1500973.951,endFrame,501.188,com.pico.xr.openxr_runtime,compositor,1792,0.0,0.0,501.188,0.0
+C06,1500973.951,endFrame,501.188,com.pxr.scenarioprovider,GPU completion,5802,0.0,0.0,501.188,0.0
+C06,1500973.951,endFrame,501.188,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,42.812,66.767,391.609,0.0
+C06,1500973.951,endFrame,501.188,com.spacetraveler,AndroidUI,17555,1.192,0.021,499.975,0.0
+C06,1500973.951,endFrame,501.188,com.spacetraveler,RenderThread,17611,0.0,0.0,501.188,0.0
+C06,1500973.951,endFrame,501.188,com.spacetraveler,ST-Proxy,17986,0.0,0.0,501.188,0.0
+C06,1502088.798,ST/proxyUpload,210.552,com.spacetraveler,AndroidUI,17555,22.792,0.213,187.546,0.0
+C06,1502652.094,ST/windowUpload,4.84,com.spacetraveler,AndroidUI,17555,0.7,0.015,4.125,0.0
+C06,1502735.697,ST/windowUpload,92.668,com.spacetraveler,AndroidUI,17555,0.327,0.026,92.315,0.0
+C06,1503828.25,endFrame,583.244,com.pico.spatial.runtime,Spatial_Main,1899,0.0,0.0,583.244,0.0
+C06,1503828.25,endFrame,583.244,com.pico.spatial.runtime,Thread-5,2939,0.0,583.244,0.0,0.0
+C06,1503828.25,endFrame,583.244,com.pico.spatial.runtime,gpu_frame_end,2771,0.0,583.244,0.0,0.0
+C06,1503828.25,endFrame,583.244,com.pico.xr.openxr_runtime,GPU completion,5797,0.0,0.0,583.244,0.0
+C06,1503828.25,endFrame,583.244,com.pico.xr.openxr_runtime,compositor,1792,0.0,583.244,0.0,0.0
+C06,1503828.25,endFrame,583.244,com.pxr.scenarioprovider,GPU completion,5802,0.0,0.0,583.244,0.0
+C06,1503828.25,endFrame,583.244,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,0.0,583.244,0.0,0.0
+C06,1503828.25,endFrame,583.244,com.spacetraveler,AndroidUI,17555,2.312,74.328,506.604,0.0
+C06,1503828.25,endFrame,583.244,com.spacetraveler,RenderThread,17611,0.0,0.0,583.244,0.0
+C06,1503828.25,endFrame,583.244,com.spacetraveler,ST-Proxy,17986,0.0,0.0,583.244,0.0
+C06,1505708.355,endFrame,405.114,com.pico.spatial.runtime,Spatial_Main,1899,46.125,73.919,285.07,0.0
+C06,1505708.355,endFrame,405.114,com.pico.spatial.runtime,Thread-5,2939,41.469,363.645,0.0,0.0
+C06,1505708.355,endFrame,405.114,com.pico.spatial.runtime,gpu_frame_end,2771,3.158,118.737,283.22,0.0
+C06,1505708.355,endFrame,405.114,com.pico.xr.openxr_runtime,GPU completion,5797,0.567,1.329,403.218,0.0
+C06,1505708.355,endFrame,405.114,com.pico.xr.openxr_runtime,compositor,1792,63.864,296.371,44.879,0.0
+C06,1505708.355,endFrame,405.114,com.pxr.scenarioprovider,GPU completion,5802,0.096,0.146,404.873,0.0
+C06,1505708.355,endFrame,405.114,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,46.816,139.518,218.78,0.0
+C06,1505708.355,endFrame,405.114,com.spacetraveler,AndroidUI,17555,1.362,0.149,403.603,0.0
+C06,1505708.355,endFrame,405.114,com.spacetraveler,RenderThread,17611,0.0,0.0,405.114,0.0
+C06,1505708.355,endFrame,405.114,com.spacetraveler,ST-Proxy,17986,0.0,0.0,405.114,0.0
+C06,1508210.571,ST/windowUpload,211.471,com.spacetraveler,AndroidUI,17555,42.436,0.073,168.962,0.0
+C06,1508431.032,ST/windowUpload,118.156,com.spacetraveler,AndroidUI,17555,10.05,0.041,108.064,0.0
+C07,1515200.816,ST/albedoAcquire,0.07,com.spacetraveler,AndroidUI,17555,0.07,0.0,0.0,0.0
+C07,1515202.763,ST/albedoAcquire,0.027,com.spacetraveler,AndroidUI,17555,0.027,0.0,0.0,0.0
+C07,1515443.74,ST/albedoAcquire,0.065,com.spacetraveler,AndroidUI,17555,0.065,0.0,0.0,0.0
+C07,1515636.409,ST/albedoAcquire,0.128,com.spacetraveler,AndroidUI,17555,0.128,0.0,0.0,0.0
+C07,1515636.588,ST/albedoBind,0.292,com.spacetraveler,AndroidUI,17555,0.151,0.026,0.116,0.0
+C07,1515750.546,endFrame,137.952,com.pico.spatial.runtime,Spatial_Main,1899,46.979,76.091,14.882,0.0
+C07,1515750.546,endFrame,137.952,com.pico.spatial.runtime,Thread-5,2939,30.873,107.079,0.0,0.0
+C07,1515750.546,endFrame,137.952,com.pico.spatial.runtime,gpu_frame_end,2771,0.484,12.287,125.18,0.0
+C07,1515750.546,endFrame,137.952,com.pico.xr.openxr_runtime,GPU completion,5797,0.0,0.0,137.952,0.0
+C07,1515750.546,endFrame,137.952,com.pico.xr.openxr_runtime,compositor,1792,20.5,104.303,13.148,0.0
+C07,1515750.546,endFrame,137.952,com.pxr.scenarioprovider,GPU completion,5802,0.0,0.0,137.952,0.0
+C07,1515750.546,endFrame,137.952,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,16.908,20.102,100.942,0.0
+C07,1515750.546,endFrame,137.952,com.spacetraveler,AndroidUI,17555,1.988,0.025,135.939,0.0
+C07,1518773.154,endFrame,165.828,com.pico.spatial.runtime,Spatial_Main,1899,35.572,125.15,5.106,0.0
+C07,1518773.154,endFrame,165.828,com.pico.spatial.runtime,Thread-5,2939,25.597,67.098,73.133,0.0
+C07,1518773.154,endFrame,165.828,com.pico.spatial.runtime,gpu_frame_end,2771,0.283,6.616,158.929,0.0
+C07,1518773.154,endFrame,165.828,com.pico.xr.openxr_runtime,GPU completion,5797,0.127,0.063,165.638,0.0
+C07,1518773.154,endFrame,165.828,com.pico.xr.openxr_runtime,compositor,1792,30.386,117.348,18.095,0.0
+C07,1518773.154,endFrame,165.828,com.pxr.scenarioprovider,GPU completion,5802,0.0,0.0,165.828,0.0
+C07,1518773.154,endFrame,165.828,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,28.293,40.245,97.29,0.0
+C07,1518773.154,endFrame,165.828,com.spacetraveler,AndroidUI,17555,1.28,0.015,164.533,0.0
+C07,1520576.65,ST/proxySample,2008.997,com.spacetraveler,ST-Proxy,18144,347.532,1476.078,185.387,0.0
+C07,1520708.345,ST/albedoAcquire,0.019,com.spacetraveler,AndroidUI,17555,0.019,0.0,0.0,0.0
+C07,1520708.701,ST/albedoAcquire,0.018,com.spacetraveler,AndroidUI,17555,0.018,0.0,0.0,0.0
+C07,1521331.562,ST/albedoAcquire,0.02,com.spacetraveler,AndroidUI,17555,0.02,0.0,0.0,0.0
+C07,1521498.762,ST/albedoAcquire,0.015,com.spacetraveler,AndroidUI,17555,0.015,0.0,0.0,0.0
+C07,1521919.133,ST/albedoAcquire,0.028,com.spacetraveler,AndroidUI,17555,0.028,0.0,0.0,0.0
+C07,1522245.4,ST/albedoAcquire,0.027,com.spacetraveler,AndroidUI,17555,0.027,0.0,0.0,0.0
+C07,1522374.642,ST/albedoAcquire,0.017,com.spacetraveler,AndroidUI,17555,0.017,0.0,0.0,0.0
+C07,1522585.723,ST/proxyModel,4.209,com.spacetraveler,ST-Proxy,18144,4.209,0.0,0.0,0.0
+C07,1522612.046,ST/albedoAcquire,0.075,com.spacetraveler,AndroidUI,17555,0.075,0.0,0.0,0.0
+C07,1522715.457,ST/albedoAcquire,0.022,com.spacetraveler,AndroidUI,17555,0.022,0.0,0.0,0.0
+C07,1522907.422,ST/albedoAcquire,0.02,com.spacetraveler,AndroidUI,17555,0.02,0.0,0.0,0.0
+C07,1522942.338,endFrame,152.738,com.pico.spatial.runtime,Spatial_Main,1899,29.249,121.385,2.104,0.0
+C07,1522942.338,endFrame,152.738,com.pico.spatial.runtime,Thread-5,2939,20.531,132.207,0.0,0.0
+C07,1522942.338,endFrame,152.738,com.pico.spatial.runtime,gpu_frame_end,2771,0.475,16.37,135.893,0.0
+C07,1522942.338,endFrame,152.738,com.pico.xr.openxr_runtime,GPU completion,5797,0.182,11.847,140.709,0.0
+C07,1522942.338,endFrame,152.738,com.pico.xr.openxr_runtime,compositor,1792,12.005,128.674,12.058,0.0
+C07,1522942.338,endFrame,152.738,com.pxr.scenarioprovider,GPU completion,5802,0.108,0.044,152.585,0.0
+C07,1522942.338,endFrame,152.738,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,7.241,87.523,57.973,0.0
+C07,1522942.338,endFrame,152.738,com.spacetraveler,AndroidUI,17555,1.038,0.015,151.684,0.0
+C07,1522942.338,endFrame,152.738,com.spacetraveler,ST-Proxy,18144,0.0,0.0,152.738,0.0
+C07,1523196.37,ST/albedoAcquire,0.016,com.spacetraveler,AndroidUI,17555,0.016,0.0,0.0,0.0
+C07,1523461.874,ST/albedoAcquire,0.019,com.spacetraveler,AndroidUI,17555,0.019,0.0,0.0,0.0
+C07,1523682.057,ST/albedoAcquire,0.02,com.spacetraveler,AndroidUI,17555,0.02,0.0,0.0,0.0
+C07,1523841.222,ST/albedoAcquire,0.015,com.spacetraveler,AndroidUI,17555,0.015,0.0,0.0,0.0
+C07,1523920.282,ST/albedoAcquire,0.02,com.spacetraveler,AndroidUI,17555,0.02,0.0,0.0,0.0
+C07,1524005.586,ST/albedoAcquire,0.018,com.spacetraveler,AndroidUI,17555,0.018,0.0,0.0,0.0
+C07,1524062.261,ST/albedoAcquire,0.028,com.spacetraveler,AndroidUI,17555,0.028,0.0,0.0,0.0
+C07,1524120.292,ST/albedoAcquire,0.037,com.spacetraveler,AndroidUI,17555,0.037,0.0,0.0,0.0
+C07,1524192.571,ST/albedoAcquire,0.018,com.spacetraveler,AndroidUI,17555,0.018,0.0,0.0,0.0
+C07,1524267.015,ST/albedoAcquire,0.023,com.spacetraveler,AndroidUI,17555,0.023,0.0,0.0,0.0
+C07,1524317.84,ST/albedoAcquire,0.02,com.spacetraveler,AndroidUI,17555,0.02,0.0,0.0,0.0
+C07,1524376.274,ST/albedoAcquire,0.032,com.spacetraveler,AndroidUI,17555,0.032,0.0,0.0,0.0
+C07,1524464.221,ST/albedoAcquire,0.022,com.spacetraveler,AndroidUI,17555,0.022,0.0,0.0,0.0
+C07,1524515.943,ST/albedoAcquire,0.017,com.spacetraveler,AndroidUI,17555,0.017,0.0,0.0,0.0
+C07,1524627.186,ST/albedoAcquire,0.015,com.spacetraveler,AndroidUI,17555,0.015,0.0,0.0,0.0
+C07,1524679.404,ST/albedoAcquire,0.032,com.spacetraveler,AndroidUI,17555,0.032,0.0,0.0,0.0
+C07,1524754.581,ST/albedoAcquire,0.036,com.spacetraveler,AndroidUI,17555,0.036,0.0,0.0,0.0
+C07,1524808.7,ST/albedoAcquire,0.015,com.spacetraveler,AndroidUI,17555,0.015,0.0,0.0,0.0
+C07,1524851.332,ST/albedoAcquire,0.019,com.spacetraveler,AndroidUI,17555,0.019,0.0,0.0,0.0
+C07,1524942.32,ST/albedoAcquire,0.032,com.spacetraveler,AndroidUI,17555,0.032,0.0,0.0,0.0
+C07,1525077.405,ST/albedoAcquire,0.026,com.spacetraveler,AndroidUI,17555,0.026,0.0,0.0,0.0
+C07,1525120.932,ST/albedoAcquire,0.017,com.spacetraveler,AndroidUI,17555,0.017,0.0,0.0,0.0
+C07,1525210.077,ST/albedoAcquire,0.043,com.spacetraveler,AndroidUI,17555,0.043,0.0,0.0,0.0
+C07,1525310.131,ST/albedoAcquire,0.013,com.spacetraveler,AndroidUI,17555,0.013,0.0,0.0,0.0
+C07,1525400.135,ST/albedoAcquire,0.031,com.spacetraveler,AndroidUI,17555,0.031,0.0,0.0,0.0
+C07,1525441.391,ST/albedoAcquire,0.016,com.spacetraveler,AndroidUI,17555,0.016,0.0,0.0,0.0
+C07,1525516.789,ST/albedoAcquire,0.025,com.spacetraveler,AndroidUI,17555,0.025,0.0,0.0,0.0
+C07,1525555.713,ST/albedoAcquire,0.017,com.spacetraveler,AndroidUI,17555,0.017,0.0,0.0,0.0
+C07,1525625.241,ST/albedoAcquire,0.02,com.spacetraveler,AndroidUI,17555,0.02,0.0,0.0,0.0
+C07,1525689.666,ST/albedoAcquire,0.014,com.spacetraveler,AndroidUI,17555,0.014,0.0,0.0,0.0
+C07,1525738.431,ST/albedoAcquire,0.035,com.spacetraveler,AndroidUI,17555,0.035,0.0,0.0,0.0
+C07,1525802.197,ST/albedoAcquire,0.016,com.spacetraveler,AndroidUI,17555,0.016,0.0,0.0,0.0
+C07,1525889.156,ST/albedoAcquire,0.02,com.spacetraveler,AndroidUI,17555,0.02,0.0,0.0,0.0
+C07,1525963.182,ST/albedoAcquire,0.015,com.spacetraveler,AndroidUI,17555,0.015,0.0,0.0,0.0
+C07,1526033.664,ST/albedoAcquire,0.016,com.spacetraveler,AndroidUI,17555,0.016,0.0,0.0,0.0
+C07,1526107.187,ST/albedoAcquire,0.071,com.spacetraveler,AndroidUI,17555,0.071,0.0,0.0,0.0
+C07,1526201.838,ST/albedoAcquire,0.022,com.spacetraveler,AndroidUI,17555,0.022,0.0,0.0,0.0
+C07,1526264.743,ST/albedoAcquire,0.014,com.spacetraveler,AndroidUI,17555,0.014,0.0,0.0,0.0
+C07,1526691.021,ST/albedoAcquire,0.017,com.spacetraveler,AndroidUI,17555,0.017,0.0,0.0,0.0
+C07,1526691.06,ST/albedoBind,0.165,com.spacetraveler,AndroidUI,17555,0.097,0.016,0.052,0.0
+C07,1526693.05,ST/proxySample,540.681,com.spacetraveler,ST-Proxy,18144,93.908,395.173,51.6,0.0
+C07,1527233.785,ST/proxyModel,30.803,com.spacetraveler,ST-Proxy,18144,4.64,26.163,0.0,0.0
+D03,2551529.516,endFrame,280.677,com.pico.spatial.runtime,Spatial_Main,1899,35.753,13.265,231.157,0.502
+D03,2551529.516,endFrame,280.677,com.pico.spatial.runtime,Thread-5,2939,51.177,52.075,177.424,0.0
+D03,2551529.516,endFrame,280.677,com.pico.spatial.runtime,gpu_frame_end,2771,4.441,99.348,142.617,0.0
+D03,2551529.516,endFrame,280.677,com.pico.xr.openxr_runtime,GPU completion,5797,1.41,5.0,274.267,0.0
+D03,2551529.516,endFrame,280.677,com.pico.xr.openxr_runtime,compositor,1792,83.512,145.883,51.282,0.0
+D03,2551529.516,endFrame,280.677,com.pxr.scenarioprovider,GPU completion,5802,0.214,92.466,101.411,0.0
+D03,2551529.516,endFrame,280.677,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,50.056,94.585,136.036,0.0
+D03,2551529.516,endFrame,280.677,com.spacetraveler,AndroidUI,26276,2.558,0.05,278.07,0.0
+D03,2552782.155,endFrame,218.934,com.pico.spatial.runtime,Spatial_Main,1899,48.415,115.951,54.568,0.0
+D03,2552782.155,endFrame,218.934,com.pico.spatial.runtime,Thread-5,2939,29.142,189.792,0.0,0.0
+D03,2552782.155,endFrame,218.934,com.pico.spatial.runtime,gpu_frame_end,2771,0.0,0.0,218.934,0.0
+D03,2552782.155,endFrame,218.934,com.pico.xr.openxr_runtime,GPU completion,5797,0.718,19.25,198.965,0.0
+D03,2552782.155,endFrame,218.934,com.pico.xr.openxr_runtime,compositor,1792,57.398,127.514,34.022,0.0
+D03,2552782.155,endFrame,218.934,com.pxr.scenarioprovider,GPU completion,5802,0.295,10.455,208.183,0.0
+D03,2552782.155,endFrame,218.934,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,36.708,156.215,26.011,0.0
+D03,2552782.155,endFrame,218.934,com.spacetraveler,AndroidUI,26276,1.728,0.019,217.186,0.0
+D03,2564015.736,ST/proxyUpload,88.706,com.spacetraveler,AndroidUI,26276,18.491,0.072,70.142,0.0
+D03,2575158.226,endFrame,217.891,com.pico.spatial.runtime,Spatial_Main,1899,63.465,32.65,121.776,0.0
+D03,2575158.226,endFrame,217.891,com.pico.spatial.runtime,Thread-5,2939,62.559,88.476,66.857,0.0
+D03,2575158.226,endFrame,217.891,com.pico.spatial.runtime,gpu_frame_end,2771,9.175,4.733,203.983,0.0
+D03,2575158.226,endFrame,217.891,com.pico.xr.openxr_runtime,GPU completion,5797,0.56,0.151,217.18,0.0
+D03,2575158.226,endFrame,217.891,com.pico.xr.openxr_runtime,compositor,1792,43.39,27.273,147.229,0.0
+D03,2575158.226,endFrame,217.891,com.pxr.scenarioprovider,GPU completion,5802,0.0,0.0,217.891,0.0
+D03,2575158.226,endFrame,217.891,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,32.6,1.898,183.394,0.0
+D03,2575158.226,endFrame,217.891,com.spacetraveler,AndroidUI,26276,2.12,0.026,215.745,0.0
+D06,2668422.44,ST/windowReserve,527.637,com.spacetraveler,DefaultDispatch,27975,11.625,289.679,183.757,42.575
+D06,2668981.239,ST/windowReserve,91.299,com.spacetraveler,DefaultDispatch,27975,0.577,0.397,90.325,0.0
+D06,2669072.654,ST/windowReserve,100.005,com.spacetraveler,DefaultDispatch,27975,0.645,3.455,95.905,0.0
+D06,2669172.767,ST/windowReserve,75.057,com.spacetraveler,DefaultDispatch,27975,0.668,13.496,60.893,0.0
+D06,2677254.882,ST/proxySample,5281.627,com.spacetraveler,ST-Proxy,28198,470.52,4170.886,640.221,0.0
+D06,2682536.569,ST/proxyModel,51.062,com.spacetraveler,ST-Proxy,28198,4.751,46.311,0.0,0.0
+D06,2683656.483,endFrame,365.663,com.pico.spatial.runtime,Spatial_Main,1899,57.42,47.454,260.789,0.0
+D06,2683656.483,endFrame,365.663,com.pico.spatial.runtime,Thread-5,2939,26.936,338.703,0.024,0.0
+D06,2683656.483,endFrame,365.663,com.pico.spatial.runtime,gpu_frame_end,2771,0.483,0.025,365.155,0.0
+D06,2683656.483,endFrame,365.663,com.pico.xr.openxr_runtime,GPU completion,5797,0.697,12.157,352.81,0.0
+D06,2683656.483,endFrame,365.663,com.pico.xr.openxr_runtime,compositor,1792,88.32,222.72,54.623,0.0
+D06,2683656.483,endFrame,365.663,com.pxr.scenarioprovider,GPU completion,5802,0.112,0.041,365.51,0.0
+D06,2683656.483,endFrame,365.663,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,38.749,326.914,0.0,0.0
+D06,2683656.483,endFrame,365.663,com.spacetraveler,AndroidUI,27773,1.903,0.042,363.719,0.0
+D06,2683656.483,endFrame,365.663,com.spacetraveler,RenderThread,27839,0.0,0.0,365.663,0.0
+D06,2683656.483,endFrame,365.663,com.spacetraveler,ST-Proxy,28198,0.0,0.0,365.663,0.0
+D06,2684070.14,endFrame,415.617,com.pico.spatial.runtime,Spatial_Main,1899,43.936,73.176,298.505,0.0
+D06,2684070.14,endFrame,415.617,com.pico.spatial.runtime,Thread-5,2939,23.258,392.359,0.0,0.0
+D06,2684070.14,endFrame,415.617,com.pico.spatial.runtime,gpu_frame_end,2771,1.554,3.917,410.146,0.0
+D06,2684070.14,endFrame,415.617,com.pico.xr.openxr_runtime,GPU completion,5797,0.388,0.216,415.013,0.0
+D06,2684070.14,endFrame,415.617,com.pico.xr.openxr_runtime,compositor,1792,37.518,346.156,31.943,0.0
+D06,2684070.14,endFrame,415.617,com.pxr.scenarioprovider,GPU completion,5802,0.087,3.114,412.416,0.0
+D06,2684070.14,endFrame,415.617,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,36.975,378.642,0.0,0.0
+D06,2684070.14,endFrame,415.617,com.spacetraveler,AndroidUI,27773,1.035,0.018,414.564,0.0
+D06,2684070.14,endFrame,415.617,com.spacetraveler,RenderThread,27839,0.0,0.0,415.617,0.0
+D06,2684070.14,endFrame,415.617,com.spacetraveler,ST-Proxy,28198,0.0,0.0,415.617,0.0
+D06,2687633.117,ST/proxyUpload,116.623,com.spacetraveler,AndroidUI,27773,25.782,0.574,90.267,0.0
+D06,2687941.35,ST/windowUpload,8.002,com.spacetraveler,AndroidUI,27773,0.446,0.027,7.529,0.0
+D06,2688031.872,ST/windowUpload,38.517,com.spacetraveler,AndroidUI,27773,0.274,0.016,38.227,0.0
+D06,2689943.214,endFrame,521.947,com.pico.spatial.runtime,Spatial_Main,1899,0.0,0.0,521.947,0.0
+D06,2689943.214,endFrame,521.947,com.pico.spatial.runtime,Thread-5,2939,0.0,521.947,0.0,0.0
+D06,2689943.214,endFrame,521.947,com.pico.spatial.runtime,gpu_frame_end,2771,0.0,0.0,521.947,0.0
+D06,2689943.214,endFrame,521.947,com.pico.xr.openxr_runtime,GPU completion,5797,0.0,0.0,521.947,0.0
+D06,2689943.214,endFrame,521.947,com.pico.xr.openxr_runtime,compositor,1792,2.819,519.128,0.0,0.0
+D06,2689943.214,endFrame,521.947,com.pxr.scenarioprovider,GPU completion,5802,0.0,0.0,521.947,0.0
+D06,2689943.214,endFrame,521.947,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,4.352,517.594,0.0,0.0
+D06,2689943.214,endFrame,521.947,com.spacetraveler,AndroidUI,27773,1.147,20.773,500.026,0.0
+D06,2689943.214,endFrame,521.947,com.spacetraveler,ST-Proxy,28198,0.0,0.0,521.947,0.0
+D06,2694037.226,ST/windowUpload,124.577,com.spacetraveler,AndroidUI,27773,0.42,0.036,124.12,0.0
+D06,2694173.039,ST/windowUpload,14.867,com.spacetraveler,AndroidUI,27773,0.485,0.054,14.327,0.0
+D07,2698836.65,ST/albedoAcquire,0.077,com.spacetraveler,AndroidUI,27773,0.077,0.0,0.0,0.0
+D07,2698838.361,ST/albedoAcquire,0.049,com.spacetraveler,AndroidUI,27773,0.049,0.0,0.0,0.0
+D07,2699279.057,ST/albedoAcquire,0.031,com.spacetraveler,AndroidUI,27773,0.031,0.0,0.0,0.0
+D07,2699419.147,ST/albedoAcquire,0.336,com.spacetraveler,AndroidUI,27773,0.336,0.0,0.0,0.0
+D07,2699419.534,ST/albedoBind,0.535,com.spacetraveler,AndroidUI,27773,0.34,0.046,0.149,0.0
+D07,2699790.535,endFrame,173.566,com.pico.spatial.runtime,Spatial_Main,1899,126.552,35.922,11.092,0.0
+D07,2699790.535,endFrame,173.566,com.pico.spatial.runtime,Thread-5,2939,4.566,28.595,140.405,0.0
+D07,2699790.535,endFrame,173.566,com.pico.spatial.runtime,gpu_frame_end,2771,0.0,0.0,173.566,0.0
+D07,2699790.535,endFrame,173.566,com.pico.xr.openxr_runtime,GPU completion,5797,1.049,8.767,163.75,0.0
+D07,2699790.535,endFrame,173.566,com.pico.xr.openxr_runtime,compositor,1792,52.497,62.072,58.997,0.0
+D07,2699790.535,endFrame,173.566,com.pxr.scenarioprovider,GPU completion,5802,0.0,0.0,173.566,0.0
+D07,2699790.535,endFrame,173.566,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,34.124,81.621,57.821,0.0
+D07,2699790.535,endFrame,173.566,com.spacetraveler,AndroidUI,27773,1.135,0.283,172.149,0.0
+D07,2704482.542,ST/proxySample,1067.5,com.spacetraveler,ST-Proxy,28386,151.856,722.815,192.829,0.0
+D07,2704750.357,ST/albedoAcquire,0.036,com.spacetraveler,AndroidUI,27773,0.036,0.0,0.0,0.0
+D07,2704751.151,ST/albedoAcquire,0.07,com.spacetraveler,AndroidUI,27773,0.07,0.0,0.0,0.0
+D07,2705110.712,ST/albedoAcquire,0.02,com.spacetraveler,AndroidUI,27773,0.02,0.0,0.0,0.0
+D07,2705218.11,ST/albedoAcquire,0.029,com.spacetraveler,AndroidUI,27773,0.029,0.0,0.0,0.0
+D07,2705350.613,ST/albedoAcquire,0.016,com.spacetraveler,AndroidUI,27773,0.016,0.0,0.0,0.0
+D07,2705486.644,ST/albedoAcquire,0.019,com.spacetraveler,AndroidUI,27773,0.019,0.0,0.0,0.0
+D07,2705550.26,ST/proxyModel,19.639,com.spacetraveler,ST-Proxy,28386,4.427,15.212,0.0,0.0
+D07,2705674.179,ST/albedoAcquire,0.017,com.spacetraveler,AndroidUI,27773,0.017,0.0,0.0,0.0
+D07,2705762.598,ST/albedoAcquire,0.015,com.spacetraveler,AndroidUI,27773,0.015,0.0,0.0,0.0
+D07,2705835.225,ST/albedoAcquire,0.081,com.spacetraveler,AndroidUI,27773,0.081,0.0,0.0,0.0
+D07,2705969.41,ST/albedoAcquire,0.052,com.spacetraveler,AndroidUI,27773,0.052,0.0,0.0,0.0
+D07,2706151.933,ST/albedoAcquire,0.019,com.spacetraveler,AndroidUI,27773,0.019,0.0,0.0,0.0
+D07,2706360.204,ST/albedoAcquire,0.018,com.spacetraveler,AndroidUI,27773,0.018,0.0,0.0,0.0
+D07,2706542.174,ST/albedoAcquire,0.02,com.spacetraveler,AndroidUI,27773,0.02,0.0,0.0,0.0
+D07,2706682.472,ST/albedoAcquire,0.022,com.spacetraveler,AndroidUI,27773,0.022,0.0,0.0,0.0
+D07,2706753.879,ST/albedoAcquire,0.024,com.spacetraveler,AndroidUI,27773,0.024,0.0,0.0,0.0
+D07,2706934.218,ST/albedoAcquire,0.019,com.spacetraveler,AndroidUI,27773,0.019,0.0,0.0,0.0
+D07,2706993.562,ST/albedoAcquire,0.024,com.spacetraveler,AndroidUI,27773,0.024,0.0,0.0,0.0
+D07,2707104.974,ST/albedoAcquire,0.066,com.spacetraveler,AndroidUI,27773,0.066,0.0,0.0,0.0
+D07,2707213.995,ST/albedoAcquire,0.018,com.spacetraveler,AndroidUI,27773,0.018,0.0,0.0,0.0
+D07,2707330.847,ST/albedoAcquire,0.019,com.spacetraveler,AndroidUI,27773,0.019,0.0,0.0,0.0
+D07,2707463.318,ST/albedoAcquire,0.058,com.spacetraveler,AndroidUI,27773,0.058,0.0,0.0,0.0
+D07,2707631.977,ST/albedoAcquire,0.028,com.spacetraveler,AndroidUI,27773,0.028,0.0,0.0,0.0
+D07,2707689.569,ST/albedoAcquire,0.016,com.spacetraveler,AndroidUI,27773,0.016,0.0,0.0,0.0
+D07,2707776.052,ST/albedoAcquire,0.021,com.spacetraveler,AndroidUI,27773,0.021,0.0,0.0,0.0
+D07,2708147.323,ST/albedoAcquire,0.042,com.spacetraveler,AndroidUI,27773,0.042,0.0,0.0,0.0
+D07,2708339.653,ST/albedoAcquire,0.019,com.spacetraveler,AndroidUI,27773,0.019,0.0,0.0,0.0
+D07,2708443.482,ST/albedoAcquire,0.018,com.spacetraveler,AndroidUI,27773,0.018,0.0,0.0,0.0
+D07,2708606.675,ST/albedoAcquire,0.024,com.spacetraveler,AndroidUI,27773,0.024,0.0,0.0,0.0
+D07,2708722.39,ST/albedoAcquire,0.019,com.spacetraveler,AndroidUI,27773,0.019,0.0,0.0,0.0
+D07,2708874.095,ST/albedoAcquire,0.014,com.spacetraveler,AndroidUI,27773,0.014,0.0,0.0,0.0
+D07,2708994.038,ST/albedoAcquire,0.014,com.spacetraveler,AndroidUI,27773,0.014,0.0,0.0,0.0
+D07,2709085.156,ST/albedoAcquire,0.02,com.spacetraveler,AndroidUI,27773,0.02,0.0,0.0,0.0
+D07,2709133.144,ST/albedoAcquire,0.02,com.spacetraveler,AndroidUI,27773,0.02,0.0,0.0,0.0
+D07,2709180.186,ST/albedoAcquire,0.015,com.spacetraveler,AndroidUI,27773,0.015,0.0,0.0,0.0
+D07,2709298.396,ST/albedoAcquire,0.015,com.spacetraveler,AndroidUI,27773,0.015,0.0,0.0,0.0
+D07,2709403.443,ST/albedoAcquire,0.018,com.spacetraveler,AndroidUI,27773,0.018,0.0,0.0,0.0
+D07,2709556.432,ST/albedoAcquire,0.026,com.spacetraveler,AndroidUI,27773,0.026,0.0,0.0,0.0
+D07,2709686.876,ST/albedoAcquire,0.013,com.spacetraveler,AndroidUI,27773,0.013,0.0,0.0,0.0
+D07,2709774.607,ST/albedoAcquire,0.015,com.spacetraveler,AndroidUI,27773,0.015,0.0,0.0,0.0
+D07,2709955.653,ST/albedoAcquire,0.019,com.spacetraveler,AndroidUI,27773,0.019,0.0,0.0,0.0
+D07,2709969.03,endFrame,123.931,com.pico.spatial.runtime,Spatial_Main,1899,50.601,30.247,43.082,0.0
+D07,2709969.03,endFrame,123.931,com.pico.spatial.runtime,Thread-5,2939,38.404,73.345,12.181,0.0
+D07,2709969.03,endFrame,123.931,com.pico.spatial.runtime,gpu_frame_end,2771,0.374,12.184,111.373,0.0
+D07,2709969.03,endFrame,123.931,com.pico.xr.openxr_runtime,GPU completion,5797,0.13,0.05,123.751,0.0
+D07,2709969.03,endFrame,123.931,com.pico.xr.openxr_runtime,compositor,1792,36.381,58.25,29.3,0.0
+D07,2709969.03,endFrame,123.931,com.pxr.scenarioprovider,GPU completion,5802,0.0,0.0,123.931,0.0
+D07,2709969.03,endFrame,123.931,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,22.198,52.431,49.301,0.0
+D07,2709969.03,endFrame,123.931,com.spacetraveler,AndroidUI,27773,1.248,0.038,122.644,0.0
+D07,2709969.03,endFrame,123.931,com.spacetraveler,ST-Proxy,28386,0.0,0.0,123.931,0.0
+D07,2710191.861,ST/albedoAcquire,0.048,com.spacetraveler,AndroidUI,27773,0.048,0.0,0.0,0.0
+D07,2710338.663,ST/proxySample,879.379,com.spacetraveler,ST-Proxy,28386,118.635,719.59,41.154,0.0
+D07,2711218.07,ST/proxyModel,4.08,com.spacetraveler,ST-Proxy,28386,4.08,0.0,0.0,0.0
+D07,2712396.936,ST/albedoAcquire,0.016,com.spacetraveler,AndroidUI,27773,0.016,0.0,0.0,0.0
+D07,2712396.974,ST/albedoBind,0.448,com.spacetraveler,AndroidUI,27773,0.078,0.015,0.354,0.0
+D07,2716867.996,endFrame,159.651,com.pico.spatial.runtime,Spatial_Main,1899,48.837,20.447,88.842,0.0
+D07,2716867.996,endFrame,159.651,com.pico.spatial.runtime,Thread-5,2939,51.167,108.127,0.0,0.0
+D07,2716867.996,endFrame,159.651,com.pico.spatial.runtime,gpu_frame_end,2771,0.607,13.29,67.784,0.0
+D07,2716867.996,endFrame,159.651,com.pico.xr.openxr_runtime,GPU completion,5797,0.203,3.795,58.437,0.0
+D07,2716867.996,endFrame,159.651,com.pico.xr.openxr_runtime,compositor,1792,46.675,99.87,13.106,0.0
+D07,2716867.996,endFrame,159.651,com.pxr.scenarioprovider,UnityGfxDeviceW,4700,45.151,106.867,7.633,0.0
+D07,2716867.996,endFrame,159.651,com.spacetraveler,AndroidUI,27773,2.194,0.039,157.418,0.0

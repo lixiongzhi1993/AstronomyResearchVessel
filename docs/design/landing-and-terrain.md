@@ -170,12 +170,15 @@ data class BodyScale(
     val radiusM: Double,        // 真实半径（米）：radiusEarth × 6_371_000
     val gravityG: Double,       // 表面重力（g），只用于手感与叙事，不参与几何
     val hasAtmosphere: Boolean, // 有大气 → 天际线有渐变色带；无大气 → 白天也见星
-    val climate: SurfaceClimate = SurfaceClimate.TEMPERATE, // 气候档：决定选哪套表面外观（见 §5.2）
-    val seed: Long,             // 地形种子：由 BodyAddress 派生，跨会话不变
+    val seed: Long,             // 旧地形、星环与离线 v1 资产键，跨会话不变
+    val climate: SurfaceClimate = SurfaceClimate.TEMPERATE,
+    val surface: SurfaceIdentity? = null, // 目录或程序外观，含稳定路径和独立 64 位外观种子
+    val scattering: LimbScattering? = null, // 可见大气颜色与强度，缺省时按旧气候取色
+    val reliefClimate: SurfaceClimate = climate, // 保留已有的地貌配方
 )
 ```
 
-> **`hasAtmosphere` 不是"像不像地球"的判据。** 外观选择走 `climate`
+> 2026-12-22 起，带有 `surface` 的行星按[外观 v2](smooth-landing-appearance.md#行星外观-v2)选择宏观表面、颜色及云带。物理水面仍由气候档控制。未绑定完整路径的旧天体按 `climate` 选色
 > （`TEMPERATE` / `ARID` / `CLOUDED` / `AIRLESS`，由有大气 + 反照率 + 平衡温度判定）：
 > 火星有稀薄大气但属 `ARID`，拿 `MARTIAN` 预置。见
 > [`changes/2026-11-18-surface-climate-and-terrain-takeover-gate.md`](../changes/2026-11-18-surface-climate-and-terrain-takeover-gate.md) §2.1。
@@ -671,7 +674,7 @@ earth-dem  ──►（不装饰：真实高程上叠"按种子生成的坑"等�
 LOD 与频带共用同一条规则：`w = smoothstep(0.6, 2.4, λ/footprint)`。所以 T1 球面代理
 （30 km 足迹）看不到沙丘与中号坑，只保留大坑与峡谷轮廓。
 
-**组合根规则**（`Landforms.of`，按气候档而不是天体名，与 `SurfaceClimate` 同一条理由）：
+`Landforms.of` 按 `reliefClimate` 选择地貌，沿用原气候的风化条件。修正散射颜色和强度时，已生成的撞击坑和沙丘保持原位。
 
 | 气候档 | 地貌 | 依据 |
 | --- | --- | --- |
@@ -808,7 +811,7 @@ B 路有两条硬约束（来自 `gpu-dual-path.mdc`，不是建议）：
 | 坡度岩石 | `1 − cos(法线偏离径向)` 0.06（20°）起、0.35（49°）饱和；去饱和 0.45、亮度 × 0.82 | 需要逐像素法线（解析差分）；顶点法线在低模块上是插值出来的 |
 | 峰顶掺色 | `h/amp > 0.62` 起，混比 0.55 × `(1 − rockiness)` | 陡崖不长雪必须逐像素判坡度 |
 | 软终结线 | `smoothstep(−0.06, 0.22, n·l)` | 顶点色的 `max(0, n·l)` 在低模块上是硬边 |
-| 临边大气 | `mu = dot(法线, 视线)`，0.45 → 0.02，最大混比 0.80；**颜色按气候档**（`GroundSkyPalette.daySkyOf`，端口 `Default_32`），不再写死地球蓝 | 需要逐像素视线与法线，且只应出现在圆面边缘一条窄带 |
+| 临边大气 | `mu = dot(法线, 视线)`，0.45 → 0.02，基础混比上限 0.80。取 `GroundSkyPalette.daySkyOf(body)` 的散射色，`Default_53.z` 传入大气强度。无可见大气时关闭 | 用逐像素视线与法线计算圆面边缘的窄带，外圈与这条窄带共用大气参数 |
 | 云层 | **沿视线积分体积密度**（2026-11-21 起；此前是四条同心球壳叠加）：云带 `R+2 km … R+13 km`，垂直剖面 = 四层高斯（2 / 6 / 9 / 13 km，半宽 1.2 km，α 上限 0.42 / 0.92 / 0.62 / 0.34）取最大值 + 带边 0.6 km 软起落；形状场 = 五档频带（8.5 / 85 / 850 / 8500 / 85000，按"这一格在屏上几像素"淡入）× 跨格连续的三维值噪声阈值（`threshold = clamp(1 − cloudCoverage, 0, 0.98)`）。步进：全量 16 步 / 自阴影 3 步，模拟器 Lite 8 步 / 2 步，CPU 光栅 5 步 / 0 步；每步 Beer–Lambert `1 − exp(−ρ·0.0005/m·步长)`（单步上限 0.35），朝太阳 1.2 km 一步做自阴影，撞击行星本体即截断。昼夜因子与天空同一条曲线（太阳仰角 sin −0.18 → 0.10）。低云覆盖压暗正下方地表 0.34。云色 = 白与 `hazeColor×1.5+0.25` 的 0.35 混合。**唯一权威是 `CloudField.kt`**：T1 顶点色（面积平均）、T2 CPU 光栅、T2 GPU 着色器、T3 贴地云穹顶四条路径都读它。**云顶不封顶（2026-11-21 晚，`coreFill`）**：中层侵蚀的乘子按像素足迹分档 —— 足迹 ≤ 800 m 时是 `density × κ`（`κ ∈ 0.30–1.00`），≥ 4 000 m 时改成 `density × (κ + (1−κ) · density)`（`density = 1` 处恒为 1）。依据：轨道视距下一片云只占几个像素、射线只穿 1–2 个采样，**单层密度就是屏幕不透明度**，云顶被封在 0.6 就只能是掺了洋面色的灰白（3 000 km 实测实心 2.6%、中间 40.9%）。云量语义不受影响（晴空 56.5% → 56.4%） | 真体积云要 `sampler3D` + 深度（平台没有，KB 06 §4.0.2），所以密度场是解析 + 2D 方向噪声按高度放大求值，不是体素贴图。四条路径各写一套噪声会在换带时整体换一次云图案。见 [`2026-11-21-volumetric-clouds.md`](../changes/2026-11-21-volumetric-clouds.md)、[`2026-11-21-cloud-core-fill-by-footprint.md`](../changes/2026-11-21-cloud-core-fill-by-footprint.md)、[`2026-11-18-planet-surface-cloud-decks.md`](../changes/2026-11-18-planet-surface-cloud-decks.md)、[BUG-0134](../bugs/BUG-0134-cloud-decks-invisible-and-inverted-amount.md)、[BUG-0166](../bugs/BUG-0166-cloud-cores-never-saturate-at-orbit.md) |
 
 > **贴地云穹顶是透明层，顶点色装两件事**（2026-11-22，[BUG-0167](../bugs/BUG-0167-t3-has-no-volumetric-clouds.md) §12）：

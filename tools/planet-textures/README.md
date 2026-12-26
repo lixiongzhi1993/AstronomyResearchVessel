@@ -1,6 +1,21 @@
 # 4K 天体色彩贴图
 
-独立离线工具，仅输出二维色彩图、投影参数和圆盘预览。未改变 APK、运行时、CDLOD 或降落逻辑。
+独立离线生成工具。v1 保持旧档配方。v2 复用项目编译后的 Kotlin 取色器和星表规则。
+
+## 按天体路径生成 v2 高清包
+
+在项目根目录运行。JDK 21 和项目已有 Gradle 包即可，示例取 `chart:group/100169/g0/s0` 的第 0 个轨道槽位。第三个参数为本地输出根目录。
+
+```powershell
+.\gradlew.bat :app:compileDebugKotlin
+$homeDir = if ($env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME } else { Join-Path $HOME '.gradle' }
+$lib = Get-Item "$homeDir/wrapper/dists/gradle-8.13-bin/*/*/lib/kotlin-stdlib-2.0.21.jar" | Select-Object -First 1
+java "-Dfile.encoding=UTF-8" -Xmx1024m -cp "app/build/tmp/kotlin-classes/debug;$($lib.FullName)" tools/planet-textures/BuildSurfacePack.java chart:group/100169/g0/s0 0 artifacts/surface-v2
+```
+
+该路径固定输出 L2，种子 `-7416724046547406636`。工具只接受系统 ID、零基轨道槽和输出根目录，拒绝覆盖现有目录，也不会给太阳系重画。使用体固坐标直接计算 4096×2048 全球图和 4096×4096 球冠，JPEG 质量 96。球冠中心为 0° 经度、0° 纬度，半宽 52°。高清包最后写入 `manifest.json`，其中记录版本、完整路径、分型、十进制种子与体积。重烘时选新的输出根目录。
+
+运行时仍在应用私有 `files/planet-v1/` 下索引。v2 的目录名为完整外观种子，v1 的目录名仍为原天体键。v1 自定义内容优先。v2 须通过实际分辨率、半径、身份、分型和种子校验，不附带环。烘焙不写入 APK、不自动部署到设备。详见[分配与兼容约定](../../docs/design/smooth-landing-appearance.md#行星外观-v2)。
 
 ## 程序天体存档 v1
 

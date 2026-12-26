@@ -41,6 +41,8 @@ class PerchRig private constructor(private val root: Entity) {
     /** 鸟该站的栖位（米，内容空间）：杆顶中心。 */
     fun perchPointM(): Vec3 = baseM + rotation.rotate(Vec3.UP) * CompanionSpec.PERCH_TOP_LOCAL_M
 
+    internal fun setVisible(visible: Boolean) = setSubtreeVisible(root, visible)
+
     /** 挪到新的位置（抓放落定 / 调试挪位）。 */
     fun moveTo(baseM: Vec3, rotation: FlightQuat = FlightQuat.IDENTITY) {
         this.baseM = baseM
@@ -69,7 +71,12 @@ class PerchRig private constructor(private val root: Entity) {
          * @param rotation 休息横杆的内容空间朝向
          * @return 装配好的实体；加载失败返回 `null`
          */
-        suspend fun load(content: SpatialViewContent, baseM: Vec3, rotation: FlightQuat = FlightQuat.IDENTITY): PerchRig? {
+        suspend fun load(
+            content: SpatialViewContent,
+            baseM: Vec3,
+            rotation: FlightQuat = FlightQuat.IDENTITY,
+            visible: Boolean = true,
+        ): PerchRig? {
             val model =
                 runCatching { Entity.loadSuspend(CompanionSpec.PERCH_ASSET_PATH) }
                     .onFailure { Log.w(TAG_PERCH, "PERCH: 资产加载失败 -> ${it.message}") }
@@ -79,6 +86,7 @@ class PerchRig private constructor(private val root: Entity) {
                 model.setName("CompanionPerchModel")
                 val root = Entity().apply { setName("CompanionPerchRoot") }
                 root.addChild(model)
+                if (!visible) setSubtreeVisible(root, false)
                 content.addRoomEntity(root)
                 val rig = PerchRig(root)
                 rig.moveTo(baseM, rotation)

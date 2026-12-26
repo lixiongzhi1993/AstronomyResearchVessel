@@ -4,7 +4,9 @@ import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.SkyBody
 import com.spacetraveler.universe.SkyBodyKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -58,5 +60,38 @@ class ProxyBodyClaimTest {
     fun `老快照没有 bodyId 时退回比显示名`() {
         val bodies = listOf(skyBody("月球", null))
         assertEquals("月球", proxyBodyClaimOf(bodies, "月球")?.label)
+    }
+
+    @Test
+    fun `模拟器熔岩星按生产名保留圆面和星环_切回球面只保留球面与星环`() {
+        val id = "chart:group/100169/g0/s0 b"
+        val body = skyBody("(虚拟)未知超级地球-IV-J000000+000000-R66BF-b", id)
+        val near = ProxyFrameVisibility().apply { showDisc(body) }
+        assertTrue(near.discVisible(id))
+        assertTrue(near.ringVisible(id))
+        assertFalse(near.sphereVisible(body.label))
+        assertFalse(near.discVisible(body.label))
+
+        val far = ProxyFrameVisibility().apply { showSphere(body) }
+        assertTrue(far.sphereVisible(body.label))
+        assertTrue(far.ringVisible(id))
+        assertFalse(far.discVisible(id))
+        assertFalse(ProxyFrameVisibility().ringVisible(id))
+    }
+
+    @Test
+    fun `显示名相同的另一颗行星不能让旧圆面继续可见_兼容目录与老快照`() {
+        val body = skyBody("代号", "system b")
+        val frame = ProxyFrameVisibility().apply {
+            showDisc(body)
+            showDisc(skyBody("地球", "地球"))
+            showSphere(skyBody("月球", null))
+        }
+        val old = skyBody(body.label, "other b")
+        assertFalse(frame.discVisible(requireNotNull(old.bodyId)))
+        assertFalse(frame.ringVisible(requireNotNull(old.bodyId)))
+        assertTrue(frame.discVisible("地球"))
+        assertTrue(frame.sphereVisible("月球"))
+        assertTrue(frame.ringVisible("月球"))
     }
 }

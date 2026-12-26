@@ -24,11 +24,16 @@ package com.spacetraveler.media
  */
 class MediaBarState(
     private val autoHideSeconds: Float = MediaBarSpec.AUTO_HIDE_SECONDS,
+    private val onVisibilityChanged: (Boolean) -> Unit = {},
 ) {
 
     /** 控制条当前是否可见。 */
     var visible: Boolean = false
-        private set
+        private set(value) {
+            if (value == field) return
+            field = value
+            onVisibilityChanged(value)
+        }
 
     /** 最近一次被召唤的时刻是否还没被"首次提示"消费（进入沉浸先亮一次用）。 */
     var firstShowRemainingSeconds: Float = 0f

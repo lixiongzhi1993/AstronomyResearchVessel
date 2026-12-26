@@ -167,6 +167,24 @@ class PortholeSurface private constructor(
     }
 
     companion object {
+        private fun logTransfer(name: String, cold: Boolean) {
+            val message = if (cold) "WINDOW-PREP: 接收网格" else "MEDIA-RETURN: 复用网格"
+            Log.i(TAG_PORTHOLE_RENDER, "$message $name")
+        }
+
+        private fun uploadWindowMesh(
+            returning: WindowMeshTransfer<MeshResource>?,
+            name: String,
+            model: MeshModel,
+            bounds: BoundingBox,
+            solid: Boolean,
+        ): MeshResource = perfTrace("ST/windowUpload") {
+            returning?.takeUnused(solid) { mesh ->
+                perfTrace("ST/windowReplace") { mesh.valid && mesh.replaceWithMeshModel(model, bounds) }
+            }?.also { Log.i(TAG_PORTHOLE_RENDER, "WINDOW-PREP: 已填入真实几何 $name") }
+                ?: perfTrace("ST/windowCreate") { MeshResource.createWithMeshModel(model, bounds, name) }
+        }
+
         private fun attachSurface(
             parent: com.pico.spatial.core.ecs.Entity,
             name: String,
@@ -208,11 +226,11 @@ class PortholeSurface private constructor(
             if (triangles.isEmpty()) return null
             val mesh =
                 returning?.take(name, triangles) { it.valid }
-                    ?.also { Log.i(TAG_PORTHOLE_RENDER, "MEDIA-RETURN: 复用网格 $name") }
+                    ?.also { logTransfer(name, returning.coldStart) }
                     ?: runCatching {
                         val model = perfTrace("ST/windowModel") { buildMeshModel(triangles) }
                         val bounds = perfTrace("ST/windowBounds") { boundingBoxOf(triangles) }
-                        perfTrace("ST/windowUpload") { MeshResource.createWithMeshModel(model, bounds, name) }
+                        uploadWindowMesh(returning, name, model, bounds, solid = false)
                     }
                     .onFailure { Log.w(TAG_PORTHOLE_RENDER, "PORTHOLE-RENDER: $name 建网格失败 -> ${it.message}") }
                     .getOrNull()
@@ -243,11 +261,11 @@ class PortholeSurface private constructor(
             if (triangles.isEmpty()) return null
             val mesh =
                 returning?.take(name, triangles) { it.valid }
-                    ?.also { Log.i(TAG_PORTHOLE_RENDER, "MEDIA-RETURN: 复用网格 $name") }
+                    ?.also { logTransfer(name, returning.coldStart) }
                     ?: runCatching {
                         val model = perfTrace("ST/windowModel") { buildSolidMeshModel(triangles) }
                         val bounds = perfTrace("ST/windowBounds") { boundingBoxOfSolid(triangles) }
-                        perfTrace("ST/windowUpload") { MeshResource.createWithMeshModel(model, bounds, name) }
+                        uploadWindowMesh(returning, name, model, bounds, solid = true)
                     }
                     .onFailure { Log.w(TAG_PORTHOLE_RENDER, "PORTHOLE-RENDER: $name 建实体网格失败 -> ${it.message}") }
                     .getOrNull()

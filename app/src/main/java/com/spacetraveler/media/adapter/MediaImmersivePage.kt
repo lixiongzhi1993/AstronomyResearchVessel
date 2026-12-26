@@ -177,7 +177,7 @@ fun MediaImmersivePage() {
 
     // 投影变化（180 ↔ 360）：只换网格，不换播放器。
     LaunchedEffect(snapshot.projection) {
-        sphereRig.setProjection(snapshot.projection, playerRig.player)
+        sphereRig.setProjection(snapshot.projection, playerRig.videoOutput)
     }
 
     // 进 Stage 先亮一次控制条：这是"这里能点出控制条"的唯一可见入口（调研：不能只靠隐藏区域）。
@@ -342,14 +342,14 @@ fun MediaImmersivePage() {
         { scene, _ ->
             sceneContent.value = scene
             spaceFrame.attach(scene)
-            sphereRig.attach(scene, playerRig.player, snapshot.projection)
+            sphereRig.attach(scene, playerRig.videoOutput, snapshot.projection)
             barRig.attach(scene)
         },
         {},
         { scene, _ ->
             sceneContent.value = scene
             spaceFrame.attach(scene)
-            sphereRig.attach(scene, playerRig.player, snapshot.projection)
+            sphereRig.attach(scene, playerRig.videoOutput, snapshot.projection)
             barRig.attach(scene)
         },
     )

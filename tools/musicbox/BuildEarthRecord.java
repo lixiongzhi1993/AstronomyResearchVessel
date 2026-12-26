@@ -24,7 +24,7 @@ class BuildEarthRecord {
         Path output = Path.of(args[1]).resolve(EarthRecord.ASSET);
         BodyDescriptor earth = EarthRecord.INSTANCE.descriptor();
         int width = BodyRelief.FULL_WIDTH;
-        BufferedImage global = ImageIO.read(assets.resolve("planet-v1/" + earth.getAppearance().getSeed() + "-global.jpg").toFile());
+        BufferedImage global = ImageIO.read(assets.resolve("planet-v1/" + earth.getAssetSeed() + "-global.jpg").toFile());
         BufferedImage albedo = new BufferedImage(width, width / 2, BufferedImage.TYPE_INT_RGB);
         var graphics = albedo.createGraphics();
         graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);

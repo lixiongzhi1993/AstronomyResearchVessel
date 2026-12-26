@@ -1,0 +1,5 @@
+order,payload_bytes,final_bytes,compared,different,ram_pending,after_trim,reopened
+chart:group/1014/g0|r7.56|h-0.19|a271.75,2097152,8388608,2097152,0,ram,disk,disk
+chart:group/1014/g0|r7.56|h-0.19|a281.75,2097152,8388608,2097152,0,ram,disk,disk
+chart:group/5064336/g0|r8.15|h0.0|a0.0,2097152,8388608,2097152,0,ram,disk,disk
+galaxy:Milky Way|r8.15|h0.0|a0.0,2097152,8388608,2097152,0,ram,disk,disk

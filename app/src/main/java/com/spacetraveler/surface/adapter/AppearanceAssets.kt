@@ -6,6 +6,10 @@ import android.util.Log
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.planet.SurfaceIdentity
+import com.spacetraveler.planet.SurfaceStyle
+import com.spacetraveler.platform.RenderReserve
+import com.spacetraveler.surface.AppearanceCap
 import com.spacetraveler.surface.SavedAppearance
 import java.io.File
 import java.util.concurrent.Executors
@@ -16,6 +20,11 @@ class AppearanceAssets(private val context: Context) : AutoCloseable {
     private val worker = Executors.newSingleThreadExecutor()
     private val pending = mutableSetOf<String>()
     private val ready = mutableMapOf<String, TextureResource>()
+    private val failed = mutableSetOf<String>()
+    private var standby: String? = null
+    private val trim = RenderReserve.onTrim(::releaseStandby)
+    @Volatile private var indexed = false
+    internal val catalogReady: Boolean get() = indexed && !closed
     @Volatile private var closed = false
     private val root = File(context.filesDir, "planet-v1")
     // Resolve once per world, before the first texture job. Only numeric folder names are used.
@@ -27,20 +36,68 @@ class AppearanceAssets(private val context: Context) : AutoCloseable {
                 if (id.toString() != folder.name) return@mapNotNull null
                 runCatching {
                     val pack = readAppearancePack(folder)
-                    Log.i("ST-Appearance", "v1 body=$id seed=${pack.planet.seed} ring=${pack.ring?.optString("seed")}")
+                    Log.i("ST-Appearance", "body=$id seed=${pack.planet.seed} ring=${pack.ring?.optString("seed")}")
                     id to pack
                 }.onFailure { Log.w("ST-Appearance", "Invalid v1 cache $id", it) }.getOrNull()
             }.toMap()
+            indexed = true
         }
     }
 
-    fun saved(body: BodyScale): SavedAppearance? =
-        packs[body.seed]?.planet?.takeIf { it.matches(body.radiusM) }
+    /** 先查玩家原有 v1 包。只允许 v2 包补充程序天体，不能覆盖太阳系专属影像。 */
+    fun savedKey(body: BodyScale): Long? {
+        val legacy = packs[body.seed]?.planet
+        if (legacy != null && legacy.bodyId == null && legacy.matches(body)) return body.seed
+        val generated = packs[body.appearanceSeed]?.planet ?: return null
+        return body.appearanceSeed.takeIf { generated.bodyId != null && generated.matches(body) }
+    }
+
+    internal fun globalFile(body: BodyScale): String? {
+        savedKey(body)?.let { return "$it/global.jpg" }
+        if (body.surface?.origin == com.spacetraveler.planet.SurfaceOrigin.INFERRED) return null
+        return if (body.seed in AppearanceCap.globalSeeds) "${body.seed}-global.jpg" else null
+    }
+
+    /** 单个未使用的全球图。工作线程忙时让实际可见天体先走，不排预取队列。 */
+    @Synchronized
+    internal fun prefetch(body: BodyScale): Boolean {
+        if (closed || !RenderReserve.enabled) return true
+        if (!indexed || pending.isNotEmpty()) return false
+        val file = globalFile(body) ?: return true
+        if (ready[file]?.valid == true || file in failed) return true
+        releaseStandby()
+        standby = file
+        enqueue(file)
+        Log.i("SpaceTraveler", "ST-Appearance: 预取 $file")
+        return true
+    }
+
+    @Synchronized
+    private fun releaseStandby() {
+        val file = standby ?: return
+        // 上传中的图在完成时再检查压力状态。已被 get 领取的图不能淘汰。
+        if (file in pending) return
+        standby = null
+        ready.remove(file)?.let { texture -> worker.execute { release(texture) } }
+    }
+
+    /** 只检查后台解码是否在途，不领取或触发纹理上传。 */
+    @Synchronized
+    internal fun preparing(file: String): Boolean = file in pending
 
     @Synchronized
     fun get(file: String): TextureResource? {
-        if (closed) return null
+        if (closed || file in failed) return null
+        if (standby == file) {
+            standby = null
+            Log.i("SpaceTraveler", "ST-Appearance: 领取 $file ready=${ready[file]?.valid == true}")
+        }
         ready[file]?.let { if (it.valid) return it else ready.remove(file) }
+        enqueue(file)
+        return null
+    }
+
+    private fun enqueue(file: String) {
         if (pending.add(file)) worker.execute {
             if (closed) return@execute
             val start = System.nanoTime()
@@ -53,7 +110,7 @@ class AppearanceAssets(private val context: Context) : AutoCloseable {
                         if (file == "918292-global.jpg" || file == "721619-global.jpg") {
                             repairLongitudeEdges(flipped)
                         }
-                        TextureResource.create(flipped)
+                        com.spacetraveler.platform.ResourceSubmissions.register("Jpeg") { TextureResource.create(flipped) }
                     } finally { flipped.recycle() }
                 } finally { bitmap.recycle() }
             }.onSuccess { tex ->
@@ -62,20 +119,29 @@ class AppearanceAssets(private val context: Context) : AutoCloseable {
                 runCatching { tex.toGlobal() }.onFailure { Log.w("ST-Appearance", "retain $file", it) }
                 val discard = synchronized(this) {
                     pending.remove(file)
-                    if (!closed) ready[file] = tex
-                    closed
+                    val drop = closed || (standby == file && !RenderReserve.enabled)
+                    if (drop) {
+                        if (standby == file) standby = null
+                    } else ready[file] = tex
+                    drop
                 }
                 // TextureResource.close 可等待渲染线程。不要持锁等待，也不能中断它。
                 if (discard) release(tex)
                 else Log.i("ST-Appearance", "ready $file decode+uploadMs=${(System.nanoTime()-start)/1_000_000}")
-            }.onFailure { Log.e("ST-Appearance", "fallback $file", it) }
+            }.onFailure {
+                synchronized(this) {
+                    pending.remove(file)
+                    // 预取失败可在真正需要时再试一次。损坏的资源不能每帧重试。
+                    if (standby == file) standby = null else if (!closed) failed.add(file)
+                }
+                Log.e("ST-Appearance", "fallback $file", it)
+            }
         }
-        return null
     }
 
     private val rings = mutableMapOf<String, RingAsset>()
     fun ring(name: String, body: BodyScale): RingAsset? {
-        val pack = packs[body.seed]?.takeIf { it.planet.matches(body.radiusM) }
+        val pack = packs[body.seed]?.takeIf { it.planet.bodyId == null && it.planet.matches(body) }
         if (pack != null && pack.ring == null) return null
         val key = if (pack != null) "${body.seed}/ring" else bundledRingKey(name) ?: return null
         val texture = get("$key.png") ?: return null
@@ -95,6 +161,7 @@ class AppearanceAssets(private val context: Context) : AutoCloseable {
         val retired = synchronized(this) {
             if (closed) return
             closed = true
+            standby = null
             // 已排队的任务自行跳过，正在上传的任务完成后自行释放，避免打断 SDK 的 runBlocking。
             worker.shutdown()
             pending.clear()
@@ -139,8 +206,24 @@ internal data class AppearancePack(val planet: SavedAppearance, val ring: JSONOb
 
 internal fun readAppearancePack(folder: File): AppearancePack {
     val data = JSONObject(File(folder, "manifest.json").readText())
-    require(data.getInt("version") == 1)
-    val planet = SavedAppearance(data.getString("seed").toLong(), data.getDouble("volume_m3"))
+    val seed = data.getString("seed").toLong()
+    val volume = data.getDouble("volume_m3")
+    val planet = when (data.getInt("version")) {
+        1 -> SavedAppearance(seed, volume)
+        2 -> {
+            val id = data.getString("bodyId")
+            require(folder.name == seed.toString() && seed == SurfaceIdentity.seedOf(id))
+            require(!data.has("ring"))
+            // 只读图头，拒绝把星图预览或缩略图当作高清纹理绑定。
+            for ((file, height) in listOf("global.jpg" to 2048, "cap.jpg" to 4096)) {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(File(folder, file).path, bounds)
+                require(bounds.outWidth == 4096 && bounds.outHeight == height)
+            }
+            SavedAppearance(seed, volume, id, SurfaceStyle.valueOf(data.getString("style")))
+        }
+        else -> error("未知行星贴图版本")
+    }
     val ring = data.optJSONObject("ring")
     require(File(folder, "global.jpg").isFile && File(folder, "cap.jpg").isFile)
     require(ring == null || File(folder, "ring.png").isFile)

@@ -157,7 +157,7 @@ fun MediaScreenPage(
 
     // 投影变化：换预览网格 + 换配套片源 + 进出沉浸 Stage。
     LaunchedEffect(snapshot.projection) {
-        screenRig.setProjection(snapshot.projection.windowCarrier(), playerRig.player)
+        screenRig.setProjection(snapshot.projection.windowCarrier(), playerRig.videoOutput)
         // **外部片源不换片**：网页视频 / 本机视频只有那一条流，换投影只改画法。
         // 早先没这道闸，切到 180° 会把网页视频偷偷换成内置样例（看起来像"点了按钮放错片"）。
         if (!snapshot.isRemote) {
@@ -247,7 +247,11 @@ fun MediaScreenPage(
 
     // 窗口态控制条的显隐（2026-12-07 用户选择：播放中 3 s 自动收起，点画面唤回）。
     // 与沉浸控制条共用同一个纯状态机，只是自动收起时间短一档。
-    val windowBar = remember { MediaBarState(MediaBarSpec.WINDOW_AUTO_HIDE_SECONDS).also { it.summon() } }
+    // 暂停和片尾不再有进度快照。只在显隐变化时通知 Compose，不逐帧写入倒计时。
+    var windowBarVisible by remember { mutableStateOf(true) }
+    val windowBar = remember {
+        MediaBarState(MediaBarSpec.WINDOW_AUTO_HIDE_SECONDS) { windowBarVisible = it }.also { it.summon() }
+    }
     DisposableEffect(debugInbox) {
         onDispose { DebugCommandChannel.release(debugInbox) }
     }
@@ -355,7 +359,7 @@ fun MediaScreenPage(
             // 尺寸变化（帧比例到达 / 窗口缩放 / 浏览器收起工具栏）：只重建平面网格。
             LaunchedEffect(panelWidthM, panelHeightM) {
                 if (panelWidthM > 0f && panelHeightM > 0f) {
-                    screenRig.setPanelSize(panelWidthM, panelHeightM, playerRig.player)
+                    screenRig.setPanelSize(panelWidthM, panelHeightM, playerRig.videoOutput)
                 }
             }
             SpatialView(
@@ -372,15 +376,15 @@ fun MediaScreenPage(
                     if (!immersive) {
                         // 先把测到的尺寸灌进去，再建实体：否则第一块网格会用默认 1.6×0.9 m 建，
                         // 紧接着又按真实尺寸重建一次（白掉两帧）。
-                        screenRig.setPanelSize(panelWidthM, panelHeightM, playerRig.player)
-                        screenRig.attach(scene, playerRig.player)
+                        screenRig.setPanelSize(panelWidthM, panelHeightM, playerRig.videoOutput)
+                        screenRig.attach(scene, playerRig.videoOutput)
                     }
                 },
                 {},
                 { scene, _ ->
                     if (!immersive) {
-                        screenRig.setPanelSize(panelWidthM, panelHeightM, playerRig.player)
-                        screenRig.attach(scene, playerRig.player)
+                        screenRig.setPanelSize(panelWidthM, panelHeightM, playerRig.videoOutput)
+                        screenRig.attach(scene, playerRig.videoOutput)
                     }
                 },
             )
@@ -411,7 +415,7 @@ fun MediaScreenPage(
             // 首帧之前与出错时，窗口中央给一行说明（否则一块黑，分不清"没画"还是"在准备"）。
             MediaCenterNotice(snapshot)
         }
-        if (windowBar.visible) {
+        if (windowBarVisible) {
             MediaControlBar(
                 snapshot = snapshot,
                 onTogglePlay = {

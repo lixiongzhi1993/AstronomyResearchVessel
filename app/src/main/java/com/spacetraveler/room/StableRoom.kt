@@ -20,6 +20,9 @@ internal class StableObservations<T : Any>(
     var current = initial
         private set
 
+    /** 候选和已发布对象在稳定后指向同一实例。等待确认的增、删、改必须继续读现场。 */
+    val hasPendingChanges get() = tracks.any { it.candidate !== it.visible }
+
     fun interrupt() {
         tracks.removeAll { it.visible == null }
         tracks.forEach { it.candidate = it.visible }
@@ -99,6 +102,9 @@ internal class StableRoom(initial: RoomScan) {
     private val horizontals = StableObservations(initial.horizontalSurfaces,
         { a, b -> if (a.kind == b.kind) (a.center - b.center).length() else null },
         { a, b -> closeBounds(a.center, b.center, a.halfWidth, b.halfWidth, a.halfHeight, b.halfHeight) })
+
+    /** 包括已贴窗下面暂时保留的缺口，不能用旧快照走完确认计时。 */
+    val hasPendingChanges get() = walls.hasPendingChanges || horizontals.hasPendingChanges || retention.hasMissing
 
     fun interrupt() {
         walls.interrupt()

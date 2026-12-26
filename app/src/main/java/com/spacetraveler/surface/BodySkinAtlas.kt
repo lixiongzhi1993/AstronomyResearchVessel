@@ -4,9 +4,12 @@ import com.spacetraveler.celestial.appearance.CloudDeck
 import com.spacetraveler.celestial.appearance.CloudField
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.LinearRgb
+import com.spacetraveler.math.MutableLinearRgb
 import com.spacetraveler.planet.AtmosphereProfile
 import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.planet.LimbScattering
 import com.spacetraveler.planet.PlanetSurfaceKind
+import com.spacetraveler.planet.SurfaceRegime
 import com.spacetraveler.skin.EarthDiscBake
 
 /**
@@ -106,16 +109,17 @@ class BodySkinEquirect(
  */
 private class SkinPainter(
     private val field: TerrainHeightField,
-    private val body: BodyScale,
+    private val albedo: RockyAlbedo,
     private val cloudSampler: CloudField.Sampler?,
     private val cloudColor: LinearRgb,
     private val footprintRad: Double,
 ) {
     private val cloudMix = FloatArray(3)
+    private val biome = MutableLinearRgb()
 
     /** 一条方向（天体固定系单位向量）上的未受光底色。 */
     fun argbOf(direction: DoubleVec3): Int {
-        val biome = SphereProxy.baseColorAt(field, body, direction)
+        SphereProxy.baseColorInto(field, direction, albedo, biome)
         var red = biome.red
         var green = biome.green
         var blue = biome.blue
@@ -146,8 +150,7 @@ private class SkinPainter(
     }
 
     /** 云量（%），来自与顶点色 / T3 同一条外观来源。 */
-    private val cloudCoverage: Double =
-        PlanetAppearanceSource.appearanceOf(PlanetSurfaceKind.ROCKY, body).cloudCoverage
+    private val cloudCoverage = albedo.appearance.cloudCoverage
 
     companion object {
         /**
@@ -162,7 +165,7 @@ private class SkinPainter(
             val hasCloud = includeClouds && appearance.cloudCoverage > 0.001 && body.hasAtmosphere
             return SkinPainter(
                 field = field,
-                body = body,
+                albedo = RockyAlbedo(body, appearance),
                 cloudSampler = if (hasCloud) CloudField.Sampler(body.seed, CloudDeck.of(AtmosphereProfile.of(body))) else null,
                 cloudColor = SphereProxy.cloudColorFor(body),
                 footprintRad = footprintRad,
@@ -219,6 +222,7 @@ object BodySkinAtlasBake {
         field: TerrainHeightField,
         body: BodyScale,
         faceSize: Int = DEFAULT_FACE_SIZE,
+        rowCheckpoint: (() -> Unit)? = null,
     ): BodySkinAtlas {
         require(faceSize > 0) { "每面边长必须为正，收到 $faceSize" }
         val painter = SkinPainter.of(field, body, CubeSphereAtlas.texelAngleRad(faceSize))
@@ -229,6 +233,7 @@ object BodySkinAtlasBake {
         for (face in 0 until CubeSphereAtlas.FACE_COUNT) {
             val xOffset = face * faceWidth + CubeSphereAtlas.TEXEL_PADDING
             for (row in -CubeSphereAtlas.TEXEL_PADDING until faceSize + CubeSphereAtlas.TEXEL_PADDING) {
+                if ((row and 7) == 0) rowCheckpoint?.invoke()
                 val y = CubeSphereAtlas.TEXEL_PADDING + row
                 for (column in -CubeSphereAtlas.TEXEL_PADDING until faceSize + CubeSphereAtlas.TEXEL_PADDING) {
                     val direction = CubeSphereAtlas.directionOfTexel(face, column, row, faceSize)
@@ -258,17 +263,30 @@ object BodySkinAtlasBake {
         body: BodyScale,
         width: Int = DEFAULT_EQUIRECT_WIDTH,
         height: Int = DEFAULT_EQUIRECT_HEIGHT,
+        rowCheckpoint: (() -> Unit)? = null,
     ): BodySkinEquirect {
         require(width > 1 && height > 1) { "等距圆柱尺寸必须大于 1，收到 ${width}x$height" }
         // 每个纹素覆盖的角 = 纬度方向的纹素角（等距圆柱里经度方向更密，取较大的那个更保守）
         val footprintRad = Math.PI / height
         // 圆面着色器独立计算云层；底色不要再烘入低分辨率的静态云。
-        val painter = SkinPainter.of(field, body, footprintRad, includeClouds = false)
+        // v2 直接复用离线全球图的方向、调色和形态，实时只截断高频细节。
+        val sampler = body.surface?.let {
+            val kind = when {
+                it.style.regime != SurfaceRegime.GIANT -> PlanetSurfaceKind.ROCKY
+                body.scattering == LimbScattering.METHANE -> PlanetSurfaceKind.ICE_GIANT
+                else -> PlanetSurfaceKind.GAS_GIANT
+            }
+            PlanetTextureSampler(body, kind, hd = false)
+        }
+        val painter = if (sampler == null) SkinPainter.of(field, body, footprintRad, includeClouds = false) else null
         val pixels = IntArray(width * height)
         for (row in 0 until height) {
+            if ((row and 7) == 0) rowCheckpoint?.invoke()
             for (column in 0 until width) {
-                val direction = directionOfEquirectTexel(column, row, width, height)
-                pixels[row * width + column] = painter.argbOf(direction)
+                val direction = directionOfEquirectTexel(column, row, width, height, useDemUv = body.surface != null)
+                pixels[row * width + column] = if (sampler != null) {
+                    (0xff shl 24) or sampler.rgb(direction.x, direction.y, direction.z, 1.0)
+                } else requireNotNull(painter).argbOf(direction)
             }
         }
         return BodySkinEquirect(width = width, height = height, pixels = pixels)
@@ -279,6 +297,7 @@ object BodySkinAtlasBake {
      *
      * 约定（与圆面 `DemUv` 一致）：`u = 经度/2π + 0.5`（列 0 起于 −180°）、
      * `v = 纬度/π + 0.5`，**行 0 = 北纬 90°**。
+     * @param useDemUv v2 对齐高清图原点 +Z、正东 +X，旧记录保留原点 +X、正东 +Z。
      * 抽成公开函数是为了让测试能独立锁"行 0 确实在北半球"，而不是用烘焙里同一段公式自证。
      *
      * @param column 列号（0 until width）
@@ -289,16 +308,15 @@ object BodySkinAtlasBake {
         row: Int,
         width: Int,
         height: Int,
+        useDemUv: Boolean = false,
     ): DoubleVec3 {
         val latitudeRad = Math.PI / 2 - (row + 0.5) * Math.PI / height
         val cosLat = Math.cos(latitudeRad)
         val sinLat = Math.sin(latitudeRad)
         val longitudeRad = (column + 0.5) * 2 * Math.PI / width - Math.PI
-        return DoubleVec3(
-            cosLat * Math.cos(longitudeRad),
-            sinLat,
-            cosLat * Math.sin(longitudeRad),
-        )
+        val meridian = cosLat * Math.cos(longitudeRad)
+        val east = cosLat * Math.sin(longitudeRad)
+        return if (useDemUv) DoubleVec3(east, sinLat, meridian) else DoubleVec3(meridian, sinLat, east)
     }
 
     /** 等距圆柱皮肤的默认宽（纹素）：512 ⇒ 经度 0.70°、纬度 0.70°，与立方球 0.35° 同量级。 */

@@ -37,14 +37,16 @@ internal class BodySurfaceBaker(private val context: Context) {
     /** 旧收藏与旧唱片没有星环图时，只补本地可还原的环，不改原唱片和球面。 */
     fun withLegacyRing(descriptor: BodyDescriptor, surface: RecordSurface): RecordSurface {
         if (surface.ring != null || descriptor.stellarTemperatureK != null) return surface
-        val folder = File(context.filesDir, "planet-v1/${descriptor.appearance.seed}")
+        val folder = File(context.filesDir, "planet-v1/${descriptor.assetSeed}")
         val ring = captureRing(descriptor, matchingPack(descriptor, folder)) ?: return surface
         return RecordSurface(surface.albedo, surface.height, surface.width, ring)
     }
 
     private fun matchingPack(descriptor: BodyDescriptor, saved: File): AppearancePack? =
         if (saved.isDirectory) runCatching {
-            readAppearancePack(saved).takeIf { it.planet.matches(descriptor.identity.radiusKm * 1000) }
+            readAppearancePack(saved).takeIf {
+                it.planet.bodyId == null && it.planet.matches(descriptor.identity.radiusKm * 1000)
+            }
         }.getOrNull() else null
 
     // 只让首次生成排队。读取已有收藏不等其它天体的噪声烘焙。
@@ -60,7 +62,7 @@ internal class BodySurfaceBaker(private val context: Context) {
     }
 
     private fun bake(descriptor: BodyDescriptor): RecordSurface {
-        val seed = descriptor.appearance.seed
+        val seed = descriptor.assetSeed
         if (descriptor.stellarTemperatureK != null) {
             val width = if (descriptor.identity.bodyClass == "STAR") BodyRelief.FULL_WIDTH else BodyRelief.PROCEDURAL_WIDTH
             val pixels = StellarBake.pixels(descriptor, width)
@@ -76,7 +78,7 @@ internal class BodySurfaceBaker(private val context: Context) {
     private fun captureRing(descriptor: BodyDescriptor, pack: AppearancePack?): BodyRing? {
         if (descriptor.ringArgb != null) return BodyRing.fromDescriptor(descriptor)
         if (pack != null && pack.ring == null) return null
-        val seed = descriptor.appearance.seed
+        val seed = descriptor.assetSeed
         val key = if (pack != null) "$seed/ring" else bundledRingKey(descriptor.identity.originBodyLabel)
             ?: return BodyRing.fromDescriptor(descriptor)
         return runCatching {
@@ -94,12 +96,22 @@ internal class BodySurfaceBaker(private val context: Context) {
     }
 
     private fun planet(descriptor: BodyDescriptor, saved: File, matches: Boolean): RecordSurface {
-        val seed = descriptor.appearance.seed
+        val seed = descriptor.assetSeed
         if (matches) {
             global(false) { File(saved, "global.jpg").inputStream() }?.let { return it }
         }
         if (seed in AppearanceCap.globalSeeds) {
             global(seed == EARTH_SEED) { context.assets.open("planet-v1/$seed-global.jpg") }?.let { return it }
+        }
+        // 高清程序包只提供颜色，不覆盖玩家的 v1 包、太阳系内置图或独立星环。
+        val generated = File(context.filesDir, "planet-v1/${descriptor.appearance.seed}")
+        if (generated.isDirectory && generated != saved) {
+            val pack = runCatching { readAppearancePack(generated) }.getOrNull()
+            if (pack?.planet?.bodyId != null && pack.planet.style == descriptor.surfaceStyle &&
+                pack.planet.matches(descriptor.identity.radiusKm * 1000)
+            ) {
+                global(false) { File(generated, "global.jpg").inputStream() }?.let { return it }
+            }
         }
         // 没有全球影像的天体在同一遍程序采样中收集地形、冰面或云顶的高度。
         val width = BodyRelief.PROCEDURAL_WIDTH

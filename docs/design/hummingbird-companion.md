@@ -566,7 +566,14 @@ yaw += 0.05·sin(2π·0.21·t)
 > 下面的表已按新口径改写；历史推导见
 > [`changes/2026-12-11-companion-prop-grab.md`](../changes/2026-12-11-companion-prop-grab.md)。
 
-**休息横杆存档**（2026-12-16，已实现）。开发人员指定横杆作为啾啾的摆放基准。召唤时记录横杆底座和完整旋转，收起时移除横杆并取消待写的调整。啾啾飞行不会改写横杆位置。恢复时先记录待加载的横杆位姿，收起后晚到的旧模型直接释放，避免重复出现。见[舱内物品位姿存档](cockpit-systems.md#72-舱内物品位姿存档)、`companion/adapter/CompanionSystem.kt` 和 `PerchRig.kt`。
+**休息横杆存档**（2026-12-16，已实现）。开发人员指定横杆作为啾啾的摆放基准。召唤时记录横杆底座和完整旋转，收起时移除横杆并取消待写的调整。啾啾飞行不会改写横杆位置。恢复时先记录待加载的横杆位姿。收起后不再保留待放置的位姿，加载结果的处理见下节。见[舱内物品位姿存档](cockpit-systems.md#72-舱内物品位姿存档)、`companion/adapter/CompanionSystem.kt` 和 `PerchRig.kt`。
+
+#### 已购蜂鸟与休息横杆的预热
+
+2026-12-23 已实现。为减少首次召唤时的装配开销，采用以下两条规则。
+
+1. **先准备，再按需显示。** [StoreHost](../../app/src/main/java/com/spacetraveler/tablet/StoreHost.kt) 只为已购蜂鸟安排一次预热。舱室就绪且退出布置阶段后等待 8 秒，仍在同一场景、允许预热且没有召唤时才准备隐藏的蜂鸟。模型就绪后再等 2 秒，仍处于备用状态才准备横杆。玩家提前召唤时无需等待定时器，已经在加载的模型继续使用同一任务。预热不会取出物品、播放动画或申请录音权限。
+2. **收起取消摆放。** [CompanionSystem](../../app/src/main/java/com/spacetraveler/companion/adapter/CompanionSystem.kt) 只保留横杆最新一次待用位姿。收起时清除该位姿，隐藏的 [PerchRig](../../app/src/main/java/com/spacetraveler/companion/adapter/PerchRig.kt) 不参与抓握和栖停。横杆晚到且没有新摆放请求时，只能隐藏备用或释放。再次召唤先按最新位置和旋转摆放，再显示。旧容器的迟到结果会释放，内存紧张时按 [ADR-0009 §8](../architecture/ADR-0009-spatial-resource-pool.md#8-备用渲染资源的所有权与回收) 清理闲置模型。
 
 ### 14.1 走哪套状态机
 

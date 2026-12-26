@@ -74,7 +74,7 @@ object MediaPermission {
             .getOrDefault(false)
     }
 
-    /** 由 `LaunchActivity` 转发；只处理本对象发出的请求码。 */
+    /** 由启动宿主或当前授权面板转发，只处理本对象发出的请求码。 */
     fun onPermissionResult(
         requestCode: Int,
         grantResults: IntArray,

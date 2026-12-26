@@ -5,7 +5,10 @@ import com.spacetraveler.window.model.PlaneId
 import com.spacetraveler.window.model.PortholeRecord
 import com.spacetraveler.window.render.HostSurface
 import com.spacetraveler.window.render.PlaneFrame
+import com.spacetraveler.window.render.SnapFootprint
+import com.spacetraveler.window.render.WALL_SNAP_MAX_DISTANCE_M
 import com.spacetraveler.window.render.attachFloatingToStoredWall
+import com.spacetraveler.window.render.supportsSavedFootprint
 import kotlin.math.abs
 
 internal data class RecoveredWalls(val records: List<PortholeRecord>, val surfaces: List<HostSurface>)
@@ -33,17 +36,28 @@ internal fun recoverMountedWalls(saved: List<PortholeRecord>, surfaces: List<Hos
             ).records.single().takeIf { it.host != null } ?: record
         }
         val center = frame.toWorld(record.anchor)
-        val matching = candidates.filter { surface ->
+        val compatible = candidates.filter { surface ->
             val current = surface.frame
             Vec3.dot(frame.normalAxis, current.normalAxis) >= .985f &&
-                abs(Vec3.dot(current.normalAxis, center - current.originM)) <= .20f &&
                 (current.originM - frame.originM).length() <= .40f &&
                 abs(frame.halfWidthM - current.halfWidthM) <= .20f &&
                 abs(frame.halfHeightM - current.halfHeightM) <= .20f &&
                 surface.hostPlane.contains(current.toPlane(center))
         }
+        val matching = compatible.filter { surface ->
+            abs(Vec3.dot(surface.frame.normalAxis, center - surface.frame.originM)) <= WALL_SNAP_MAX_DISTANCE_M
+        }
         val exact = matching.firstOrNull { it.planeId == stored.planeId }
-        val target = exact ?: matching.singleOrNull() ?: return@map record
+        val target = when {
+            exact != null -> exact
+            matching.isNotEmpty() -> matching.singleOrNull()
+            // 同一个模拟房间重启后整面拟合会倾斜。仅在普通复核无结果时检查原窗范围，
+            // 要求唯一一面墙在原吸附深度内提供三个不共线的实测点。保留玩家的原坐标系。
+            else -> {
+                val footprint = SnapFootprint(frame, regionPolygons(record))
+                compatible.singleOrNull { it.supportsSavedFootprint(footprint) }
+            }
+        } ?: return@map record
         mounted[target.planeId] = frame
         record.copy(host = frame.toHostPlane(target.planeId))
     }

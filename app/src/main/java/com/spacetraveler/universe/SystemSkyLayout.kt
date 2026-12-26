@@ -8,6 +8,8 @@ import com.spacetraveler.math.fnv1a64
 import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.planet.SurfaceClimate
 import com.spacetraveler.planet.SurfaceClimateRules
+import com.spacetraveler.planet.SurfaceOrigin
+import com.spacetraveler.planet.SurfaceRegime
 import kotlin.math.sin
 import kotlin.math.tan
 
@@ -561,13 +563,20 @@ object SystemSkyLayout {
     /**
      * 行星的顶点色（未乘亮度）。
      *
-     * 只按**类型 + 平衡温度**取，不按质量或重力：屏幕上只有 10 像素时，
-     * 能分辨的只有"蓝绿的 / 土黄的 / 橙红的"三种。
+     * 程序天体取分型中间色。太阳系和旧探针保留校准过的远景色。
      *
      * @param planet 行星
      */
     fun tintOf(planet: Planet): SkyTint =
-        if (planet.kind == PlanetKind.TERRESTRIAL && planet.equilibriumTemperatureK > LAVA_TEMPERATURE_K) {
+        if (planet.surface?.origin == SurfaceOrigin.INFERRED) {
+            val style = planet.surface.style
+            val rgb = style.srgb[when (style.regime) {
+                SurfaceRegime.OCEAN -> 1
+                SurfaceRegime.MOLTEN -> 4
+                else -> 2
+            }]
+            SkyTint((rgb shr 16) / 255f, (rgb shr 8 and 255) / 255f, (rgb and 255) / 255f)
+        } else if (planet.kind == PlanetKind.TERRESTRIAL && planet.equilibriumTemperatureK > LAVA_TEMPERATURE_K) {
             SkyTint(LAVA_RED, LAVA_GREEN, LAVA_BLUE)
         } else if (planet.kind == PlanetKind.TERRESTRIAL || planet.kind == PlanetKind.SUPER_EARTH) {
             // 远景天体的颜色必须与近域色板同源：火星在 T0 上是一颗**暖灰红**的点，

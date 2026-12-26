@@ -121,7 +121,7 @@ class GalacticOdometryTest {
         assertTrue("累计方位角应当超过 180°（实际 %.1f°）".format(azimuth), azimuth > 180.0)
         assertTrue("也不该超过半圈太多（实际 %.1f°）".format(azimuth), azimuth < 240.0)
         assertEquals("小步绕圈时半径基本不变", 8.15, odometry.observer?.radiusKpc ?: Double.NaN, 0.1)
-        assertFalse("切向绕圈不该触发重烘", odometry.rebakeDue())
+        assertTrue("大角度绕圈要更新盘内采样位置", odometry.rebakeDue())
     }
 
     @Test
@@ -136,7 +136,7 @@ class GalacticOdometryTest {
             observer.radiusKpc,
             1e-9,
         )
-        assertTrue("夹紧之后仍然远超阈值，不会重复要求重烘", odometry.bucketKey()?.contains("r1") == true)
+        assertEquals(GalacticOdometry.bucketKeyOf(homeObserver.galaxyId, 31.2, 0.0), odometry.bucketKey())
 
         // 反向：一路朝里飞，读数被夹在下限（贴核球）
         val inward = tracking()

@@ -27,261 +27,231 @@ import com.spacetraveler.surface.CubeSphereAtlas
  * 因此缓存只保留最近 [MAX_CACHED_BODIES] 颗，且淘汰时**不 close**
  * （可能仍被某个正在淡出的代理引用；关掉会让画面闪黑）。
  *
- * ## 键为什么只有种子
+ * ## 图集按完整身份隔离，避免同名哈希碰撞时串图
  *
- * 图集内容 = `(种子, 大气, 气候, 高度场)`。前三个都在 [BodyScale] 里；
- * 高度场在 P1 里随天体唯一（`terrainReliefProvider` 换 `earth-dem` 时**不**换键）。
- * 换地形实现后要新图集，用调试指令 `skin atlas off/on` 触发重建（见 `DebugSwitches`）。
+ * CPU 和 GPU 均按完整配方、投影和尺寸隔离。版本号仍按天体通知显示层重新领取。
  */
 object BodySkinAtlasTextures {
-
-    /** 最多缓存几颗天体（每张约 1.6 MB：1548 × 258 × 4）。 */
     const val MAX_CACHED_BODIES = 4
 
-    private val cache = object : LinkedHashMap<Long, TextureResource>(MAX_CACHED_BODIES, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, TextureResource>?): Boolean =
-            size > MAX_CACHED_BODIES
+    private class Slot(val texture: TextureResource, val target: String, var touched: Long) {
+        var claimed = false
+        fun discardUnused() {
+            // 从未交给材质的预测纹理可安全撤销。已被领取的句柄仍遵循原舞台所有权。
+            if (!claimed) worker.execute { runCatching { texture.close() } }
+        }
     }
-
-    /** 等距圆柱皮肤缓存（P1b）：键同为 `body.seed`，与立方球图集**不共用**。 */
-    private val equirectCache = object : LinkedHashMap<Long, TextureResource>(MAX_CACHED_BODIES, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, TextureResource>?): Boolean =
-            size > MAX_CACHED_BODIES
-    }
-
-    /**
-     * 后台烘焙线程（单线程、守护）。
-     *
-     * ## 为什么必须有这一层（BUG-0377）
-     *
-     * 真机实测单张立方球图集 **烘焙 19 170 ms**（1548×258 = 39.9 万纹素，每纹素 5 次云场面积平均），
-     * 而调用点是球面代理的**每帧**建件路径 ⇒ 主线程被按住 19 s ⇒ `Input dispatching timed out`。
-     * 圆面那份（512×256 ≈ 13 万纹素）同理会按住 6 s 左右，一样越线。
-     *
-     * 与 BUG-0342（圆面图集 5 020 ms）是**同一失效类别、不同生产者**：那条的不变式是
-     * 「主线程上不存在每纹素跑噪声的建图」，本条是它漏掉的第二、第三个生产者。
-     */
-    private val bakeExecutor =
-        java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "ST-BodySkin").apply { isDaemon = true }
+    private class Slots : LinkedHashMap<String, Slot>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Slot>?): Boolean {
+            if (size <= MAX_CACHED_BODIES) return false
+            eldest?.value?.discardUnused()
+            return true
         }
 
-    /** 已排队 / 正在烘的键（`cube:种子:面边` / `eq:种子:宽x高`），用于去重。 */
-    private val inFlight = HashSet<String>()
+        fun trim() {
+            entries.removeAll { (_, slot) ->
+                if (!slot.claimed) slot.discardUnused()
+                !slot.claimed
+            }
+        }
+    }
 
-    /** 烘过但失败的键：不再每帧重排（否则失败一次就永久占满这个单线程）。`forget()` 清空。 */
+    private val cache = Slots()
+    private val equirectCache = Slots()
+    // 不在帧回调上读盘或等待 SDK。单工作线程按优先级领取任务，抢先处理实际可见的请求。
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { work ->
+        Thread(work, "ST-BodySkin").apply { isDaemon = true }
+    }
+    private val jobs = LinkedHashMap<String, Job>()
     private val failed = HashSet<String>()
+    private val cubeVersions = HashMap<String, Int>()
+    private val equirectVersions = HashMap<String, Int>()
+    private var draining = false
+    @Volatile private var destination: String? = null
+    private class Job(val target: String, @Volatile var demand: Boolean, val build: (Job) -> TextureResource) {
+        var background = false
+    }
 
-    /**
-     * 每颗天体的图集**版本号**：每烘好一次 +1（立方球与等距圆柱各一份，互不影响）。
-     *
-     * 调用方把它放进建件缓存键里 ⇒ 图集晚到时键自然变化，代理网格 / S 壳 / 圆面会被
-     * 重建一次并绑上新图集。没有这个版本号，"先按顶点色建、图集晚到"就永远升不了级
-     * （键没变 ⇒ 缓存命中 ⇒ 再也不会读图集）。
-     *
-     * **为什么两份**：圆面吃等距圆柱、代理 / S 壳吃立方球。共用一个计数器会让"立方球烘好"
-     * 白重建一次正在屏上的圆面（圆面重建 = 关掉重建，能省就省）。
-     */
-    private val cubeVersions = HashMap<Long, Int>()
+    private fun restorePriority(job: Job) {
+        if (!job.background) return
+        runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT) }
+        job.background = false
+    }
 
-    /** 等距圆柱（圆面用）的版本号；语义同 [cubeVersions]。 */
-    private val equirectVersions = HashMap<Long, Int>()
+    private class Obsolete : RuntimeException()
 
-    /** 该天体**立方球**图集的当前版本（0 = 还没烘好过任何一张）。 */
-    fun versionOf(seed: Long): Int = synchronized(cubeVersions) { cubeVersions[seed] ?: 0 }
+    private fun visible(slots: Slots, skinKey: String, versions: Map<String, Int>): Int = synchronized(jobs) {
+        val version = versions[skinKey] ?: return 0
+        val now = System.nanoTime()
+        for ((key, slot) in slots) {
+            if (slot.target == skinKey && (slot.touched == 0L || now - slot.touched >= 30_000_000_000L)) {
+                slot.touched = now
+                worker.execute { SkinLibrary.touch(key) }
+            }
+        }
+        version
+    }
 
-    /** 该天体**等距圆柱**皮肤的当前版本（0 = 还没烘好过任何一张）。 */
-    fun equirectVersionOf(seed: Long): Int = synchronized(equirectVersions) { equirectVersions[seed] ?: 0 }
+    fun versionOf(skinKey: String) = visible(cache, skinKey, cubeVersions)
+    fun equirectVersionOf(skinKey: String) = visible(equirectCache, skinKey, equirectVersions)
 
-    /**
-     * **主线程入口**：取已烘好的立方球图集；未命中就排一次后台烘焙并返回 `null`。
-     *
-     * 调用方拿到 `null` 必须走顶点色路径（**不是**黑球），下一帧起把 [versionOf] 放进缓存键，
-     * 图集烘好后自动重建升级。
-     */
+    internal fun select(target: String?) { destination = target }
+
+    /** 只在目标和投影路径已经由调用方确认后投递。 */
+    internal fun anticipate(field: TerrainHeightField, body: BodyScale, cube: Boolean) {
+        if (destination != body.skinKey || !com.spacetraveler.platform.RenderReserve.enabled) return
+        // 飞行中先进入圆面。先生成较小的等距投影，避免首次完整立方烘焙挡住圆面。
+        cachedEquirectOf(field, body, speculative = true)
+        if (cube) cachedTextureOf(field, body, speculative = true)
+    }
+
+    internal fun pending(skinKey: String): Boolean = synchronized(jobs) {
+        jobs.values.any { it.target == skinKey }
+    }
+
+    private fun checkpoint(job: Job) {
+        if (!job.demand) {
+            if (destination != job.target || !com.spacetraveler.platform.RenderReserve.enabled ||
+                synchronized(jobs) { jobs.values.any { it.demand && it !== job } }
+            ) throw Obsolete()
+        }
+        if (job.demand) restorePriority(job)
+        if (com.spacetraveler.platform.ResourceSubmissions.busy()) Thread.sleep(if (job.demand) 1L else 12L)
+    }
+
+    private fun request(
+        key: String, body: BodyScale, cube: Boolean, speculative: Boolean, build: (Job) -> TextureResource,
+    ): TextureResource? = synchronized(jobs) {
+        val slots = if (cube) cache else equirectCache
+        slots[key]?.let {
+            if (it.texture.valid) {
+                if (!speculative) it.claimed = true
+                val now = System.nanoTime()
+                if (!speculative && (it.touched == 0L || now - it.touched > 30_000_000_000L)) {
+                    it.touched = now
+                    worker.execute { SkinLibrary.touch(key) }
+                }
+                return it.texture
+            }
+            slots.remove(key)
+        }
+        if (key in failed) return null
+        val existing = jobs[key]
+        if (existing != null) {
+            if (!speculative) existing.demand = true
+            return null
+        }
+        jobs[key] = Job(body.skinKey, !speculative, build)
+        if (!draining) {
+            draining = true
+            worker.execute { drain() }
+        }
+        null
+    }
+
+    private fun drain() {
+        while (true) {
+            val (key, job) = synchronized(jobs) {
+                val next = jobs.entries.firstOrNull { it.value.demand } ?: jobs.entries.firstOrNull()
+                if (next == null) {
+                    draining = false
+                    return
+                }
+                next.key to next.value
+            }
+            val result = runCatching {
+                checkpoint(job)
+                // 仅预测烘焙使用较低的系统调度优先级，真正被领取时恢复。
+                if (!job.demand) {
+                    runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+                    job.background = true
+                }
+                try {
+                    job.build(job)
+                } finally {
+                    restorePriority(job)
+                }
+            }
+            synchronized(jobs) {
+                // 可见请求可能刚好在取消检查之后到达，不能把它一起丢掉。
+                if (!(job.demand && result.exceptionOrNull() is Obsolete)) {
+                    jobs.remove(key)
+                    val cube = key.startsWith("cube:")
+                    val versions = if (cube) cubeVersions else equirectVersions
+                    result.onSuccess {
+                        (if (cube) cache else equirectCache)[key] = Slot(it, job.target, if (job.demand) System.nanoTime() else 0L)
+                        versions[job.target] = (versions[job.target] ?: 0) + 1
+                    }.onFailure {
+                        if (it !is Obsolete) {
+                            if (job.demand) failed.add(key)
+                            Log.w(TAG, "SKIN-ATLAS: 后台生产失败 ${job.target}", it)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fun cachedTextureOf(
         field: TerrainHeightField,
         body: BodyScale,
         faceSize: Int = BodySkinAtlasBake.DEFAULT_FACE_SIZE,
+        speculative: Boolean = false,
     ): TextureResource? {
-        synchronized(cache) { cache[body.seed]?.let { return it } }
-        requestBake("cube:${body.seed}:$faceSize") { textureOf(field, body, faceSize) }
-        return null
+        val key = "cube:$faceSize:" + skinRecipe(field, body)
+        val system = SkinLibrary.system
+        return request(key, body, true, speculative) { job ->
+            val started = System.nanoTime()
+            val count = CubeSphereAtlas.atlasWidth(faceSize) * CubeSphereAtlas.atlasHeight(faceSize)
+            val pixels = SkinLibrary.pixels(key, system, count, { job.demand }) {
+                BodySkinAtlasBake.bake(field, body, faceSize) { checkpoint(job) }.pixels
+            }
+            checkpoint(job)
+            val built = System.nanoTime()
+            val atlas = BodySkinAtlas(faceSize, pixels)
+            upload(atlas).also {
+                Log.i(TAG, "SKIN-ATLAS: ${atlas.describe()} 种子=${body.seed} 准备=${(built-started)/1e6}ms 上传=${(System.nanoTime()-built)/1e6}ms")
+            }
+        }
     }
 
-    /**
-     * **主线程入口**：取已烘好的等距圆柱皮肤；未命中就排一次后台烘焙并返回 `null`。
-     *
-     * 与 [cachedTextureOf] 同一条纪律（见其 KDoc），差别只在投影与缓存。
-     */
     fun cachedEquirectOf(
         field: TerrainHeightField,
         body: BodyScale,
         width: Int = BodySkinAtlasBake.DEFAULT_EQUIRECT_WIDTH,
         height: Int = BodySkinAtlasBake.DEFAULT_EQUIRECT_HEIGHT,
+        speculative: Boolean = false,
     ): TextureResource? {
-        synchronized(equirectCache) {
-            equirectCache[body.seed]?.let { cached ->
-                if (cached.valid) return cached
-                runCatching { cached.close() }
-                equirectCache.remove(body.seed)
+        val key = "eq:${width}x$height:" + skinRecipe(field, body)
+        val system = SkinLibrary.system
+        return request(key, body, false, speculative) { job ->
+            val started = System.nanoTime()
+            val pixels = SkinLibrary.pixels(key, system, width * height, { job.demand }) {
+                BodySkinAtlasBake.bakeEquirect(field, body, width, height) { checkpoint(job) }.pixels
             }
-        }
-        requestBake("eq:${body.seed}:${width}x$height") { equirectTextureOf(field, body, width, height) }
-        return null
-    }
-
-    /**
-     * 排一次后台烘焙（同一个键只排一次；失败过的键不再重排）。
-     *
-     * 线程纪律：`block` 在 `ST-BodySkin` 上跑，**不许**在里面碰 ECS 实体或 Compose 状态；
-     * 它只做「算像素 + 建贴图 + 进缓存 + 版本 +1」。
-     */
-    private fun requestBake(key: String, block: () -> TextureResource?) {
-        synchronized(inFlight) {
-            if (failed.contains(key)) return
-            if (!inFlight.add(key)) return
-        }
-        bakeExecutor.execute {
-            val outcome = runCatching { block() }
-            synchronized(inFlight) {
-                inFlight.remove(key)
-                if (outcome.getOrNull() == null) failed.add(key)
-            }
-            outcome.exceptionOrNull()?.let {
-                // 烘焙线程上漏出去的 Throwable 会让单线程 executor 静默死掉（与 BUG-0342 同一条纪律）
-                Log.w(TAG, "SKIN-ATLAS: 后台烘焙异常 键=$key -> ${it.javaClass.simpleName}: ${it.message}")
+            checkpoint(job)
+            val built = System.nanoTime()
+            val skin = BodySkinEquirect(width, height, pixels)
+            uploadEquirect(skin).also {
+                Log.i(TAG, "SKIN-EQ: ${skin.describe()} 种子=${body.seed} 准备=${(built-started)/1e6}ms 上传=${(System.nanoTime()-built)/1e6}ms")
             }
         }
     }
 
-    /**
-     * 取一颗天体的图集贴图（首次调用会**阻塞**烘焙 + 上传）。
-     *
-     * **只能在后台线程调用**（`ST-BodySkin` / 测试）。产品路径一律用 [cachedTextureOf]：
-     * 真机实测本方法一次 **19 170 ms**（BUG-0377），放主线程必然 ANR。
-     *
-     * @param field 高度场（提供大陆层带限高度）
-     * @param body 天体尺度
-     * @param faceSize 每面边长（纹素）
-     * @return 贴图；建件失败返回 `null`（调用方退回顶点色路径）
-     */
-    fun textureOf(
-        field: TerrainHeightField,
-        body: BodyScale,
-        faceSize: Int = BodySkinAtlasBake.DEFAULT_FACE_SIZE,
-    ): TextureResource? {
-        synchronized(cache) {
-            cache[body.seed]?.let { return it }
-        }
-        val startedNanos = System.nanoTime()
-        val atlas =
-            runCatching { BodySkinAtlasBake.bake(field, body, faceSize) }
-                .onFailure {
-                    Log.w(TAG, "SKIN-ATLAS: 烘焙失败 种子=${body.seed} -> ${it.javaClass.simpleName}: ${it.message}")
-                }
-                .getOrNull() ?: return null
-        val bakeMs = (System.nanoTime() - startedNanos) / 1_000_000.0
-        val uploadStartedNanos = System.nanoTime()
-        val texture =
-            runCatching { upload(atlas) }
-                .onFailure {
-                    Log.w(TAG, "SKIN-ATLAS: 上传失败 种子=${body.seed} -> ${it.javaClass.simpleName}: ${it.message}")
-                }
-                .getOrNull() ?: return null
-        val uploadMs = (System.nanoTime() - uploadStartedNanos) / 1_000_000.0
-        synchronized(cache) {
-            val existing = cache[body.seed]
-            if (existing != null) {
-                // 并发进来两次：用先到的那张，关闭自己这张（还没有材质引用它）
-                runCatching { texture.close() }
-                return existing
-            }
-            cache[body.seed] = texture
-        }
-        synchronized(cubeVersions) { cubeVersions[body.seed] = (cubeVersions[body.seed] ?: 0) + 1 }
-        Log.i(
-            TAG,
-            "SKIN-ATLAS: ${atlas.describe()} 种子=${body.seed} 烘焙=${"%.1f".format(bakeMs)}ms" +
-                " 上传=${"%.1f".format(uploadMs)}ms 缓存=${cache.size}/$MAX_CACHED_BODIES" +
-                " 纹素=${CubeSphereAtlas.atlasWidth(faceSize)}x${CubeSphereAtlas.atlasHeight(faceSize)}",
-        )
-        return texture
+    internal fun trim() = synchronized(jobs) {
+        cache.trim()
+        equirectCache.trim()
     }
 
-    /** 清空缓存（**不关闭**贴图：可能仍被材质引用）；同时允许失败过的键重试一次。 */
-    fun forget() {
-        synchronized(cache) { cache.clear() }
-        synchronized(equirectCache) { equirectCache.clear() }
-        synchronized(inFlight) { failed.clear() }
+    fun forget() = synchronized(jobs) {
+        trim()
+        cache.clear()
+        equirectCache.clear()
+        failed.clear()
     }
 
-    /**
-     * 取一颗天体的**等距圆柱**皮肤贴图（P1b，给 `1.2°–60°` 圆面的 `AlbedoImage`）。
-     *
-     * **只能在后台线程调用**，产品路径用 [cachedEquirectOf]（理由同 [textureOf]）。
-     *
-     * 与 [textureOf] 分开缓存：两种投影的内容与尺寸都不同（立方球 1548×258 vs 512×256），
-     * 不能共用一个键 —— 圆面需要的是 `DemUv` 能直接采的那种。
-     *
-     * **上传前把行序翻一次**：平台 image 采样是 bottom-up，而烘焙结果是"行 0 = 北极"
-     * （与 `assets/earth/albedo_*` 同序）；不翻会把南北半球镜像过来。
-     *
-     * @param field 高度场（与代理 / S 壳同一份）
-     * @param body 天体尺度
-     * @param width 图宽（纹素）
-     * @param height 图高（纹素）
-     * @return 贴图；烘焙 / 上传失败返回 `null`（调用方退回程序化色板）
-     */
-    fun equirectTextureOf(
-        field: TerrainHeightField,
-        body: BodyScale,
-        width: Int = BodySkinAtlasBake.DEFAULT_EQUIRECT_WIDTH,
-        height: Int = BodySkinAtlasBake.DEFAULT_EQUIRECT_HEIGHT,
-    ): TextureResource? {
-        synchronized(equirectCache) {
-            equirectCache[body.seed]?.let { cached ->
-                if (cached.valid) return cached
-                runCatching { cached.close() }
-                equirectCache.remove(body.seed)
-            }
-        }
-        val startedNanos = System.nanoTime()
-        val skin =
-            runCatching { BodySkinAtlasBake.bakeEquirect(field, body, width, height) }
-                .onFailure {
-                    Log.w(TAG, "SKIN-EQ: 烘焙失败 种子=${body.seed} -> ${it.javaClass.simpleName}: ${it.message}")
-                }
-                .getOrNull() ?: return null
-        val bakeMs = (System.nanoTime() - startedNanos) / 1_000_000.0
-        val texture =
-            runCatching { uploadEquirect(skin) }
-                .onFailure {
-                    Log.w(TAG, "SKIN-EQ: 上传失败 种子=${body.seed} -> ${it.javaClass.simpleName}: ${it.message}")
-                }
-                .getOrNull() ?: return null
-        synchronized(equirectCache) {
-            val existing = equirectCache[body.seed]
-            if (existing != null) {
-                runCatching { texture.close() }
-                return existing
-            }
-            equirectCache[body.seed] = texture
-        }
-        synchronized(equirectVersions) {
-            equirectVersions[body.seed] = (equirectVersions[body.seed] ?: 0) + 1
-        }
-        Log.i(TAG, "SKIN-EQ: ${skin.describe()} 种子=${body.seed} 烘焙=${"%.1f".format(bakeMs)}ms")
-        return texture
-    }
-
-    /** 一行读数（调试指令用）。 */
-    fun describe(): String {
-        val cubeCount = synchronized(cache) { cache.size }
-        val equirectCount = synchronized(equirectCache) { equirectCache.size }
-        val pendingCount = synchronized(inFlight) { inFlight.size }
-        return "图集缓存=$cubeCount/$MAX_CACHED_BODIES 种子=${synchronized(cache) { cache.keys }}" +
-            " 圆面皮肤=$equirectCount/$MAX_CACHED_BODIES 烘焙中=$pendingCount"
+    fun describe(): String = synchronized(jobs) {
+        "图集缓存=${cache.size}/$MAX_CACHED_BODIES 圆面皮肤=${equirectCache.size}/$MAX_CACHED_BODIES 烘焙中=${jobs.size}"
     }
 
     /**
@@ -302,7 +272,7 @@ object BodySkinAtlasTextures {
         bitmap.setPixels(flipped, 0, skin.width, 0, 0, skin.width, skin.height)
         val created =
             try {
-                TextureResource.create(bitmap)
+                com.spacetraveler.platform.ResourceSubmissions.register("Planet") { TextureResource.create(bitmap) }
             } finally {
                 bitmap.recycle()
             }
@@ -315,7 +285,7 @@ object BodySkinAtlasTextures {
         bitmap.setPixels(atlas.pixels, 0, atlas.width, 0, 0, atlas.width, atlas.height)
         val created =
             try {
-                TextureResource.create(bitmap)
+                com.spacetraveler.platform.ResourceSubmissions.register("Planet") { TextureResource.create(bitmap) }
             } finally {
                 bitmap.recycle()
             }

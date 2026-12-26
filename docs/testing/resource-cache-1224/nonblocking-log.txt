@@ -1,0 +1,21 @@
+[Q]
+1798075430.316  4041  4041 I SpaceTraveler: DEBUG-CMD: 执行「sky follow status」→ SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=- 待烘键=chart:group/1014/g0|r7.56|h-0.19|a271.75 里程=0.000 ly
+1798075515.346  4041  4041 I SpaceTraveler: FRAME: 间隔=167 ms 帧体=22 ms（在等引擎 / 渲染） 明细：13ms@ST/systemCruise、11ms@ST/cruiseProximity、1ms@ST/updateHud、1ms@ST/cruiseSkyUpdate、1ms@ST/sound、1ms@ST/starAnimation、0ms@ST/renderTiers、0ms@ST/skyProxy、0ms@ST/updateNavSphere、0ms@ST/skyOrientation、0ms@ST/advanceSession、0ms@ST/warpShear
+1798075516.520  4041  4041 I SpaceTraveler: FRAME: 间隔=50 ms 帧体=14 ms（在等引擎 / 渲染） 明细：7ms@ST/systemCruise、5ms@ST/cruiseProximity、3ms@ST/warpShear、1ms@ST/updateHud、1ms@ST/cruiseSkyUpdate、0ms@ST/updateNavSphere、0ms@ST/renderTiers、0ms@ST/skyProxy、0ms@ST/skyCenter、0ms@ST/cruiseSkyBodies、0ms@ST/starMap、0ms@ST/advanceSession
+1798075517.780  4041  4041 I SpaceTraveler: FRAME: 间隔=50 ms 帧体=14 ms（在等引擎 / 渲染） 明细：4ms@ST/updateHud、3ms@ST/starDustBake、3ms@ST/starDustSwap、2ms@ST/warpShear、2ms@ST/starDustUpload、2ms@ST/systemCruise、0ms@ST/cruiseSkyUpdate、0ms@ST/starDustField、0ms@ST/updateNavSphere、0ms@ST/starDustModel、0ms@ST/cruiseProximity、0ms@ST/skyOrientation
+1798075517.821  4041  5141 I SpaceTraveler: GALAXY-SKY: 后台注册完成 键=chart:group/1014/g0|r7.56|h-0.19|a271.75 线程=galaxy-sky-register 耗时=3213 ms
+1798075517.847  4041  4041 I SpaceTraveler: GALAXY-SKY: bind ok 键=chart:group/1014/g0|r7.56|h-0.19|a271.75 复用=false
+1798075517.847  4041  4041 I SpaceTraveler: SKY-FOLLOW: 已换上跟随天图 键=chart:group/1014/g0|r7.56|h-0.19|a271.75 状态=星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=chart:group/1014/g0|r7.56|h-0.19|a271.75 待烘键=chart:group/1014/g0|r7.56|h-0.19|a271.75
+
+[I]
+1798076646.442 14149 14149 I SpaceTraveler: DEBUG-CMD: 执行「sky follow status」→ SKY-FOLLOW: 星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=- 待烘键=chart:group/1014/g0|r7.56|h-0.19|a271.75 里程=0.000 ly
+1798076706.146 14149 14149 I SpaceTraveler: FRAME: 间隔=117 ms 帧体=21 ms（在等引擎 / 渲染） 明细：11ms@ST/systemCruise、7ms@ST/cruiseOrbitRings、6ms@ST/cruiseOrbitUpload、5ms@ST/cruiseOrbitSwap、3ms@ST/starDustBake、3ms@ST/starDustSwap、3ms@ST/starDustUpload、1ms@ST/updateHud、1ms@ST/cruiseOrbitPaths、1ms@ST/cruiseOrbitModel、1ms@ST/cruiseSkyUpdate、1ms@ST/starAnimation
+1798076707.416 14149 14149 I SpaceTraveler: FRAME: 间隔=117 ms 帧体=8 ms（在等引擎 / 渲染） 明细：2ms@ST/systemCruise、1ms@ST/updateHud、1ms@ST/warpShear、1ms@ST/starAnimation、1ms@ST/cruiseSkyUpdate、0ms@ST/cruiseProximity、0ms@ST/updateNavSphere、0ms@ST/cruiseSkyBodies、0ms@ST/skyCenter、0ms@ST/renderTiers、0ms@ST/advanceSession、0ms@ST/skyProxy
+1798076708.294 14149 15085 I SpaceTraveler: GALAXY-SKY: 后台注册完成 键=chart:group/1014/g0|r7.56|h-0.19|a271.75 线程=galaxy-sky-register 耗时=3000 ms
+1798076708.332 14149 14149 I SpaceTraveler: GALAXY-SKY: bind ok 键=chart:group/1014/g0|r7.56|h-0.19|a271.75 复用=false
+1798076708.332 14149 14149 I SpaceTraveler: SKY-FOLLOW: 已换上跟随天图 键=chart:group/1014/g0|r7.56|h-0.19|a271.75 状态=星系=chart:group/1014/g0 半径=7.561 kpc 高度=-0.193 kpc 方位=-88.3° 桶=chart:group/1014/g0|r7.56|h-0.19|a271.75 窗外键=chart:group/1014/g0|r7.56|h-0.19|a271.75 待烘键=chart:group/1014/g0|r7.56|h-0.19|a271.75
+
+[P]
+1798075684.854  6527  6527 W SpaceTraveler: HUD: 换绑偏慢 HudPanel-HUD_5 48.6ms（640x344）
+1798075684.858  6527  6527 I SpaceTraveler: FRAME: 间隔=33 ms 帧体=402 ms（本帧逻辑偏重） 明细：218ms@ST/systemCruise、131ms@ST/cruiseSkyUpdate、130ms@ST/skyImpostorSwap、101ms@ST/updateNavSphere、85ms@ST/cruiseOrbitRings、56ms@ST/cruiseOrbitUpload、53ms@ST/updateHud、43ms@ST/cruiseOrbitSwap、28ms@ST/cruiseOrbitPaths、12ms@ST/cruiseOrbitModel、8ms@ST/starDustBake、6ms@ST/starDustSwap
+1798075690.887  6527  7219 I SpaceTraveler: SKIN-ATLAS: 天体远景图集 · 每面 256 · 图集 1548x258 · 纹素角=0.352° 种子=35484408 准备=10699.301689ms 上传=392.219877ms

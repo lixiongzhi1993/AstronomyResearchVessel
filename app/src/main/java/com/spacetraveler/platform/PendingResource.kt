@@ -20,12 +20,15 @@ internal class PendingResource<K : Any, T : Any>(
 
     private var job: Job<K, T>? = null
 
-    fun request(key: K, build: () -> T) {
+    fun request(key: K, build: () -> T) = requestOwned(key, {}, build)
+
+    /** 调度前已转移的备用资源，在工作未开始就作废时仍须归还。 */
+    fun requestOwned(key: K, skipped: () -> Unit, build: () -> T) {
         if (job?.key == key) return
         clear()
         val next = Job<K, T>(key)
         worker.execute {
-            if (!next.obsolete.get()) next.result.complete(runCatching(build))
+            if (next.obsolete.get()) skipped() else next.result.complete(runCatching(build))
         }
         job = next
     }

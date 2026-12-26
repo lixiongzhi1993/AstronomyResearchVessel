@@ -1,0 +1,7 @@
+projection,bytes,heat_before,in_ram_before,heat_after,in_ram_after,payload_identical
+35484408-eq,524812,2.51756,False,2.51715,False,True
+737232360-cube,1598102,9.99838,True,13.99655,False,True
+737232361-eq,524853,3.75998,True,3.75937,False,True
+737232361-cube,1598099,3.76006,True,3.75945,False,True
+35484408-cube,1598058,2.51765,False,2.51725,False,True
+737232360-eq,524856,3.99871,True,3.99806,False,True

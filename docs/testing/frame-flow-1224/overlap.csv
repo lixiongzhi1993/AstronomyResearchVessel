@@ -1,0 +1,162 @@
+run,start_ms,endFrame_ms,process,thread,name,wait_start_ms,wait_ms,overlap_ms
+A03,278784.755,219.027,com.pico.xr.openxr_runtime,GPU completion,waiting for GPU completion 629,278684.269,267.063,166.577
+A03,278784.755,219.027,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,278711.162,256.946,183.354
+A03,278784.755,219.027,com.pico.xr.openxr_runtime,compositor,dequeueBuffer,278711.879,256.165,183.289
+A03,278784.755,219.027,com.pxr.scenarioprovider,GPU completion,waiting for GPU completion 180,278758.499,192.783,166.527
+A03,278784.755,219.027,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 4428,278764.566,203.963,183.775
+A03,278784.755,219.027,com.pico.spatial.runtime,Thread-5,WaitImage image=0 index=1,278784.389,183.889,183.523
+A06,393169.776,123.632,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 7977,393164.573,100.467,95.264
+A07,408526.94,125.021,com.pico.xr.openxr_runtime,GPU completion,waiting for GPU completion 2516,408368.187,224.782,66.029
+A07,408526.94,125.021,com.pxr.scenarioprovider,GPU completion,waiting for GPU completion 684,408380.131,216.51,69.701
+A07,408526.94,125.021,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,408411.855,187.501,72.416
+A07,408526.94,125.021,com.pico.xr.openxr_runtime,compositor,dequeueBuffer,408422.305,176.995,72.36
+A07,408526.94,125.021,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 8406,408497.704,102.848,73.612
+A07,408526.94,125.021,com.pico.spatial.runtime,Thread-5,WaitImage image=0 index=2,408505.114,94.929,73.104
+A07,410828.901,500.519,com.pico.xr.openxr_runtime,GPU completion,waiting for GPU completion 2580,410731.847,934.104,500.519
+A07,410828.901,500.519,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,410746.015,936.523,500.519
+A07,410828.901,500.519,com.pico.xr.openxr_runtime,compositor,dequeueBuffer,410746.932,935.55,500.519
+A07,410828.901,500.519,com.pxr.scenarioprovider,GPU completion,waiting for GPU completion 707,410761.432,904.53,500.519
+A07,410828.901,500.519,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 8451,410787.646,897.392,500.519
+A07,410828.901,500.519,com.pico.spatial.runtime,Thread-5,WaitImage image=0 index=2,410790.243,894.552,500.519
+A07,410828.901,500.519,com.pxr.scenarioprovider,UnityGfxDeviceW,eglSwapBuffers,411133.063,549.356,196.357
+A07,410828.901,500.519,com.pxr.scenarioprovider,UnityGfxDeviceW,dequeueBuffer,411133.548,548.818,195.872
+A07,411416.938,331.719,com.pico.xr.openxr_runtime,GPU completion,waiting for GPU completion 2580,410731.847,934.104,249.013
+A07,411416.938,331.719,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,410746.015,936.523,265.6
+A07,411416.938,331.719,com.pico.xr.openxr_runtime,compositor,dequeueBuffer,410746.932,935.55,265.543
+A07,411416.938,331.719,com.pxr.scenarioprovider,GPU completion,waiting for GPU completion 707,410761.432,904.53,249.025
+A07,411416.938,331.719,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 8451,410787.646,897.392,268.1
+A07,411416.938,331.719,com.pico.spatial.runtime,Thread-5,WaitImage image=0 index=2,410790.243,894.552,267.857
+A07,411416.938,331.719,com.pxr.scenarioprovider,UnityGfxDeviceW,eglSwapBuffers,411133.063,549.356,265.482
+A07,411416.938,331.719,com.pxr.scenarioprovider,UnityGfxDeviceW,dequeueBuffer,411133.548,548.818,265.428
+C03,1383127.133,501.583,com.pxr.scenarioprovider,GPU completion,waiting for GPU completion 879,1382965.842,790.097,501.583
+C03,1383127.133,501.583,com.pico.xr.openxr_runtime,GPU completion,waiting for GPU completion 3162,1382975.87,780.078,501.583
+C03,1383127.133,501.583,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,1383024.906,747.319,501.583
+C03,1383127.133,501.583,com.pico.xr.openxr_runtime,compositor,dequeueBuffer,1383030.912,741.058,501.583
+C03,1383127.133,501.583,com.pico.spatial.runtime,Thread-5,WaitImage image=0 index=2,1383083.214,691.83,501.583
+C03,1383127.133,501.583,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 32326,1383093.43,682.302,501.583
+C03,1383127.133,501.583,com.pxr.scenarioprovider,UnityGfxDeviceW,eglSwapBuffers,1383325.789,445.26,302.926
+C03,1383127.133,501.583,com.pxr.scenarioprovider,UnityGfxDeviceW,dequeueBuffer,1383326.507,444.319,302.209
+C03,1383741.211,119.942,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,1383024.906,747.319,31.015
+C03,1383741.211,119.942,com.pico.xr.openxr_runtime,compositor,dequeueBuffer,1383030.912,741.058,30.759
+C03,1383741.211,119.942,com.pico.spatial.runtime,Thread-5,WaitImage image=0 index=2,1383083.214,691.83,33.833
+C03,1383741.211,119.942,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 32326,1383093.43,682.302,34.52
+C03,1383922.962,126.048,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,1383994.787,34.139,34.139
+C03,1391259.074,123.058,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 32422,1391192.596,103.124,36.646
+C03,1391259.074,123.058,com.pxr.scenarioprovider,GPU completion,waiting for GPU completion 956,1391235.688,244.584,123.058
+C03,1391259.074,123.058,com.pico.xr.openxr_runtime,GPU completion,waiting for GPU completion 3354,1391238.467,241.996,123.058
+C03,1391259.074,123.058,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,1391302.108,191.429,80.024
+C03,1391259.074,123.058,com.pico.xr.openxr_runtime,compositor,dequeueBuffer,1391303.027,190.338,79.105
+C06,1495792.291,181.652,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34394,1495771.692,62.723,42.124
+C06,1495792.291,181.652,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34395,1495883.096,57.131,57.131
+C06,1495792.291,181.652,com.pico.spatial.runtime,Thread-5,WaitImage image=0 index=0,1495899.273,39.703,39.703
+C06,1496496.456,201.459,com.pico.xr.openxr_runtime,GPU completion,waiting for GPU completion 4174,1496642.801,46.75,46.75
+C06,1497713.925,128.217,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,1497792.819,30.146,30.146
+C06,1499111.413,129.171,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34429,1499097.349,85.998,71.933
+C06,1499111.413,129.171,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,1499181.653,38.711,38.711
+C06,1499619.38,134.7,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34433,1499503.429,147.958,32.007
+C06,1499619.38,134.7,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,1499694.687,31.686,31.686
+C06,1499840.934,149.588,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34435,1499815.71,113.803,88.578
+C06,1500395.487,205.954,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34439,1500366.818,74.475,45.806
+C06,1500395.487,205.954,com.pico.xr.openxr_runtime,GPU completion,waiting for GPU completion 4227,1500370.471,94.653,69.637
+C06,1500395.487,205.954,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,1500437.304,51.911,51.911
+C06,1500395.487,205.954,com.pico.xr.openxr_runtime,compositor,dequeueBuffer,1500440.991,48.002,48.002
+C06,1500619.576,148.187,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34440,1500600.348,53.471,34.243
+C06,1500619.576,148.187,com.pico.xr.openxr_runtime,GPU completion,waiting for GPU completion 4229,1500642.728,208.003,125.035
+C06,1500619.576,148.187,com.pxr.scenarioprovider,GPU completion,waiting for GPU completion 1333,1500688.862,160.656,78.901
+C06,1500797.179,143.694,com.pico.xr.openxr_runtime,GPU completion,waiting for GPU completion 4229,1500642.728,208.003,53.551
+C06,1500797.179,143.694,com.pxr.scenarioprovider,GPU completion,waiting for GPU completion 1333,1500688.862,160.656,52.339
+C06,1500797.179,143.694,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34441,1500849.014,36.183,36.183
+C06,1500797.179,143.694,com.pxr.scenarioprovider,GPU completion,waiting for GPU completion 1334,1500849.747,659.414,91.126
+C06,1500797.179,143.694,com.pico.xr.openxr_runtime,GPU completion,waiting for GPU completion 4230,1500858.594,647.966,82.28
+C06,1500797.179,143.694,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,1500882.005,643.806,58.868
+C06,1500797.179,143.694,com.pico.xr.openxr_runtime,compositor,dequeueBuffer,1500882.85,642.848,58.023
+C06,1500973.951,501.188,com.pxr.scenarioprovider,GPU completion,waiting for GPU completion 1334,1500849.747,659.414,501.188
+C06,1500973.951,501.188,com.pico.xr.openxr_runtime,GPU completion,waiting for GPU completion 4230,1500858.594,647.966,501.188
+C06,1500973.951,501.188,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,1500882.005,643.806,501.188
+C06,1500973.951,501.188,com.pico.xr.openxr_runtime,compositor,dequeueBuffer,1500882.85,642.848,501.188
+C06,1500973.951,501.188,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34442,1500944.525,582.911,501.188
+C06,1500973.951,501.188,com.pico.spatial.runtime,Thread-5,WaitImage image=0 index=1,1500969.462,557.491,501.188
+C06,1500973.951,501.188,com.pxr.scenarioprovider,UnityGfxDeviceW,eglSwapBuffers,1501221.924,290.31,253.215
+C06,1500973.951,501.188,com.pxr.scenarioprovider,UnityGfxDeviceW,dequeueBuffer,1501226.578,285.507,248.561
+C06,1503005.274,179.781,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,1502960.57,75.976,31.271
+C06,1503005.274,179.781,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34455,1502987.283,76.623,58.632
+C06,1503005.274,179.781,com.pico.spatial.runtime,Thread-5,WaitImage image=0 index=2,1503026.666,36.651,36.651
+C06,1503005.274,179.781,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34456,1503113.539,40.658,40.658
+C06,1503233.328,156.487,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34457,1503208.763,121.248,96.683
+C06,1503233.328,156.487,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,1503324.544,36.458,36.458
+C06,1503426.087,146.541,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34458,1503393.336,132.885,100.134
+C06,1503592.118,108.372,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34459,1503572.497,72.475,52.854
+C06,1503828.25,583.244,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34461,1503796.908,841.904,583.244
+C06,1504454.831,318.686,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34461,1503796.908,841.904,183.982
+C06,1504454.831,318.686,com.pico.spatial.runtime,Thread-5,WaitImage image=0 index=2,1504437.027,199.231,181.428
+C06,1504933.392,104.368,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34463,1504934.064,67.451,67.451
+C06,1505158.76,102.394,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34465,1505160.433,63.293,63.293
+C06,1505428.493,165.021,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34468,1505401.653,72.014,45.173
+C06,1505708.355,405.114,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,1505726.455,50.406,50.406
+C06,1505708.355,405.114,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34470,1505793.12,140.642,140.642
+C06,1505708.355,405.114,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,1505931.692,34.711,34.711
+C06,1505708.355,405.114,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34471,1505984.856,93.391,93.391
+C06,1506173.204,204.534,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34472,1506137.56,163.675,128.031
+C06,1506417.996,115.542,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34473,1506377.02,97.97,56.993
+C06,1506891.957,136.153,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34477,1506829.266,145.266,82.576
+C06,1507155.636,161.717,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34479,1507157.572,115.667,115.667
+C06,1507607.64,132.507,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34483,1507621.605,55.001,55.001
+C06,1511093.277,116.384,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34528,1511055.18,70.165,32.068
+C06,1511545.578,157.524,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34533,1511528.671,108.119,91.212
+C06,1511723.876,111.99,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 34534,1511703.579,66.295,45.998
+C07,1523219.44,110.419,com.pxr.scenarioprovider,UnityGfxDeviceW,eglSwapBuffers,1523292.501,30.133,30.133
+D03,2551529.516,280.677,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 53789,2551449.631,126.138,46.253
+D03,2552023.592,129.399,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 53791,2551961.233,121.88,59.521
+D03,2552558.573,150.683,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 53795,2552505.865,93.675,40.968
+D03,2552558.573,150.683,com.pxr.scenarioprovider,UnityGfxDeviceW,eglSwapBuffers,2552559.384,48.798,48.798
+D03,2552558.573,150.683,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,2552655.568,151.504,53.688
+D03,2552782.155,218.934,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 53796,2552717.682,114.055,49.582
+D03,2555578.969,162.982,com.pico.xr.openxr_runtime,GPU completion,waiting for GPU completion 4884,2555339.289,290.965,51.285
+D03,2555578.969,162.982,com.pxr.scenarioprovider,GPU completion,waiting for GPU completion 1629,2555365.565,264.704,51.299
+D03,2555578.969,162.982,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,2555372.304,268.672,62.007
+D03,2555578.969,162.982,com.pico.xr.openxr_runtime,compositor,dequeueBuffer,2555378.412,262.405,61.848
+D03,2555578.969,162.982,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 53815,2555534.427,107.84,63.297
+D03,2555578.969,162.982,com.pico.spatial.runtime,Thread-5,WaitImage image=0 index=0,2555535.431,106.102,62.563
+D03,2569656.927,142.284,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 53960,2569608.076,115.178,66.327
+D03,2571663.895,197.666,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 53978,2571607.125,152.568,95.798
+D03,2572020.289,152.263,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 53980,2571979.861,128.643,88.216
+D03,2575158.226,217.891,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,2574979.391,296.356,117.522
+D03,2575158.226,217.891,com.pxr.scenarioprovider,UnityGfxDeviceW,eglSwapBuffers,2575059.268,216.805,117.847
+D03,2575158.226,217.891,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 54012,2575091.898,186.397,120.069
+D03,2575158.226,217.891,com.pico.spatial.runtime,Thread-5,WaitImage image=0 index=2,2575164.728,111.864,111.864
+D03,2579260.914,129.63,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 54057,2579197.072,99.471,35.629
+D06,2678181.472,192.563,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55851,2678147.298,169.16,134.985
+D06,2681220.805,262.642,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55871,2681047.043,320.336,146.574
+D06,2681930.124,176.855,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55873,2681880.849,197.595,148.319
+D06,2682138.111,251.193,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55874,2682132.392,139.52,133.801
+D06,2682138.111,251.193,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,2682250.561,39.996,39.996
+D06,2682613.795,309.933,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,2682752.528,54.551,54.551
+D06,2682613.795,309.933,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55879,2682817.286,162.857,106.441
+D06,2683186.264,124.395,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55880,2683072.843,170.047,56.625
+D06,2683329.194,296.842,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55881,2683315.134,239.619,225.558
+D06,2683329.194,296.842,com.pxr.scenarioprovider,UnityGfxDeviceW,eglSwapBuffers,2683559.028,41.613,41.613
+D06,2683656.483,365.663,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55882,2683630.826,276.838,251.181
+D06,2684070.14,415.617,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55883,2684021.179,346.699,297.738
+D06,2684070.14,415.617,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,2684110.428,49.98,49.98
+D06,2684070.14,415.617,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,2684393.69,72.065,72.065
+D06,2684503.462,141.022,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55884,2684508.781,88.905,88.905
+D06,2684503.462,141.022,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,2684555.193,41.356,41.356
+D06,2684706.695,147.863,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55886,2684708.229,109.699,109.699
+D06,2685656.912,133.002,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55895,2685627.414,60.085,30.587
+D06,2685909.895,110.323,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55897,2685890.238,71.481,51.825
+D06,2686052.509,113.767,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55898,2686020.576,82.911,50.979
+D06,2686674.004,149.538,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55905,2686653.796,124.171,103.962
+D06,2686838.772,131.552,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55906,2686830.141,99.259,90.627
+D06,2689943.214,521.947,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55939,2689885.564,902.913,521.947
+D06,2689943.214,521.947,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,2689962.379,721.299,502.781
+D06,2690604.934,333.216,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55939,2689885.564,902.913,183.543
+D06,2690604.934,333.216,com.pico.xr.openxr_runtime,compositor,eglSwapBuffers,2689962.379,721.299,78.745
+D06,2691154.414,102.468,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55942,2691134.186,65.436,45.209
+D06,2691386.889,129.489,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55944,2691350.631,108.963,72.704
+D06,2692727.076,169.822,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 55958,2692705.315,128.367,106.606
+D07,2699438.143,115.831,com.pxr.scenarioprovider,UnityGfxDeviceW,eglSwapBuffers,2699445.104,33.154,33.154
+D07,2705981.632,111.123,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 56084,2705903.204,124.967,46.539
+D07,2708463.801,103.94,com.pxr.scenarioprovider,GPU completion,waiting for GPU completion 2265,2708488.342,56.17,56.17
+D07,2708463.801,103.94,com.pico.xr.openxr_runtime,GPU completion,waiting for GPU completion 6264,2708488.987,66.584,66.584
+D07,2716867.996,159.651,com.pico.spatial.runtime,Spatial_Main,XrWaitFrameI 56195,2716772.522,178.731,83.257
+D07,2716867.996,159.651,com.pxr.scenarioprovider,UnityGfxDeviceW,eglSwapBuffers,2716879.025,36.291,36.291

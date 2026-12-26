@@ -33,7 +33,7 @@ internal class ImmersiveMapTexture(
             val next = runCatching {
                 val bitmap = Bitmap.createBitmap(pixels(), width, height, Bitmap.Config.ARGB_8888)
                 try {
-                    TextureResource.create(bitmap)
+                    com.spacetraveler.platform.ResourceSubmissions.register("Chart") { TextureResource.create(bitmap) }
                 } finally {
                     bitmap.recycle()
                 }

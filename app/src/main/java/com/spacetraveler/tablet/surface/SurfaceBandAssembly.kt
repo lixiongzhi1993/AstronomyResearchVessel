@@ -392,7 +392,7 @@ internal class SurfaceBandAssembly(
                     toBodyZ = axes.third,
                     sunHalfAngleDeg = sunHalfAngleDeg,
                 )
-            return withGasGiantSeaPalette(kind, bodyScale.seed, request)
+            return withGasGiantSeaPalette(kind, bodyScale.appearanceSeed, request)
         }
         val moon = geometry.moon
         if (moon != null) {

@@ -42,6 +42,7 @@ import kotlin.math.tan
  */
 class GalaxyModel(val parameters: GalaxyParameters) {
 
+    private val logArmSpan = ln(parameters.diskRadiusKpc / parameters.armStartRadiusKpc).coerceAtLeast(0.25)
     /** 主旋臂起始相位（弧度）。 */
     private val armPhaseRadians: Double = Math.toRadians(parameters.armPhaseDegrees)
 
@@ -377,11 +378,14 @@ class GalaxyModel(val parameters: GalaxyParameters) {
     ): Double {
         if (armCount <= 0) return 0.0
         val safeRadius = max(radiusKpc, 0.30)
-        val winding = windingRadians(safeRadius, pitchDegrees, pitchDriftDegrees)
-        val bend = if (includeBend) bendRadians(safeRadius, bendPhaseRadians) else 0.0
+        // 同一采样点的缠绕、弯曲和局部螺距共用半径对数。
+        val logRadius = ln(safeRadius / parameters.armStartRadiusKpc)
+        val localPitch = Math.toRadians((pitchDegrees + pitchDriftDegrees * (logRadius / logArmSpan)).coerceIn(7.0, 40.0))
+        val basePitch = Math.toRadians(pitchDegrees.coerceIn(7.0, 40.0))
+        val winding = 0.5 * (1.0 / tan(basePitch) + 1.0 / tan(localPitch)) * logRadius
+        val bend = if (includeBend) bendAtLogRadius(logRadius, bendPhaseRadians) else 0.0
         val phase = armCount * (azimuthRadians - armPhaseRadians - phaseOffsetRadians + winding + bend)
         val residual = wrapToPi(phase) / armCount
-        val localPitch = localPitchRadians(safeRadius, pitchDegrees, pitchDriftDegrees)
         val crossDistanceKpc = safeRadius * residual * cos(localPitch)
         val baseSigma = max(0.08, widthKpc) / 2.355
         val sideSigma = if (residual > 0.0) baseSigma * trailingWidthRatio else baseSigma
@@ -526,7 +530,7 @@ class GalaxyModel(val parameters: GalaxyParameters) {
      */
     private fun windingRadians(radiusKpc: Double, pitchDegrees: Double, pitchDriftDegrees: Double): Double {
         val logRadius = ln(max(radiusKpc, 0.30) / parameters.armStartRadiusKpc)
-        val edge = ln(parameters.diskRadiusKpc / parameters.armStartRadiusKpc).coerceAtLeast(0.25)
+        val edge = logArmSpan
         val fraction = logRadius / edge
         val base = pitchDegrees.coerceIn(7.0, 40.0)
         val local = (pitchDegrees + pitchDriftDegrees * fraction).coerceIn(7.0, 40.0)
@@ -536,7 +540,7 @@ class GalaxyModel(val parameters: GalaxyParameters) {
     /** 该半径上的螺距角（弧度），已夹在 7–40°。 */
     private fun localPitchRadians(radiusKpc: Double, pitchDegrees: Double, pitchDriftDegrees: Double): Double {
         val logRadius = ln(max(radiusKpc, 0.30) / parameters.armStartRadiusKpc)
-        val edge = ln(parameters.diskRadiusKpc / parameters.armStartRadiusKpc).coerceAtLeast(0.25)
+        val edge = logArmSpan
         val local = pitchDegrees + pitchDriftDegrees * (logRadius / edge)
         return Math.toRadians(local.coerceIn(7.0, 40.0))
     }
@@ -547,9 +551,11 @@ class GalaxyModel(val parameters: GalaxyParameters) {
      * 弯折走 [GalaxyParameters.armBendCycles] 个周期；抖动保留原来的 2.6 / ln R，
      * 幅度压到 0.35，避免把螺距修正又晃回去。
      */
-    private fun bendRadians(radiusKpc: Double, phaseShiftRadians: Double): Double {
-        val logRadius = ln(max(radiusKpc, 0.30) / parameters.armStartRadiusKpc)
-        val edge = ln(parameters.diskRadiusKpc / parameters.armStartRadiusKpc).coerceAtLeast(0.25)
+    private fun bendRadians(radiusKpc: Double, phaseShiftRadians: Double): Double =
+        bendAtLogRadius(ln(max(radiusKpc, 0.30) / parameters.armStartRadiusKpc), phaseShiftRadians)
+
+    private fun bendAtLogRadius(logRadius: Double, phaseShiftRadians: Double): Double {
+        val edge = logArmSpan
         val fraction = logRadius / edge
         val bend = parameters.armBendRadians *
             sin(2.0 * PI * parameters.armBendCycles * fraction + phaseShiftRadians)
@@ -901,9 +907,16 @@ class GalaxyModel(val parameters: GalaxyParameters) {
     ) {
         if (scale <= 0.0) return
         val radius = radiusKpc(xKpc, zKpc)
-        // 盘外的点只可能有核球 / 晕的贡献；用便宜的包围盒先排除，省掉昂贵的 atan2。
+        accumulateAt(xKpc, yKpc, zKpc, out, scale, radius, azimuthRadians(xKpc, zKpc))
+    }
+
+    /** 同一步的尘衰减与发光复用柱坐标，避免重复 atan2。 */
+    internal fun accumulateAt(
+        xKpc: Double, yKpc: Double, zKpc: Double, out: DoubleArray, scale: Double,
+        radius: Double, azimuth: Double,
+    ) {
+        // 只在积分的包围范围内求盘面和核球。
         if (radius > parameters.diskRadiusKpc * 1.06 && abs(yKpc) > 4.0) return
-        val azimuth = azimuthRadians(xKpc, zKpc)
         val arm = armProfile(radius, azimuth)
         // 臂刺 / 羽毛只加在发光上，不改 `armProfile` 本身：主臂结构测试仍只测主臂，
         // 而观感上短支会像"从亮带上甩出去的刻丝"。
