@@ -8,7 +8,7 @@ import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.navsphere.adapter.setSubtreeModelVisible
 
-/** 同一只蒙皮右手。动画只驱动手指，腕部由练习物的局部接触点反推。 */
+/** 复用一只骨骼手，左侧推杆在练习坐标内镜像。动画只驱动手指，腕部由练习物的局部接触点反推。 */
 internal class TutorialHand(private val model: Entity) : AutoCloseable {
     private val roots = model.findSkeletonRootEntity(true).toList()
     private val clips = roots.flatMap { it.getAnimationResources().toList() }
@@ -21,43 +21,51 @@ internal class TutorialHand(private val model: Entity) : AutoCloseable {
         Log.i("SpaceTraveler", "TUTORIAL: 手模 骨架根=${roots.size} 片段=${clips.keys}")
     }
 
-    fun draw(cue: Cue, p: TutorialPractice, time: Float) {
-        val next = when {
-            p.held || p.progress > 0f || p.snapped || p.turnedAndReleased -> null
-            cue == Cue.HUDOPEN -> "Sword"
-            cue == Cue.FAR || (cue == Cue.MOVE && time % 9.6f >= 4.8f) -> "Pinch"
-            cue.windowPractice || cue.anchorPractice -> "Fist"
-            else -> null
+    private var lastCue: Cue? = null
+    private var lastTime = 0f
+    private var take = 0
+
+    fun draw(motion: TutorialMotion) {
+        val next = motion.gesture
+        val cycle = when (motion.cue) {
+            Cue.INSTANT -> if (motion.time >= 3.55f) 1 else 0
+            Cue.PINCH, Cue.INTERFACE -> (motion.time * motion.rate / 4.8f).toInt()
+            else -> 0
         }
+        if (motion.cue != lastCue || motion.time < lastTime || take != cycle) {
+            take = cycle
+            close()
+            showing = null
+            model.setSubtreeModelVisible(false)
+        }
+        lastCue = motion.cue
+        lastTime = motion.time
         if (showing != next) {
             close()
             showing = next
             model.setSubtreeModelVisible(next != null)
             if (next != null) {
                 controller = runCatching {
-                    (roots.firstOrNull() ?: model).playAnimation(clips.getValue(next))
+                    (roots.firstOrNull() ?: model).playAnimation(clips.getValue(next)).also { it.setSpeed(motion.rate) }
                 }.onFailure { Log.w("SpaceTraveler", "TUTORIAL: 手模动画失败 $next", it) }.getOrNull()
             }
         }
         if (next == null) return
         val pinch = next == "Pinch"
-        val sword = next == "Sword"
-        val yaw = if (sword) .3f else if (pinch) 1.16f else .84f
-        val rotation = p.rotation * FlightQuat.fromAxisAngle(Vec3.UP, yaw) * upright
-        val point = when {
-            sword -> {
-                val phase = time % 4.8f
-                val down = ((phase - 1f) / .72f).coerceIn(0f, 1f) *
-                    (1f - ((phase - 4.02f) / .76f).coerceIn(0f, 1f))
-                p.at(.04f, .025f - .18f * down, .62f)
-            }
-            cue.anchorPractice -> p.anchor.positionM
-            else -> p.window + p.right * TutorialPractice.HALF_WIDTH
+        val yaw = if (pinch) 1.16f else .84f
+        val local = FlightQuat.fromAxisAngle(Vec3.UP, yaw) * upright
+        // 镜像手模同时反射转轴和局部握点。飞行舱与玩家本身的朝向保持不变。
+        val sign = if (motion.leftHand) -1f else 1f
+        val facing = if (motion.leftHand) local.copy(y = -local.y, z = -local.z) else local
+        val rotation = motion.p.rotation * motion.wristTurn * facing
+        val offset = if (pinch) Vec3(-.072f, .030f, -.097f) else Vec3(-.018f * sign, 0f, -.068f)
+        val scale = when (motion.cue.lesson) {
+            Lesson.HANDS -> 1.15f
+            Lesson.COCKPIT -> 1f
+            else -> .86f
         }
-        val offset = if (pinch) Vec3(-.072f, .030f, -.097f) else Vec3(-.018f, 0f, -.068f)
-        val scale = if (sword) 1f else .86f
-        model.pose(point - rotation.rotate(offset * scale) - p.front * .02f,
-            rotation, Vector3(scale, scale, scale))
+        model.pose(motion.handAt - rotation.rotate(offset * scale) - motion.p.front * .02f,
+            rotation, Vector3(sign * scale, scale, scale))
     }
 
     override fun close() {

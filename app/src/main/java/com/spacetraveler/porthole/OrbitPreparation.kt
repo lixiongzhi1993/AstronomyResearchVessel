@@ -44,7 +44,8 @@ internal class OrbitPreparation {
             job.request(Unit) {
                 android.os.Trace.beginSection("ST/cruiseOrbitPaths")
                 try {
-                    val paths = SystemOrbitRings.pathsOf(next.system, next.cruise, next.direction, next.lock)
+                    val paths = SystemOrbitRings.pathsOf(next.system, next.cruise, next.direction, next.lock) +
+                        SystemOrbitRings.moonPathsOf(next.system, next.cruise, next.direction, next.lock)
                     val belt = AsteroidBelts.beltOf(next.system.id)
                     if (belt == null) paths else paths + SystemOrbitRings.beltPathsOf(belt, next.cruise, next.direction)
                 } finally {

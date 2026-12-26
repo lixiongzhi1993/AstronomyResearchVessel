@@ -1,13 +1,17 @@
 {
   "object": "抬头显示器",
   "sources": [
-    "app/src/main/res/values/strings.xml"
+    "app/src/main/res/values/strings.xml",
+    "app/src/main/java/com/spacetraveler/avatar/gesture/SwordFingerSwipe.kt",
+    "docs/design/navigation-hud.md",
+    "app/src/main/java/com/spacetraveler/hud/HudDeckPage.kt",
+    "app/src/main/java/com/spacetraveler/tablet/navigation/RoutePanelText.kt"
   ],
-  "instructions": "抬头显示器的使用方法与常见问题",
+  "instructions": "四屏按实际方位分别回答。航点跳过原因在平板导航，逃逸圈在导航球。屏幕收起时看图标，整组隐藏时剑指下划。",
   "clips": [
     {
       "id": "expand",
-      "answer": "注视收起的图标，大约零点四秒就会展开。",
+      "answer": "看着收起的图标，就能展开这块屏幕。",
       "questions": [
         "怎么展开抬头显示器",
         "怎么展开收起的图标"
@@ -15,28 +19,89 @@
     },
     {
       "id": "progress",
-      "answer": "在飞行面板看当前档位、速度和航线进度。",
+      "answer": "打开平板的导航，看航线进度和当前站次。",
       "questions": [
         "怎么看航线进度",
-        "怎么知道飞到第几站",
-        "怎么看当前速度"
+        "怎么知道飞到第几站"
       ]
     },
     {
       "id": "near",
-      "answer": "天体面板会显示最近的天体和逃逸锥。",
+      "answer": "叫我的名字，再问，离我们最近的天体是什么？",
       "questions": [
         "怎么看最近的天体",
-        "在哪里看逃逸锥"
+        "怎么问附近有哪些天体"
       ]
     },
     {
       "id": "skip",
-      "answer": "看看辅助面板的橙色提示，里面会解释原因。",
+      "answer": "打开平板的导航，查看跳站或提前结束的原因。",
       "questions": [
         "为什么跳过航点",
-        "为什么航线提前结束",
-        "橙色提示是什么意思"
+        "为什么航线提前结束"
+      ]
+    },
+    {
+      "id": "hidehud",
+      "answer": "食指和中指伸直并拢，其他手指收起，向上划。",
+      "questions": [
+        "怎么隐藏抬头显示屏",
+        "如何关闭HUD",
+        "怎么收起四块屏幕",
+        "剑指上划有什么用"
+      ]
+    },
+    {
+      "id": "sword",
+      "answer": "食指中指伸直并拢，剑指下划显示，上划隐藏。",
+      "questions": [
+        "剑指怎么用",
+        "怎么用剑指控制面板",
+        "HUD怎么用",
+        "剑指手势是什么"
+      ]
+    },
+    {
+      "id": "seeposition",
+      "answer": "这是左上屏，看你的位置、瞄准的目标和航线。",
+      "questions": [
+        "左上角那块屏幕是什么",
+        "左上屏有什么用",
+        "左上角显示的是什么",
+        "哪里能看航线图"
+      ]
+    },
+    {
+      "id": "seeorbits",
+      "answer": "这是左下屏。在行星系里，点选星球，再点锁定。",
+      "questions": [
+        "左下角的屏幕是什么",
+        "左下屏有什么用",
+        "怎么在天体图锁定星球",
+        "怎么看本星系概况",
+        "左下角显示的是什么"
+      ]
+    },
+    {
+      "id": "seestatus",
+      "answer": "右上屏显示速度、离目标的距离和驾驶模式。",
+      "questions": [
+        "右上角那块屏幕是什么",
+        "右上屏有什么用",
+        "怎么看当前速度",
+        "哪里能看目标距离",
+        "怎么看是不是自动驾驶",
+        "右上角显示的是什么"
+      ]
+    },
+    {
+      "id": "seeitems",
+      "answer": "右下屏是物品栏。绿色表示已放出，再点一次收起。",
+      "questions": [
+        "右下角那块屏幕是什么",
+        "右下屏有什么用",
+        "怎么收回物品栏里的东西",
+        "右下角显示的是什么"
       ]
     }
   ]

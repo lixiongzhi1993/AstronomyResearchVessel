@@ -1,5 +1,6 @@
 package com.spacetraveler.cockpit
 
+import com.spacetraveler.universe.MoonDiagram
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -258,24 +259,27 @@ private fun NavigationContent(nav: ConsoleNavigationPage) {
         nav.bodies.forEach { body ->
             val (px, py) = ConsoleScreenLayout.planetPixelOf(body)
             val point = Offset(px * diagramScale, py * diagramScale)
-            val orbitRadius = hypot((point.x - center.x).toDouble(), (point.y - center.y).toDouble()).toFloat()
+            val (hx, hy) = ConsoleScreenLayout.parentPixelOf(body)
+            val origin = if (body.moon == null) center else Offset(hx * diagramScale, hy * diagramScale)
+            val orbitRadius = (point - origin).getDistance()
+            val scale = if (body.moon == null) 1f else MoonDiagram.RADIUS_RATIO
             if (orbitRadius > 0f) {
                 drawCircle(
-                    color = ORBIT_COLOR,
+                    color = if (body.moon == null) ORBIT_COLOR else Color(MoonDiagram.ORBIT_ARGB),
                     radius = orbitRadius,
-                    center = center,
-                    style = Stroke(width = mmToPx(0.5f)),
+                    center = origin,
+                    style = Stroke(width = mmToPx(0.5f) * if (body.moon == null) 1f else MoonDiagram.WIDTH_RATIO),
                 )
             }
             drawCircle(
                 color = if (body.selected) ACCENT else BODY_COLOR,
-                radius = mmToPx(2.4f),
+                radius = mmToPx(2.4f) * scale,
                 center = point,
             )
             if (body.selected) {
                 drawCircle(
                     color = ACCENT,
-                    radius = mmToPx(5.0f),
+                    radius = mmToPx(5.0f) * scale,
                     center = point,
                     style = Stroke(width = mmToPx(0.7f)),
                 )

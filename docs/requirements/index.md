@@ -15,6 +15,7 @@
 
 | 主题 | 权威位置 | 状态 |
 | --- | --- | --- |
+| 2026-12-27 卫星、分段教程与 v1.0.3 | [需求清单](notes-2026-12-27.md)、[卫星](../changes/2026-12-27-moons.md)、[课程与问答](../changes/2026-12-27-discovery-tutorial.md) | 已实现并完成分段模拟器测试。正式包核验单列。 |
 | 2026-12-23 资源驻留与预热 | [需求清单](notes-2026-12-23.md)、[帧数据契约](../design/frame-data-contract.md#9-航行中的资源复用)、[蜂鸟与横杆](../design/hummingbird-companion.md#已购蜂鸟与休息横杆的预热)、[回收决策](../architecture/ADR-0009-spatial-resource-pool.md#8-备用渲染资源的所有权与回收) | 已实现。模拟器已验证预取、复用与压力回收。真机持续帧率和图形资源余量待验。 |
 | 2026-12-23 功能与性能回归 | [执行结果与范围](notes-2026-12-23.md)、[项目基准](../testing/v1.0.1/cases.csv) | 完整验收未通过。优化前 206 项中 184 项通过，优化后另做单测及专项复测。 |
 | 2026-12-22 行星外观 v2 | [需求清单](notes-2026-12-23.md)、[分型与高清](../design/smooth-landing-appearance.md#行星外观-v2)、[身份决策](../architecture/ADR-0018-seeded-celestial-sources.md#8-外观身份与分型分开计算)、[方格海岸](../bugs/BUG-0420-orbit-coast-grid.md) | 已实现。资料优先，28 类外观按固定规则分配。海岸与大气已针对性修复，近景云层和真机观感待验。 |

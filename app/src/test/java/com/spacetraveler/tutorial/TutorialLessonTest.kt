@@ -2,13 +2,8 @@ package com.spacetraveler.tutorial
 
 import com.spacetraveler.avatar.HandSide
 import com.spacetraveler.content.LaunchScene
-import com.spacetraveler.hud.HudInventoryItem
-import com.spacetraveler.hud.HudInventoryLayout
 import com.spacetraveler.hud.HudViewerPose
-import com.spacetraveler.hud.HudInventoryPage
 import com.spacetraveler.hud.HudPanelSlot
-import com.spacetraveler.hud.HudSceneContext
-import com.spacetraveler.hud.hudInventoryItemsOf
 import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.room.HorizontalKind
@@ -123,16 +118,11 @@ class TutorialLessonTest {
         move(3.3, null)
         speak()
         assertEquals(Cue.WALL, lesson.cue)
+        for (expected in listOf(Cue.INSTANT, Cue.RELOCATE, Cue.MOVECONSOLE, Cue.INTRODUCE, Cue.HOLD, Cue.TURN)) {
+            speak()
+            assertEquals(expected, lesson.cue)
+        }
         speak()
-        speak()
-        assertEquals(Cue.EMPTY, lesson.cue)
-        speak()
-        assertEquals(Cue.NEWWINDOW, lesson.cue)
-        speak()
-        assertEquals(Cue.INTRODUCE, lesson.cue)
-        speak()
-        assertEquals(Cue.ANCHOR, lesson.cue)
-        repeat(6) { speak() }
         assertEquals(Cue.TURN, lesson.cue)
         val hand = fist(p.anchor.positionM)
         p.turnAnchor(listOf(hand), 4.0)
@@ -146,9 +136,7 @@ class TutorialLessonTest {
         assertFalse(p.turnedAndReleased)
         p.turnAnchor(emptyList(), 11.2)
         assertTrue(p.turnedAndReleased)
-        for (next in listOf(Cue.HUDOPEN, Cue.LOCATION, Cue.CELESTIAL, Cue.FLIGHT, Cue.INVENTORY,
-            Cue.GETTABLET, Cue.TABLET, Cue.GETCHART, Cue.PLACECHART, Cue.CHART, Cue.GEAR,
-            Cue.THROTTLE, Cue.STICK, Cue.CONSOLE, Cue.FINISH)) {
+        for (next in listOf(Cue.INTERFACE, Cue.FINISH)) {
             speak()
             assertEquals(next, lesson.cue)
         }
@@ -164,12 +152,6 @@ class TutorialLessonTest {
             listOf(HorizontalSurface(HorizontalKind.FLOOR, Vec3.ZERO, 1f, 1f, "FLOOR"),
                 HorizontalSurface(HorizontalKind.CEILING, Vec3.UP * 3f, 1f, 1f, "CEILING")))
         assertEquals(4, scanSurfaces(room).map { it.planeId }.toSet().size)
-        val lesson = TutorialLesson()
-        p.placeOnGrid()
-        repeat(7) { lesson.advance(true, p, true) }
-        assertEquals(Cue.SCAN, lesson.cue)
-        lesson.advance(true, p, true)
-        assertEquals(Cue.NEWWINDOW, lesson.cue)
     }
 
     @Test fun nextSkipsAnEntireItemAndExitStopsAllProgression() {
@@ -177,38 +159,32 @@ class TutorialLessonTest {
         lesson.nextChapter()
         assertEquals(Cue.NEAR, lesson.cue)
         lesson.nextChapter()
-        assertEquals(Cue.ANCHOR, lesson.cue)
+        assertEquals(Cue.INSTANT, lesson.cue)
         lesson.exit()
         lesson.advance(true, p, false)
-        assertEquals(Cue.ANCHOR, lesson.cue)
+        assertEquals(Cue.INSTANT, lesson.cue)
         assertTrue(lesson.skipped && lesson.finished)
     }
 
     @Test fun eachCueHasExactlyOneClipAndCaption() {
         val dir = File("src/main/assets/tutorial")
         val script = dir.resolve("script.json").readText()
-        assertEquals(Cue.entries.map { it.key }.toSet(), dir.listFiles()!!.filter { it.extension == "wav" }
+        val extra = DiscoveryLesson.entries.flatMap { it.clips.asList() }
+        val requested = File("src/main/assets/guide/answers.txt").readLines().flatMap { line ->
+            val id = line.substringBefore('|')
+            followUpClips(id, true) + followUpClips(id, false)
+        }
+        val keys = Cue.entries.map { it.key } + extra + requested
+        assertEquals(keys.toSet(), dir.listFiles()!!.filter { it.extension == "wav" }
             .map { it.nameWithoutExtension }.toSet())
-        Cue.entries.forEach { assertTrue(script.contains("\"${it.key}\":")) }
+        keys.forEach { assertTrue(script.contains("\"$it\":")) }
     }
 
-    @Test fun everyCabinInventoryEntryIsIntroducedOnItsOwnScreenBeforeItsModel() {
-        val screens = listOf(Cue.LOCATION, Cue.CELESTIAL, Cue.FLIGHT, Cue.INVENTORY)
-        assertEquals(HudPanelSlot.entries.toList(), screens.map { it.previewPage()!!.slot })
-        val origins = Cue.entries.filter { it.inventoryChoice != null }
-        assertEquals(hudInventoryItemsOf(HudSceneContext.SHIP_CABIN), origins.map { it.inventoryChoice })
-        for (cue in origins) {
-            val page = cue.previewPage()!!.page as HudInventoryPage
-            assertTrue(page.entries.any { it.item == cue.inventoryChoice })
-            val model = when (cue.inventoryChoice) {
-                HudInventoryItem.TABLET -> Cue.TABLET
-                HudInventoryItem.STAR_MAP -> Cue.PLACECHART
-                HudInventoryItem.COCKPIT_GEAR -> Cue.THROTTLE
-                else -> error("未定义取出后的物体")
-            }
-            assertEquals(model, Cue.entries[cue.ordinal + 1])
-            assertNull(model.previewPage())
-        }
+    @Test fun noInventorySimulationOrMapIsLoadedDuringStartup() {
+        assertTrue(Cue.entries.none { cue -> DiscoveryLesson.entries.any { cue.key in it.clips } })
+        assertEquals(5, Lesson.entries.size)
+        assertEquals(listOf(DiscoveryLesson.LOCATION, DiscoveryLesson.CELESTIAL, DiscoveryLesson.FLIGHT,
+            DiscoveryLesson.INVENTORY), HudPanelSlot.entries.map { it.lesson })
     }
 
     @Test fun interruptedHoldRestartsAtMovementInsteadOfAskingToReleaseNothing() {
@@ -229,14 +205,14 @@ class TutorialLessonTest {
         val viewer = HudViewerPose(eye, p.front)
         val closed = listOf(fist(edge), fist(p.anchor.positionM).copy(side = HandSide.LEFT))
         for (cue in Cue.entries - setOf(Cue.MOVE, Cue.RELEASE, Cue.TURN)) {
-            assertEquals(TutorialAction.WATCH, cue.action(false))
-            for (t in listOf(0.0, 4.0)) input.dispatch(cue, false, p, closed, viewer, t, .1f)
+            assertEquals(TutorialAction.WATCH, cue.action)
+            for (t in listOf(0.0, 4.0)) input.dispatch(cue, p, closed, viewer, t)
             assertFalse(p.held || p.green)
             assertEquals(0f, p.progress)
         }
         // 讲解时握紧的手跨越口令也不能直接拿起窗户。
         fun moveAt(t: Double, hands: List<PracticeHand>) =
-            input.dispatch(Cue.MOVE, true, p, hands, viewer, t, .02f)
+            input.dispatch(Cue.MOVE, p, hands, viewer, t)
         moveAt(5.0, closed)
         moveAt(8.5, closed)
         assertFalse(p.held)
@@ -246,28 +222,52 @@ class TutorialLessonTest {
         assertTrue(p.held)
         moveAt(12.3, listOf(fist(edge + Vec3.UP * .1f)))
         assertTrue(p.green)
-        input.dispatch(Cue.RELEASE, false, p, emptyList(), viewer, 12.4, .02f)
+        input.dispatch(Cue.RELEASE, p, emptyList(), viewer, 12.4)
         assertTrue(p.snapped)
     }
 
-    @Test fun onlyNewPinchesOnTheAnnouncedInventoryItemAreAccepted() {
-        val input = TutorialInteraction()
-        fun pick(row: Int, pinched: Boolean, spoken: Boolean = true): Boolean {
-            val rect = HudInventoryLayout.cellRect(row)
-            val target = p.screenCenter(Cue.GETCHART) + p.right * ((rect.u0 + rect.u1 - 1) * SCREEN_WIDTH / 2) +
-                Vec3.UP * ((1 - rect.v0 - rect.v1) * SCREEN_HEIGHT / 2)
-            val hands = if (pinched) listOf(PracticeHand(HandSide.LEFT, null, null, false, edge)) else emptyList()
-            return input.dispatch(Cue.GETCHART, spoken, p, hands, HudViewerPose(eye, target - eye), 1.0, .1f)
+    @Test fun demonstrationWaitsForRealLockAndMovesHandAndFixtureTogether() {
+        val first = TutorialMotion(Cue.RELOCATE, p, .1f, false)
+        val holding = TutorialMotion(Cue.RELOCATE, p, 3f, false)
+        val moved = TutorialMotion(Cue.RELOCATE, p, 5.45f, false)
+        assertEquals(first.stickAt, holding.stickAt)
+        assertTrue(moved.stickAt.distanceTo(first.stickAt) > .1f)
+        assertEquals(0f, (moved.stickAt - first.stickAt).distanceTo(moved.handAt - first.handAt), .0001f)
+        assertTrue(TutorialMotion(Cue.INSTANT, p, .9f, false).slide != 0f)
+        assertEquals(first.stickAt, TutorialMotion(Cue.RELOCATE, p, 4.3f, false).stickAt)
+        assertFalse(p.snapped || p.turnedAndReleased)
+    }
+
+    @Test fun handTracksTheNearSideOfMovingHandlesAndNeverGripsThroughTheConsole() {
+        fun local(world: Vec3) = p.rotation.conjugate().rotate(world)
+        val left = TutorialMotion(Cue.INSTANT, p, 1.68f, false)
+        assertTrue(left.leftHand)
+        val grip = local(left.handAt - left.throttleAt)
+        assertEquals(-.062f, grip.x, .001f)
+        assertTrue(grip.y in .176f..0.2f)
+        assertTrue(grip.z - left.slide in .04f..0.077f)
+        val right = TutorialMotion(Cue.INSTANT, p, 5.23f, false)
+        assertFalse(right.leftHand)
+        assertNotEquals(FlightQuat.IDENTITY, right.wristTurn)
+        val handle = right.wristTurn.conjugate().rotate(local(right.handAt - right.stickAt) - Vec3.UP * .086f)
+        assertEquals(.15f, handle.y, .001f)
+        assertTrue(handle.z in .02f..0.054f)
+        for (t in listOf(.1f, 4.9f, 6f)) {
+            val demo = TutorialMotion(Cue.MOVECONSOLE, p, t, false)
+            val rim = local(demo.handAt - demo.consoleAt)
+            assertTrue(rim.x in .205f..0.22f && rim.y in .035f..0.066f && rim.z in .15f..0.163f)
         }
-        assertFalse(pick(1, true, spoken = false))
-        assertFalse(pick(1, true))
-        assertFalse(pick(0, false))
-        assertFalse(pick(0, true))
-        assertFalse(pick(1, true))
-        assertFalse(pick(1, false))
-        assertTrue(pick(1, true))
-        input.reset()
-        repeat(61) { pick(1, false) }
-        assertTrue(pick(1, false))
+    }
+
+    @Test fun absentHandsSeeTheDemonstrationWithoutWritingPracticeState() {
+        val lesson = TutorialLesson()
+        val seen = mutableListOf<Cue>()
+        repeat(20) {
+            if (!lesson.finished) seen += lesson.cue
+            lesson.advance(true, p, true)
+        }
+        assertTrue(lesson.finished)
+        assertEquals(Cue.entries.toList(), seen)
+        assertFalse(p.turnedAndReleased || p.snapped || lesson.skipped)
     }
 }

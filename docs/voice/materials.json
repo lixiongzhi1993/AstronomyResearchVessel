@@ -149,8 +149,13 @@
     },
     "birdroam": {
       "object": "飞轮蜂鸟",
-      "speech": "巡视时我也会在星图桌边或舱门顶上歇脚。",
-      "fingerprint": "63fe34701defbaa3dda7fc619b1f9b164b450a3b6b4aafc51a0c2b57881055cb"
+      "speech": "巡视时，我也会在舱门顶上歇脚。",
+      "fingerprint": "7dadcd81f0b7f50be09ca0b99e6f0cc1639622cdc22b9979abeabfa0eaa1b276"
+    },
+    "seebird": {
+      "object": "飞轮蜂鸟",
+      "speech": "我是你的蜂鸟助手。叫我的名字，就能问我怎么操作。",
+      "fingerprint": "388672c8e2cf17980e0b06b80709da0b156a533985967e8cf412c9f1917382c6"
     },
     "howmediaitema": {
       "object": "多媒体浏览器",
@@ -2277,6 +2282,11 @@
       "speech": "在设置里关掉操作引导，就不会慢闪啦！",
       "fingerprint": "59ee60561ca167a40727348189377392e8dbd221f1c6f484ea64cbdc85a025e1"
     },
+    "seeconsole": {
+      "object": "中央仪表台",
+      "speech": "这是中央仪表台，能看状态，也能控制起飞和降落。",
+      "fingerprint": "f55b4d433c5c0fc2f3960a463c628fbb7f0b69ac7f927b963ce69ad4f7766595"
+    },
     "move": {
       "object": "平板驾驶台",
       "speech": "用平移轮盘控制左右和上下，松手就会回中。",
@@ -2414,8 +2424,8 @@
     },
     "discreturn": {
       "object": "天体唱片编辑",
-      "speech": "在边界外握住取出的唱片，放回平板全息槽。",
-      "fingerprint": "0b3231000956a6d8bdd13d4ad1d573cb7f987ffd24902e8e426e3508adc71626"
+      "speech": "握住唱片，移到离平板中心三十厘米内再松手。",
+      "fingerprint": "b1bf3cef2116d233599ff97ff3808309ac7752fc5afcf6fb4abd39fe3aa2d0a2"
     },
     "disctaken": {
       "object": "天体唱片编辑",
@@ -2431,6 +2441,11 @@
       "object": "天体唱片编辑",
       "speech": "唱片把封面、天体资料和音乐装在同一个图片文件里。",
       "fingerprint": "a3b89b0b0201487d443981d34069fb999b345209e097c16e5c21d169dcc9a87f"
+    },
+    "seedisc": {
+      "object": "天体唱片编辑",
+      "speech": "这是天体唱片。在唱片机上捏选它，再拖铃铛听歌。",
+      "fingerprint": "17d2339b7c9e25a19771c0918de27fac2b93038b66a84098a3fba7277c737050"
     },
     "howsurfaceitema": {
       "object": "出舱、回舱与地表移动",
@@ -2544,23 +2559,78 @@
     },
     "expand": {
       "object": "抬头显示器",
-      "speech": "注视收起的图标，大约零点四秒就会展开。",
-      "fingerprint": "26dd80adb17b7018bd90d10e38e1f208a83a5727b38a6c4f259422897d89edc2"
+      "speech": "看着收起的图标，就能展开这块屏幕。",
+      "fingerprint": "af27ad3f10b4a482503030087ccd49f5c352991aa0f7d1cb207549e5bf0f1160"
     },
     "progress": {
       "object": "抬头显示器",
-      "speech": "在飞行面板看当前档位、速度和航线进度。",
-      "fingerprint": "e10b8cf26f99ad1ee974238f438634f8038cc95db6fa5ee44955928759bf537a"
+      "speech": "打开平板的导航，看航线进度和当前站次。",
+      "fingerprint": "8cba375c52e54017328c4ea54fb075a21c5eda64d6edc120c2aebf5903d6b12d"
     },
     "near": {
       "object": "抬头显示器",
-      "speech": "天体面板会显示最近的天体和逃逸锥。",
-      "fingerprint": "e4b78904508f888aa62cfc8389f0a0de99feec2f06a30ac1e560443c162c9f03"
+      "speech": "叫我的名字，再问，离我们最近的天体是什么？",
+      "fingerprint": "3abd7e30d87eb44496a922e9049b51546bada4a9e626bae05a53065e028e2843"
     },
     "skip": {
       "object": "抬头显示器",
-      "speech": "看看辅助面板的橙色提示，里面会解释原因。",
-      "fingerprint": "9ea1f4f63af694f4e80d4e63d3947be2b3cc6716e6416196273d281650ee00a5"
+      "speech": "打开平板的导航，查看跳站或提前结束的原因。",
+      "fingerprint": "07fe7851be17aad971304bd7ec7cd39e884becefebf729fe46a96acee4c9253e"
+    },
+    "hidehud": {
+      "object": "抬头显示器",
+      "speech": "食指和中指伸直并拢，其他手指收起，向上划。",
+      "fingerprint": "d8f9fa184a1fa8cac38c10bfd032233934103fa7b0c21c1df0f14da146ddea7a"
+    },
+    "sword": {
+      "object": "抬头显示器",
+      "speech": "食指中指伸直并拢，剑指下划显示，上划隐藏。",
+      "fingerprint": "9ead5d72344c8c49eaa6ae843f534d57da215f41e055b597b9c23c32e7aa6a2c"
+    },
+    "seeposition": {
+      "object": "抬头显示器",
+      "speech": "这是左上屏，看你的位置、瞄准的目标和航线。",
+      "fingerprint": "83a45dc1fcc3112281151658cc08e75e90935ab63911ace678dd5c03aa46f7dd"
+    },
+    "seeorbits": {
+      "object": "抬头显示器",
+      "speech": "这是左下屏。在行星系里，点选星球，再点锁定。",
+      "fingerprint": "dc6e159b5d2df79bd8b8405dd9403874f0be8cb3de9e52467e75d6de357cc28f"
+    },
+    "seestatus": {
+      "object": "抬头显示器",
+      "speech": "右上屏显示速度、离目标的距离和驾驶模式。",
+      "fingerprint": "2abe438de8a0f0122373d1bea1b2fb548ec7a8a41914aac8cb1ec1a2641dc0f1"
+    },
+    "seeitems": {
+      "object": "抬头显示器",
+      "speech": "右下屏是物品栏。绿色表示已放出，再点一次收起。",
+      "fingerprint": "798534603ba160f9363587bf3b9d25f1ca4c19a563a0449273b882715e7f4d3a"
+    },
+    "chartuse": {
+      "object": "沉浸式星图",
+      "speech": "走近沉浸式星图，捏选亮点，再看菜单捏一下展开。",
+      "fingerprint": "97b959f3a1a8f2eae3bb7e26ee15cf8c8f13db3e8f8cc6aecaface89c7ea74f6"
+    },
+    "chartselect": {
+      "object": "沉浸式星图",
+      "speech": "捏亮点选目标。进入行星系后，直接捏星球。",
+      "fingerprint": "0667e3b3cce88e2f76f64982497d70d294b8f5d726c432e3c15bdac6b1f94435"
+    },
+    "chartmenu": {
+      "object": "沉浸式星图",
+      "speech": "看向黄圈旁的菜单，捏一下展开或创建航点。",
+      "fingerprint": "b3425cfa344fbf6668dc7f72cfc02eecef895b8dbc169d04c3e91de03ce1c6b7"
+    },
+    "chartmove": {
+      "object": "沉浸式星图",
+      "speech": "抓住空白处拖动整张星图，当前选择也会取消。",
+      "fingerprint": "129d7c28df81b6b53dd3d48f9669874e495d23f24960ffa6641d3e985083f448"
+    },
+    "chartmoon": {
+      "object": "沉浸式星图",
+      "speech": "绕着行星的淡红色小圈，是卫星的轨道。",
+      "fingerprint": "1246a05d62807f08df256a6fe5eb59a27fcf783226ba2154f19f84f11cecffd9"
     },
     "howplaybackitema": {
       "object": "唱片播放排查与进阶操作",
@@ -2747,6 +2817,11 @@
       "speech": "看看有没有天星花蜜，还要把它放平哦。",
       "fingerprint": "e80f1170875ccd1e1196d862daa2976c62c049c1396eaa7af1b4b0bbcacda91b"
     },
+    "seeflower": {
+      "object": "天星花蜜",
+      "speech": "这是天星花蜜。花盆放平，再叫我来吃饭。",
+      "fingerprint": "46414be893e4e48d0c92ea96ce7a7ad9e6eb1173d1f369fe97b36edbc5ce3187"
+    },
     "showhud": {
       "object": "新手教程",
       "speech": "食指中指伸直并拢，其他手指收起，向下划。",
@@ -2789,8 +2864,8 @@
     },
     "omitlesson": {
       "object": "新手教程",
-      "speech": "开始探索前取消勾选，只跳过这次教程。",
-      "fingerprint": "697ae407c6ec2a87e989f17b0e5cc1eee7e0d66f2e25e98bbcf370143fb8f73f"
+      "speech": "取消勾选会跳过开场，关键操作首次用时还会讲。",
+      "fingerprint": "16c654d5ba6aef9adc698097771078d81cec1694af5b1488b253d0335e5e9665"
     },
     "resetlesson": {
       "object": "新手教程",
@@ -2804,8 +2879,8 @@
     },
     "skiplesson": {
       "object": "新手教程",
-      "speech": "点下一项跳过当前练习，或点跳过教程直接进舱。",
-      "fingerprint": "59b30ba21b05e8ef2d6594c73a543c7d05fc1767f4cf39b76be212c09a11a888"
+      "speech": "点快进进入下一项，点跳过教程直接进舱。",
+      "fingerprint": "1c9c2456bfec953693616c6bd01254d788358bb801b34164684f2b81aeb8ffcd"
     },
     "liftwindow": {
       "object": "新手教程",
@@ -2837,6 +2912,36 @@
       "speech": "飞船停稳后，握拳抓住锚点三秒，再转动手腕。",
       "fingerprint": "1233e6f200c283b29994e221abbee52fbaa59e2241b3800624b35717dd6bba7b"
     },
+    "askobject": {
+      "object": "新手教程",
+      "speech": "看着想了解的物品，叫我的名字，问这是什么。",
+      "fingerprint": "0320f6cdfb23d1fa10cf579f4ce6bc0caf1794993d4514ef52acd1cfd85328b7"
+    },
+    "lookcloser": {
+      "object": "新手教程",
+      "speech": "没看清是哪一件。看准物品再问，或直接说名字。",
+      "fingerprint": "e9468dd7a754ec6e0c5ec1408ddd0a74621643cfeb3a92400ec10373ff3d76db"
+    },
+    "gripnow": {
+      "object": "新手教程",
+      "speech": "推杆和摇杆的握把，握住就能操纵。",
+      "fingerprint": "61040ad18965c3f48e21dce764c17e9cc55c1d9da34dd85192bc2b67168f9fb4"
+    },
+    "griplock": {
+      "object": "新手教程",
+      "speech": "握住底座或仪表台三秒，锁定后挪动再松手。",
+      "fingerprint": "97a0721e0fa0969eced0b0001a286175f97ff0c3f302503498de615d2b7bbc57"
+    },
+    "gazeui": {
+      "object": "新手教程",
+      "speech": "像在系统里一样，看准按钮，拇指食指轻捏一下。",
+      "fingerprint": "a61d0cf490bf1a72c632c45fe20e61b518c550d13d1578bdc1c9f6eb8ecf5058"
+    },
+    "discover": {
+      "object": "新手教程",
+      "speech": "勾选后，每次出发，首次用到各件设备时我都会讲。",
+      "fingerprint": "83f2e03cfb21497e568641b851a2893deef68632e7e6ce299bd667433f836d6d"
+    },
     "home": {
       "object": "休息支架",
       "speech": "有休息支架时，叫我的名字，说回去就行啦。",
@@ -2846,6 +2951,11 @@
       "object": "休息支架",
       "speech": "握住栖杆三秒，拖到想放的位置再松手。",
       "fingerprint": "3f192a55bd348cb021e162a875fa5dea6fd2d75ffa84a807863fe6d92aa3107a"
+    },
+    "seeperch": {
+      "object": "休息支架",
+      "speech": "这是蜂鸟的休息支架。要挪动它，握住横杆三秒。",
+      "fingerprint": "ab226daa6cce8e73dfaa1a438860a4ec5fdc64bb39684cd1349500532c47761a"
     },
     "howpetitema": {
       "object": "蜂鸟互动和语音指令",
@@ -2986,6 +3096,11 @@
       "object": "舷窗编辑器",
       "speech": "可以重新扫描，也能试用不会写入存档的演示房间。",
       "fingerprint": "1f9d6d8a5eea8d136424145e6a60a636cf3bd5284f86d64c04fcbed64ad952c7"
+    },
+    "seewindow": {
+      "object": "舷窗编辑器",
+      "speech": "这是舷窗。握住外框三秒，移到绿网处松手。",
+      "fingerprint": "a064153876f404d4ee1fca083cc711553dbbae268cbcb768bc90ef950b146748"
     },
     "howpracticeitema": {
       "object": "舱内分步练习和操作提示",
@@ -3259,13 +3374,13 @@
     },
     "howpracticeitembc": {
       "object": "舱内分步练习和操作提示",
-      "speech": "先找到桌面沙盘和沉浸式两个选项。",
-      "fingerprint": "4a7d42833bfe9c0b739e257412dc8b87dae0d6b0162a5574353fec2cfa64a90c"
+      "speech": "取出沉浸式星图，试着捏选一个亮点。",
+      "fingerprint": "c07a6749a17e40a91aa3cf50bf8be798a3998a6ebc6ec904b092b720c64017a7"
     },
     "howpracticeitembd": {
       "object": "舱内分步练习和操作提示",
-      "speech": "换好模式后记得重新进入舱内。",
-      "fingerprint": "eb3734d88dc192b8fdd120f6dff60b0fc1cf353c683bbc2a9926b01aa5eef58e"
+      "speech": "现在只用沉浸式星图，选中后看黄圈旁的菜单。",
+      "fingerprint": "ffa115d9365d28d71ea15534afa5c327d2381b8f437898cccdfed846fa7c704c"
     },
     "howpracticeitembe": {
       "object": "舱内分步练习和操作提示",
@@ -3429,8 +3544,8 @@
     },
     "howpracticeitemck": {
       "object": "舱内分步练习和操作提示",
-      "speech": "先在飞行面板找到当前档位。",
-      "fingerprint": "ad7b4bf4b440a444acd84233641504e999a12a7c3077e4dda2b32d6f4a1ce36d"
+      "speech": "打开平板的驾驶应用，先认清当前档位。",
+      "fingerprint": "0648705ee82c6fc92696c7ee43c7fe3bf892b4625839ce52f4f1feefffd50516"
     },
     "howpracticeitemcl": {
       "object": "舱内分步练习和操作提示",
@@ -3439,8 +3554,8 @@
     },
     "howpracticeitemcm": {
       "object": "舱内分步练习和操作提示",
-      "speech": "对照飞行面板和推力杆的位置。",
-      "fingerprint": "e03b68a73a1c0e2196f92670f65739717218da5fe921cf402a8353bf11bce8d4"
+      "speech": "轻推速度推杆，看看右上屏的速度变化。",
+      "fingerprint": "e3e297d808048bd84fc0516a5c68b3404d651db86e80c72535e6f80ea211d885"
     },
     "howpracticeitemcn": {
       "object": "舱内分步练习和操作提示",
@@ -3559,13 +3674,13 @@
     },
     "howpracticeitemdk": {
       "object": "舱内分步练习和操作提示",
-      "speech": "找到导航面板的行星行，注视目标。",
-      "fingerprint": "c83f29c2c84c7db9395c0d18c4063dd523837841d894e7fa8b9ba74808f965af"
+      "speech": "看左下屏的行星图，捏选一颗星球。",
+      "fingerprint": "cfcbdb0299f70da756e32d51a5d959f3055505f1db897af9d5004764b4656ce1"
     },
     "howpracticeitemdl": {
       "object": "舱内分步练习和操作提示",
-      "speech": "眼睛对准那一行，别盯着面板标题。",
-      "fingerprint": "e42644265460879c746841172504c3312bbe5ffa9a3ef83dc1c9e37fa6877757"
+      "speech": "看清选中圈和名称，再点锁定按钮。",
+      "fingerprint": "71f8bd7afaeef27bd1697980cc7529f0149a13ca1ec57db60a224803a15fed81"
     },
     "howpracticeitemdm": {
       "object": "舱内分步练习和操作提示",
@@ -3619,18 +3734,18 @@
     },
     "howpracticeitemdw": {
       "object": "舱内分步练习和操作提示",
-      "speech": "在飞行面板找到第几站和当前阶段。",
-      "fingerprint": "e765c94cc38878a474510c44b4df906557a8f3b616aa8ab2ab4c7fb972265020"
+      "speech": "在平板导航里找当前站次和航行阶段。",
+      "fingerprint": "88bb025840d1f09c19f30cf03b6ec6513986a0b3b61445d141193cbdebb32c9d"
     },
     "howpracticeitemdx": {
       "object": "舱内分步练习和操作提示",
-      "speech": "遇到跳站，再到辅助面板查原因。",
-      "fingerprint": "5923cf7e09b451d7cb9d25d99759be40b9faf66b8f43fd5838e283ab31f4dbeb"
+      "speech": "遇到跳站，在平板导航查看跳过原因。",
+      "fingerprint": "ff3eb3d10c8e2929b4d1c943eb4c33cde9a1fb321ffe274e2768a5db666a71cb"
     },
     "howpracticeitemdy": {
       "object": "舱内分步练习和操作提示",
-      "speech": "看看辅助面板有没有橙色文字。",
-      "fingerprint": "11e12b681d19a2aea512039eac02555468e8e37c61fe789bbcc9939ee475797a"
+      "speech": "打开平板导航，先看看航线状态提示。",
+      "fingerprint": "eeaf2120dd4e5cb4692a7b329d8317018a4d78969f5c2b1844137249eab42aec"
     },
     "howpracticeitemdz": {
       "object": "舱内分步练习和操作提示",
@@ -4479,28 +4594,28 @@
     },
     "howsettingsitemw": {
       "object": "平板设置与校准",
-      "speech": "打开设置里的沉浸星图，找到星图模式。",
-      "fingerprint": "6b34f31b0924c81653923da5e210cd5c839b7c6835421b2e37c1ee5da3a6c6da"
+      "speech": "现在只用沉浸式星图，从物品栏取出。",
+      "fingerprint": "cf3cceea64ae4ca003dda6c1330a841be339a9c9772c9b7fcbbbf9ab734bf133"
     },
     "howsettingsitemx": {
       "object": "平板设置与校准",
-      "speech": "星图模式选桌面沙盘，离开舱内再进来。",
-      "fingerprint": "2bd79433d7749b675a06fdddc08e50fa550701f0d1c8d7d45008b3de5b762467"
+      "speech": "桌面星图已停用，物品栏里可以取出沉浸式星图。",
+      "fingerprint": "8e1dd452b6c1f68c4a1d2d727fdcb8f6a1cae5ae0e12e848ed0fb92c09f9b0e1"
     },
     "howsettingsitemy": {
       "object": "平板设置与校准",
-      "speech": "在星图模式选沉浸式，再重新进入舱内。",
-      "fingerprint": "1fab5c0056768d261509523f706d90e369ff0ecccd923be0204818d1816a63ab"
+      "speech": "在右下角物品栏点星图，松手移动，再捏合放下。",
+      "fingerprint": "f9d0c0a67488ed31a2b42de3ccd440862119f1f7dc59efa4e06e70ee15ace688"
     },
     "howsettingsitemz": {
       "object": "平板设置与校准",
-      "speech": "需要离开舱内再进入，才能换上另一套星图。",
-      "fingerprint": "2612acf2e65d729913087e2056b16aceab91152867f9206fd034ed505dd949f3"
+      "speech": "现在只提供沉浸式星图，无需重新进舱。",
+      "fingerprint": "66c98523ad3777955627a1665da625dc4c95e2772d4f58a4917907db16ce95b3"
     },
     "howsettingsitemaa": {
       "object": "平板设置与校准",
-      "speech": "两种模式一次只能用一种。",
-      "fingerprint": "0c131a612ab25627c259b10cc387319e57f0f55065ae44d806c0614fc2d66469"
+      "speech": "目前只有沉浸式星图可以使用。",
+      "fingerprint": "315bed9789c2e25272f33c796ca14099cb863ac4f485c7305f7c88c9280ca09b"
     },
     "howsettingsitemab": {
       "object": "平板设置与校准",
@@ -4624,8 +4739,8 @@
     },
     "howsettingsitemaz": {
       "object": "平板设置与校准",
-      "speech": "平板字号不影响抬头显示和星图桌沿。",
-      "fingerprint": "eea4cb32a100ae89e21422729d7956c564e1a0170d32cc2da8464c21ab2c9a27"
+      "speech": "调整平板字号不会改变抬头屏和星图文字。",
+      "fingerprint": "9a5cefc9afae5f58304e30c0683372394c024f727842046cca90989b637b510f"
     },
     "howsettingsitemba": {
       "object": "平板设置与校准",
@@ -4842,6 +4957,11 @@
       "speech": "切到横移模式，左右平移，前后调高度。",
       "fingerprint": "92289af1e4cb7bd630a71963f26a22ad1fdd0a5fae85c1d1c2d31a161f556dbc"
     },
+    "seestick": {
+      "object": "飞行摇杆",
+      "speech": "这是飞行摇杆。握住杆身操纵，按后方按钮换模式。",
+      "fingerprint": "b02a2caaf446fcc8a7e507bbfab1868dcc96075bf0e0a98ca0e8c049e888cac4"
+    },
     "buy": {
       "object": "平板商城",
       "speech": "打开平板商城，买下珍藏品后点取出。",
@@ -4872,6 +4992,11 @@
       "speech": "看平板右上角，那里有电量和无线信号。",
       "fingerprint": "a1c257ef0f658a5eb679692fa33525e3ebc2d528df02a2847ebae9ff86725dfd"
     },
+    "seetablet": {
+      "object": "平板电脑",
+      "speech": "这是平板电脑。看准主屏应用，轻捏一下打开。",
+      "fingerprint": "a2dd8a0a3a6e5cc54fdeccbea377e10845c942c1e489d401230abcd00625f307"
+    },
     "lever": {
       "object": "速度推杆",
       "speech": "亚光速档下，把左手推杆移到中间就是零速位。",
@@ -4881,6 +5006,11 @@
       "object": "速度推杆",
       "speech": "亚光速档不能再退档啦，松开推杆就好。",
       "fingerprint": "33e17a9af3b39d6f5c2a43482687996562e05e20da023ebb7e8036cc54d0d859"
+    },
+    "seelever": {
+      "object": "速度推杆",
+      "speech": "这是速度推杆，握住上面的握把就能调速。",
+      "fingerprint": "93597fbe86c0e06a31fab4b9477d2199a9709305f58402fce08977f431f47ad1"
     },
     "manual": {
       "object": "舱内操作说明",
@@ -4999,28 +5129,28 @@
     },
     "navauto": {
       "object": "舱内操作说明",
-      "speech": "飞行面板显示第几站，辅助面板解释提前结束的原因。",
-      "fingerprint": "824ef59908cb1c5aa4936ac3ed91624ea107848d111634cedd4373a506a6e29a"
+      "speech": "进平板导航，能查到第几站和提前结束的原因。",
+      "fingerprint": "325422a4902ea6ea5e67686967908cba3f5854005b512af6bdcff97b3c3d53d3"
     },
     "navgaze": {
       "object": "舱内操作说明",
-      "speech": "看导航面板的行星行，可以用注视锁定。",
-      "fingerprint": "0fe6bdf43b0f147db1097781524d92e6680c4f9892afd82e291d3edeed9ad968"
+      "speech": "看左下屏的行星图，捏选星球，再点锁定。",
+      "fingerprint": "62f94530c2c2325b7dcfb4be31c178cf0afa40171791038d8fd76759f536fe75"
     },
     "navalert": {
       "object": "舱内操作说明",
-      "speech": "想判断附近有什么干扰，先看天体面板。",
-      "fingerprint": "d0520f1f8a827b0b22888b7a2ee248480b18c75cee0fdee81b6c38c807b55863"
+      "speech": "遇到天体干扰时，看导航球上的虚线逃逸圈。",
+      "fingerprint": "c370630bf02d81fc469216ddd469f40c54fdc545da9ce1a3bd8a80c8a1fec6eb"
     },
     "navorange": {
       "object": "舱内操作说明",
-      "speech": "辅助面板的橙色文字是需要留意的航行提示。",
-      "fingerprint": "94b237a0948e55d170c63785aaff64b2e2734a8e35f272ef89832e54634b836b"
+      "speech": "先读完橙色提示，航线异常再查平板导航。",
+      "fingerprint": "a450529d783ddff8af4f1892b4ee47fa7c7965c84282968ab642eac0aa644b73"
     },
     "navview": {
       "object": "舱内操作说明",
-      "speech": "导航看目标，飞行看速度，天体看附近，辅助看提示。",
-      "fingerprint": "d50dc1bd3dd0350c7cda099927ebc158eada4dda9487114640e0091cc73f4b6e"
+      "speech": "左上看航线，左下看天体，右上看速度，右下取物。",
+      "fingerprint": "941b896a29c7ecc1a552ee18564cef81b57c723835616d376e293fd76fa042ad"
     },
     "winlist": {
       "object": "舱内操作说明",

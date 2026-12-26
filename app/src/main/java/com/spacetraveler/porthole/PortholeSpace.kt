@@ -141,7 +141,7 @@ import com.spacetraveler.universe.CenterBodySurfaceStyle
 import com.spacetraveler.universe.DeepSkyCatalog
 import com.spacetraveler.universe.adapter.EarthDiscRefresher
 import com.spacetraveler.universe.adapter.DiscCloudInput
-import com.spacetraveler.universe.adapter.ORBIT_LINE_HALF_WIDTH_DEG
+import com.spacetraveler.universe.adapter.orbitRingStyleOf
 import com.spacetraveler.universe.adapter.ORBIT_LINE_LOCKED_HALF_WIDTH_DEG
 import com.spacetraveler.universe.adapter.ORBIT_RING_GROUP_COUNT
 import com.spacetraveler.universe.adapter.OrbitRingPath
@@ -7823,7 +7823,8 @@ class PortholeSpace internal constructor(
             return
         }
         orbitRingsVisible = true
-        val lockedCount = paths.count { it.halfWidthDegrees > ORBIT_LINE_HALF_WIDTH_DEG }
+        val lockedTint = orbitRingStyleOf(true).tint
+        val lockedCount = paths.count { it.tint == lockedTint }
         val previousLockedCount = orbitRingLockedCount
         orbitRingLockedCount = lockedCount
         // 有小行星带时末组保留给整片尘带，行星仍按半长轴顺序分组。

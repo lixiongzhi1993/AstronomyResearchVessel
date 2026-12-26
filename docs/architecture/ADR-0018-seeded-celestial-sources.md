@@ -128,7 +128,7 @@ object PlanetarySystemSources {         // 顺序即优先级
 - 卫星**已落地**（2026-11-10）：`PlanetarySystem.moons` + `systemBodyTargetsOf` 摊开卫星 +
   `PlanetLanding` 接受卫星 + 撞停悬停同一条链。见
   [`docs/changes/2026-11-10-moon-body-and-seeded-surface.md`](../changes/2026-11-10-moon-body-and-seeded-surface.md)。
-  仍缺：月球以外的卫星、环形坑地形、母行星遮挡（阴影）。
+  2026-12-27 已在第 9 节补齐主要卫星目录和无资料时的生成。环形坑地形与母行星投影不在这次变更内。
 - 矮行星**已落地**（2026-11-10，同一天）：太阳系现有 8 行星 + 5 矮行星 = 13 个轨道天体，
   见 [`docs/changes/2026-11-10-solar-system-dwarf-planets.md`](../changes/2026-11-10-solar-system-dwarf-planets.md)。
 - 小行星带（远看淡环带 / 近看雾气 + 陨石）：**未开工**，负责人已指定形态。
@@ -141,3 +141,11 @@ object PlanetarySystemSources {         // 顺序即优先级
 2. **资料和物理条件决定类型。** [PlanetSurfaceRules](../../app/src/main/java/com/spacetraveler/universe/PlanetSurfaceRules.kt) 优先查目录，缺资料时按固定条件分型。光谱稀有程度只影响候选范围。不按 seed 抽签、按邻居重新分配或为满足全表占比调换类型。这允许相邻天体相似，也避免在星表中加入无关条目后重排已有外观。
 
 复现前提是星表、宇宙参数、原始槽位和配方版本相同。设备的资源就绪时间和着色器档位仍可影响画面。参见[分型与兼容规则](../design/smooth-landing-appearance.md#行星外观-v2)、[双进程复验](../changes/2026-12-22-deterministic-planet-appearance.md#4-验证)和 [PlanetSurfaceRulesTest](../../app/src/test/java/com/spacetraveler/universe/PlanetSurfaceRulesTest.kt)。
+
+## 9. 卫星以母行星为资料与生成的边界
+
+2026-12-27，已实现。依据[需求清单](../requirements/notes-2026-12-27.md)的资料优先与逐项补值要求，保留现有星系来源注册表。卫星归属由每颗母行星单独决定。
+
+- [MoonModel.forSystem](../../app/src/main/java/com/spacetraveler/universe/MoonModel.kt)区分目录中的空表、已列出的天体与没有条目的母星。空表明确无卫星。已列出的对象只补缺失字段，不用概率额外增加未列出的兄弟。无条目才决定是否生成及生成多少颗。
+- 使用原母行星的外观身份，缺失时回退到星系内的母行星路径。后缀 `/satellites/v1` 派生的子种子与宇宙种子组合。卫星布局不消耗行星生成器的序列，调换母行星顺序不重抽其它母星，也不改变既有行星外观分型。
+- 物理位置、导航和存档共用原身份。缩略图按母星进行局部排布，不把图标距离写入航点。见[生成条件](../design/universe-generation.md#34-轨道与卫星)、[轨道与示意图](../design/planetary-orbit-model.md#卫星的实景与图示坐标)及[生成回归](../../app/src/test/java/com/spacetraveler/universe/MoonModelTest.kt)。

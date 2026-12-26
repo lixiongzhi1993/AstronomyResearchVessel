@@ -6,9 +6,10 @@
     "app/src/main/java/com/spacetraveler/tutorial/TutorialPractice.kt",
     "app/src/main/java/com/spacetraveler/tablet/CabinPortholeGrab.kt",
     "app/src/main/java/com/spacetraveler/hud/HudInventory.kt",
-    "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt"
+    "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
+    "app/src/main/java/com/spacetraveler/interaction/GrabCatalog.kt", "app/src/main/java/com/spacetraveler/flight/FlightSaveStore.kt"
   ],
-  "instructions": "每次启动默认勾选。教学吸附只判位移，进舱后按真实窗形内的三处墙面支撑判定。网格缺失时原位舷窗继续透视。",
+  "instructions": "记住启动勾选。勾选时每次启动讲基础动作，各课按当次首次发现讲。未勾选仍提示存档内没见过的关键操作。注视物体可提问。",
   "clips": [
     {
       "id": "showhud",
@@ -56,7 +57,7 @@
     },
     {
       "id": "omitlesson",
-      "answer": "开始探索前取消勾选，只跳过这次教程。",
+      "answer": "取消勾选会跳过开场，关键操作首次用时还会讲。",
       "questions": [
         "怎么关闭新手教程",
         "怎么跳过这次新手教程",
@@ -81,7 +82,7 @@
     },
     {
       "id": "skiplesson",
-      "answer": "点下一项跳过当前练习，或点跳过教程直接进舱。",
+      "answer": "点快进进入下一项，点跳过教程直接进舱。",
       "questions": [
         "新手教程里怎么跳过练习",
         "手势不方便怎么继续教程"
@@ -138,6 +139,12 @@
         "锚点模型怎么拿起来",
         "怎么转动金色飞船模型"
       ]
-    }
+    },
+    {"id": "askobject", "answer": "看着想了解的物品，叫我的名字，问这是什么。", "questions": ["怎么问眼前的东西", "怎么让蜂鸟介绍物体", "怎么问你眼前的设备", "怎么知道眼前物品有什么用"]},
+    {"id": "lookcloser", "answer": "没看清是哪一件。看准物品再问，或直接说名字。", "questions": ["为什么没有认出我看的东西", "看不到我指的东西怎么办"]},
+    {"id": "gripnow", "answer": "推杆和摇杆的握把，握住就能操纵。", "questions": ["什么是即时抓握", "怎么抓住驾驶杆操作", "飞行控制台怎么抓握"]},
+    {"id": "griplock", "answer": "握住底座或仪表台三秒，锁定后挪动再松手。", "questions": ["怎么移动飞行控制台", "怎么搬动驾驶组件", "怎么挪动推杆底座", "什么是自锁定抓握", "仪表台怎么移动"]},
+    {"id": "gazeui", "answer": "像在系统里一样，看准按钮，拇指食指轻捏一下。", "questions": ["手眼操作怎么用", "怎么用眼睛点按钮", "怎么掐捏", "手势怎么操作界面"]},
+    {"id": "discover", "answer": "勾选后，每次出发，首次用到各件设备时我都会讲。", "questions": ["为什么教程每次都出现", "怎么重新听设备教程", "勾选新手教程有什么用"]}
   ]
 }

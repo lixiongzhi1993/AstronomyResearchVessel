@@ -52,10 +52,10 @@ class SystemSkyLayoutTest {
         PlanetarySystemGenerator.generate(systemId)
 
     @Test
-    fun `天体数等于主星加行星`() {
+    fun `天体数等于主星加行星和卫星`() {
         val system = sampleSystem()
         val bodies = SystemSkyLayout.bodiesOf(system, starDirection)
-        assertEquals("必须正好 1 颗主星 + N 颗行星", system.planets.size + 1, bodies.size)
+        assertEquals("必须正好 1 颗主星 + N 颗行星 + M 颗卫星", system.planets.size + system.moons.size + 1, bodies.size)
         assertTrue("第一项必须是主星（HUD 与日志都按这个顺序读）", bodies.first().isStar)
         assertTrue("其余必须是行星", bodies.drop(1).none { it.isStar })
     }
@@ -71,7 +71,7 @@ class SystemSkyLayoutTest {
     @Test
     fun `行星角距随序号递增且全部留在窗内`() {
         val system = sampleSystem()
-        val bodies = SystemSkyLayout.bodiesOf(system, starDirection).drop(1)
+        val bodies = SystemSkyLayout.bodiesOf(system, starDirection).drop(1).take(system.planets.size)
         assertTrue("生成器保证至少 1 颗行星", bodies.isNotEmpty())
         val star = SystemSkyLayout.bodiesOf(system, starDirection).first()
         bodies.forEachIndexed { index, body ->
@@ -99,9 +99,10 @@ class SystemSkyLayoutTest {
             star.halfAngleDegrees >= SystemSkyLayout.STAR_HALF_ANGLE_FLOOR_DEG - 1e-4f,
         )
         bodies.drop(1).forEachIndexed { index, body ->
+            val ratio = if (index < system.planets.size) 1f else 0.5f
             assertTrue(
-                "第 $index 颗行星半角 ${body.halfAngleDegrees}° 小于下限",
-                body.halfAngleDegrees >= SystemSkyLayout.PLANET_HALF_ANGLE_FLOOR_DEG - 1e-4f,
+                "第 $index 颗天体半角 ${body.halfAngleDegrees}° 小于下限",
+                body.halfAngleDegrees >= SystemSkyLayout.PLANET_HALF_ANGLE_FLOOR_DEG * ratio - 1e-4f,
             )
             assertTrue("半角 ${body.halfAngleDegrees}° 超过上限", body.halfAngleDegrees <= SystemSkyLayout.MAX_HALF_ANGLE_DEG)
         }
@@ -375,7 +376,7 @@ class SystemSkyLayoutTest {
         val system = ProceduralUniverse.planetarySystemOf(target)
         assertTrue("恒星系目标必须能生成行星系", system != null)
         val bodies = SystemSkyLayout.bodiesOf(system!!, target.direction)
-        assertEquals(system.planets.size + 1, bodies.size)
+        assertEquals(system.planets.size + system.moons.size + 1, bodies.size)
         assertTrue("抵达后必须至少看得见主星", bodies.first().halfAngleDegrees > 0f)
     }
 
@@ -456,7 +457,7 @@ class SystemSkyLayoutTest {
     @Test
     fun `零方向输入不会产生非法天体`() {
         val bodies = SystemSkyLayout.bodiesOf(sampleSystem(), Vec3.ZERO)
-        assertEquals("即使方向退化也必须给出主星", 1 + sampleSystem().planets.size, bodies.size)
+        assertEquals("即使方向退化也必须给出主星", 1 + sampleSystem().planets.size + sampleSystem().moons.size, bodies.size)
         bodies.forEachIndexed { index, body ->
             val length = kotlin.math.sqrt(
                 body.direction.x * body.direction.x + body.direction.y * body.direction.y + body.direction.z * body.direction.z,

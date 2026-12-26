@@ -387,6 +387,15 @@ object ConsoleScreenLayout {
      * @return `(x, y)` 像素；调用方负责换算 UV 或直接画
      */
     fun planetPixelOf(body: ConsoleNavBody): Pair<Float, Float> {
+        val parent = parentPixelOf(body)
+        val moon = body.moon ?: return parent
+        val bodyPx = 0.0024f * CockpitLayout.CONSOLE_RATIO * TEXTURE_WIDTH_PX / panelWidthM()
+        val radius = moon.distance(bodyPx)
+        return parent.first + moon.x * radius to parent.second - moon.y * radius
+    }
+
+    /** 主星坐标系下的点。卫星用这个圆心绘制局部轨道。 */
+    fun parentPixelOf(body: ConsoleNavBody): Pair<Float, Float> {
         val (centerX, centerY) = navDiagramCenterPx()
         if (body.isCenter) return centerX to centerY
         val radius = navDiagramRadiusPx() * (NAV_ORBIT_INNER + (1f - NAV_ORBIT_INNER) * body.orbitFraction)

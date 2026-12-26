@@ -357,6 +357,31 @@ class MusicBoxSystem private constructor(context: Context) {
 
     /** 唱片机是否已召唤。 */
     val isSummoned: Boolean get() = rig != null
+    /** 只在主动取出且创建成功时通知。恢复舱内摆位、移动或换皮不算初次使用。 */
+    internal var onFirstOpen: (() -> Unit)? = null
+
+    internal val shownForGuide get() = rig?.visibleForGuide == true
+
+    /** 以本帧的公转位置、放大状态和全息球心提供几何，查询不会选中或拾取唱片。 */
+    internal fun visitGuideRecords(visit: (Vec3, Float) -> Unit) {
+        val current = rig
+        if (current != null && current.visibleForGuide) {
+            val center = current.centerStage()
+            for ((id, runtime) in orbits) {
+                val local = current.recordLocalCenter(id) ?: continue
+                val size = BodySizeTier.displayDiameterM(arbiter.focusedRecordId == id, runtime.thumbnailDiameterM)
+                visit(center + local, size * .5f + .012f)
+            }
+        }
+        if (hologram == null) return
+        val taken = arbiter.takenBodyFingerprint
+        val preview = arbiter.hologramBodyFingerprint
+        if (taken != null) {
+            (hologramMotion?.centerM ?: detachedPositionM)?.let { visit(it, hologramDiameter(taken) * .5f) }
+        } else if (preview != null && hologramPlateOnlyFingerprint == null && hologramOpenFraction > .001f) {
+            hologramSlotCenterM()?.let { visit(it, hologramDiameter(preview) * hologramOpenFraction * .5f) }
+        }
+    }
 
     /**
      * 标点用的中心乐器位姿：中心（Stage 米）和乐器自己的旋转（局部 → 世界）。
@@ -1028,7 +1053,7 @@ class MusicBoxSystem private constructor(context: Context) {
      * @param pointM 整机中心（米，内容空间 / Stage；两者在舱内是同一空间）
      * @return 一行给调用方的读数
      */
-    fun summonAt(pointM: Vec3, rotation: FlightQuat? = null): String {
+    fun summonAt(pointM: Vec3, rotation: FlightQuat? = null, restoring: Boolean = false): String {
         if (!MusicBoxFeature.ENABLED) return "music：功能已禁用"
         val container = content ?: return "music：还没有场景容器（bindContent 未调用）"
         val target = pointM
@@ -1050,6 +1075,7 @@ class MusicBoxSystem private constructor(context: Context) {
         restoreRecordsOnOrbits()
         applyFrame()
         follower.reset(target)
+        if (!restoring) onFirstOpen?.invoke()
         Log.i(TAG, "MUSICBOX: 召唤 @ ${format(target)} 乐器=$instrument")
         return "music：已召唤 @ ${format(target)}（乐器=$instrument，槽位=12）"
     }

@@ -112,8 +112,12 @@
     "sha256": "c149c48b0d315aaa225880705b6e8fc90adafb118c6def4d7d000b91fbaa809b"
   },
   "birdroam": {
-    "fingerprint": "63fe34701defbaa3dda7fc619b1f9b164b450a3b6b4aafc51a0c2b57881055cb",
-    "sha256": "d25ea219b462aa1b9de768d0018c82a08fb5988725ebeca244fbe988c692acc0"
+    "fingerprint": "7dadcd81f0b7f50be09ca0b99e6f0cc1639622cdc22b9979abeabfa0eaa1b276",
+    "sha256": "58b6c6e7c77b58682d5682b5aaee7ae3c4ad1c8e33835964a540cd58b618f4c1"
+  },
+  "seebird": {
+    "fingerprint": "388672c8e2cf17980e0b06b80709da0b156a533985967e8cf412c9f1917382c6",
+    "sha256": "cc1c85db74d824b0cb96f4d25ca66f0ec798e4550f48a49649dc209a7ba709fb"
   },
   "howmediaitema": {
     "fingerprint": "10ee97d520d1b1347e203ce1fcec2894ec28c603f1225b7f363c76efe3562eee",
@@ -1815,6 +1819,10 @@
     "fingerprint": "59ee60561ca167a40727348189377392e8dbd221f1c6f484ea64cbdc85a025e1",
     "sha256": "d26699032f2bc3a524a17d0a206f39be38d1105c572f99bc5ca4183380281b8d"
   },
+  "seeconsole": {
+    "fingerprint": "f55b4d433c5c0fc2f3960a463c628fbb7f0b69ac7f927b963ce69ad4f7766595",
+    "sha256": "b37c3a1dea78c1e55a899bccc1fef4aa267d0f371d47c3b7d48aec7b65feb8ec"
+  },
   "move": {
     "fingerprint": "e23e9b9603b1d87e4f523824fe939fc34356d799ba484e8c841a9dec1dc4b24a",
     "sha256": "5aa06045ec314d0abbfe2d9e2ca9d522f342132280541da85cb8771de8eed9fd"
@@ -1924,8 +1932,8 @@
     "sha256": "2d03afab091d0dc3c553f64fb865f670cf4dd1facd019664ffac5c423d6ba349"
   },
   "discreturn": {
-    "fingerprint": "0b3231000956a6d8bdd13d4ad1d573cb7f987ffd24902e8e426e3508adc71626",
-    "sha256": "e73d045c0474cf2c9517608370e30be01e71b81fc53822dca1f3ea94fcc4041b"
+    "fingerprint": "b1bf3cef2116d233599ff97ff3808309ac7752fc5afcf6fb4abd39fe3aa2d0a2",
+    "sha256": "dd17a9a7dc1178d08e2763a43a8659b3b1f598b47b05562b4f82aa9b914abb78"
   },
   "disctaken": {
     "fingerprint": "22d59bad01da9a6f157d911c7a3282cdcc715b40055851d54500bbf9189d774a",
@@ -1938,6 +1946,10 @@
   "discimage": {
     "fingerprint": "a3b89b0b0201487d443981d34069fb999b345209e097c16e5c21d169dcc9a87f",
     "sha256": "18fd74d3b3a1219e93075528b1ab2518134651a9524455792d83902432e799aa"
+  },
+  "seedisc": {
+    "fingerprint": "17d2339b7c9e25a19771c0918de27fac2b93038b66a84098a3fba7277c737050",
+    "sha256": "f595525a15d22f24b3ee2948872e5cbfc8975eaaade026a16d1345b48c642489"
   },
   "howsurfaceitema": {
     "fingerprint": "1647978f0a7cee814a22a5f52516d291eb39209227cdd20282d3829e70a80b32",
@@ -2028,20 +2040,64 @@
     "sha256": "9b2c35f0d4f66b3e64560eace70f7ab218d25fab98930f5d68174adcfde560ec"
   },
   "expand": {
-    "fingerprint": "26dd80adb17b7018bd90d10e38e1f208a83a5727b38a6c4f259422897d89edc2",
-    "sha256": "20377f912e78962cd248e144b8f89df9a613e4ec079117d499cc4e0f8a07e2de"
+    "fingerprint": "af27ad3f10b4a482503030087ccd49f5c352991aa0f7d1cb207549e5bf0f1160",
+    "sha256": "d812b679571876def33f9b82b9af7eff33737170e7eb635fa73d953ef4ee195c"
   },
   "progress": {
-    "fingerprint": "e10b8cf26f99ad1ee974238f438634f8038cc95db6fa5ee44955928759bf537a",
-    "sha256": "a4d6de3bb9cbf96a3578ccafabe327015ede2342aba2a2fcb68189b1868fbda3"
+    "fingerprint": "8cba375c52e54017328c4ea54fb075a21c5eda64d6edc120c2aebf5903d6b12d",
+    "sha256": "35ab942b5651394966af4dbf19bc56ee47643a78775049470af9f829c0a33863"
   },
   "near": {
-    "fingerprint": "e4b78904508f888aa62cfc8389f0a0de99feec2f06a30ac1e560443c162c9f03",
-    "sha256": "92858c6d625e429ebfe00e3f93cd77b68841280152a333f446a4c965da0e587e"
+    "fingerprint": "3abd7e30d87eb44496a922e9049b51546bada4a9e626bae05a53065e028e2843",
+    "sha256": "74fc4510753beaffec1cd789eb634cd9ce7c433d1340be39c3eeb863289525e4"
   },
   "skip": {
-    "fingerprint": "9ea1f4f63af694f4e80d4e63d3947be2b3cc6716e6416196273d281650ee00a5",
-    "sha256": "d3e91ee91b9f3902902072ac3048df9f61a48e4409a5acff2df89480b566e833"
+    "fingerprint": "07fe7851be17aad971304bd7ec7cd39e884becefebf729fe46a96acee4c9253e",
+    "sha256": "c2103b19f6bb78a2a0cc49db2e4cdad4fea877d9993716887b368cf53eb7dae5"
+  },
+  "hidehud": {
+    "fingerprint": "d8f9fa184a1fa8cac38c10bfd032233934103fa7b0c21c1df0f14da146ddea7a",
+    "sha256": "a0ec0ca7f7c84a1a38a2842748f162ee31423f7e00707964e921adb57d961981"
+  },
+  "sword": {
+    "fingerprint": "9ead5d72344c8c49eaa6ae843f534d57da215f41e055b597b9c23c32e7aa6a2c",
+    "sha256": "f92d6764019fa04b04b91ef0ba12da6abca610bfa5ecf20c76c8e9a486af42bc"
+  },
+  "seeposition": {
+    "fingerprint": "83a45dc1fcc3112281151658cc08e75e90935ab63911ace678dd5c03aa46f7dd",
+    "sha256": "9c3ed65665e8d2cb2b220fbac37fd0256618e53b4086cc53b33cc496aa12d01f"
+  },
+  "seeorbits": {
+    "fingerprint": "dc6e159b5d2df79bd8b8405dd9403874f0be8cb3de9e52467e75d6de357cc28f",
+    "sha256": "90fb0bd26f5bfc1b81e31fca3a02d858ef97b87d2ddd469b9e52a099fb646081"
+  },
+  "seestatus": {
+    "fingerprint": "2abe438de8a0f0122373d1bea1b2fb548ec7a8a41914aac8cb1ec1a2641dc0f1",
+    "sha256": "9c9a66ce56c4c5b01175f757d87a207c0e8a10b56068918d76ea0e3fdd3922ed"
+  },
+  "seeitems": {
+    "fingerprint": "798534603ba160f9363587bf3b9d25f1ca4c19a563a0449273b882715e7f4d3a",
+    "sha256": "f5b35bc12b123ddd98a02f2323b543cfe4881c01e65b02cfc77cd3e903244a62"
+  },
+  "chartuse": {
+    "fingerprint": "97b959f3a1a8f2eae3bb7e26ee15cf8c8f13db3e8f8cc6aecaface89c7ea74f6",
+    "sha256": "0211df86ad829f5e729f0c19391718468deecef75097c6078d229b5cdd5896fd"
+  },
+  "chartselect": {
+    "fingerprint": "0667e3b3cce88e2f76f64982497d70d294b8f5d726c432e3c15bdac6b1f94435",
+    "sha256": "99a625d43f1e1e884f4aaf47005984b62ff87f9f6fe2d2cef7d490643d7b60aa"
+  },
+  "chartmenu": {
+    "fingerprint": "b3425cfa344fbf6668dc7f72cfc02eecef895b8dbc169d04c3e91de03ce1c6b7",
+    "sha256": "b3d6e0fac7ec88189b3c5b5a2070d2cbf596a827994086f2d0b6da20ec7d76b7"
+  },
+  "chartmove": {
+    "fingerprint": "129d7c28df81b6b53dd3d48f9669874e495d23f24960ffa6641d3e985083f448",
+    "sha256": "db55633f418ab500e1bc03a52d1e4fe3b978605911f07b42cf6bb45b5090a2be"
+  },
+  "chartmoon": {
+    "fingerprint": "1246a05d62807f08df256a6fe5eb59a27fcf783226ba2154f19f84f11cecffd9",
+    "sha256": "85c06353a988abbdaa856ce9ac3fbc145d60fdb1b44769b2717ad5bec1326343"
   },
   "howplaybackitema": {
     "fingerprint": "7ea0805cb196b2d17a484fc036de9add3303e32e725297fa9b0bd1a6182e61f1",
@@ -2191,6 +2247,10 @@
     "fingerprint": "e80f1170875ccd1e1196d862daa2976c62c049c1396eaa7af1b4b0bbcacda91b",
     "sha256": "f0702cde30e380391bfd31e3e67aa1175e48553942fcab151fc1995fce7e3617"
   },
+  "seeflower": {
+    "fingerprint": "46414be893e4e48d0c92ea96ce7a7ad9e6eb1173d1f369fe97b36edbc5ce3187",
+    "sha256": "c10b3c3d257bc3ffdc0346b2563503553dd88721e253f18c0c3646968f863082"
+  },
   "showhud": {
     "fingerprint": "d806240141a44c2babc25534e3ccb73e7289799bb3d84df5f316f6dbc62fae2b",
     "sha256": "07f6a8f836d9785fa90131a35897b335eacfc58a79be142868822c5282e65a1b"
@@ -2224,8 +2284,8 @@
     "sha256": "ef55f1ec0d968b485e76f94f43ccfb0e63626b12ed83fb4544d8abae02f0d947"
   },
   "omitlesson": {
-    "fingerprint": "697ae407c6ec2a87e989f17b0e5cc1eee7e0d66f2e25e98bbcf370143fb8f73f",
-    "sha256": "0f06f04f9290991d3caf51122934e99535d19e20731a52e4e12fa998c10bad07"
+    "fingerprint": "16c654d5ba6aef9adc698097771078d81cec1694af5b1488b253d0335e5e9665",
+    "sha256": "b35967c4bc9c8b43fcd7a24c300ea3923cc7a3b67e9a40c2fdd55c8df4bd5604"
   },
   "resetlesson": {
     "fingerprint": "cd9d2787820a9ba4869e7b275222a3a4a5ab21ef5fcb509bc5cd1d78d176809a",
@@ -2236,8 +2296,8 @@
     "sha256": "f3015afc685e6b60b1bf656ea5a9a47b25808873318bd42ce9091731a72359d6"
   },
   "skiplesson": {
-    "fingerprint": "59b30ba21b05e8ef2d6594c73a543c7d05fc1767f4cf39b76be212c09a11a888",
-    "sha256": "aab89f1ca77013e84a4bcc4282a288aa62fe86f6671d8700f9fa21b9edc124eb"
+    "fingerprint": "1c9c2456bfec953693616c6bd01254d788358bb801b34164684f2b81aeb8ffcd",
+    "sha256": "19f087f657cb3bd9a81b946f5463b0fb6d7505a64b2cbb7b555c61446f213f25"
   },
   "liftwindow": {
     "fingerprint": "c6e224baccc8170a2086b0c9327ac6ca8f4b95620fa3b75ba265e2cbcc502d82",
@@ -2263,6 +2323,30 @@
     "fingerprint": "1233e6f200c283b29994e221abbee52fbaa59e2241b3800624b35717dd6bba7b",
     "sha256": "1400cef272b5b5bf829e3a6c8757578e191e8426da7f148bcee63f84b7f2dad1"
   },
+  "askobject": {
+    "fingerprint": "0320f6cdfb23d1fa10cf579f4ce6bc0caf1794993d4514ef52acd1cfd85328b7",
+    "sha256": "ae225130ef969da0dfbaee677c9d2f1bcb9391ff07104d9438733735eaccaf8c"
+  },
+  "lookcloser": {
+    "fingerprint": "e9468dd7a754ec6e0c5ec1408ddd0a74621643cfeb3a92400ec10373ff3d76db",
+    "sha256": "702c105d7796ca6cc5c4aae23c5b3006443fdc713352c8c76b1aa64bc2175e5e"
+  },
+  "gripnow": {
+    "fingerprint": "61040ad18965c3f48e21dce764c17e9cc55c1d9da34dd85192bc2b67168f9fb4",
+    "sha256": "639312f9af06963aba2c742ba389f2cbc888b6b72799496404176dc47364767e"
+  },
+  "griplock": {
+    "fingerprint": "97a0721e0fa0969eced0b0001a286175f97ff0c3f302503498de615d2b7bbc57",
+    "sha256": "be64f9087675cbf815b772dc59db338f0bb890e6c9a4fd2816098cacdaeee98b"
+  },
+  "gazeui": {
+    "fingerprint": "a61d0cf490bf1a72c632c45fe20e61b518c550d13d1578bdc1c9f6eb8ecf5058",
+    "sha256": "4d2d8ce2afca1378b0e57614246a83c62c575d29e986ab97ccf23925c5673c22"
+  },
+  "discover": {
+    "fingerprint": "83f2e03cfb21497e568641b851a2893deef68632e7e6ce299bd667433f836d6d",
+    "sha256": "74e9bd29d83caeb167ba5a61d5b689939d04dc3dbcca5ebf5b2516da52eb8dad"
+  },
   "home": {
     "fingerprint": "88114b95fc63c4685d8143bb488e2053f3465f9d873785f1f71923cfe8f91c7f",
     "sha256": "c342f12c6d6949c5986dec89b215c9a0d84ef2a9cd4a43862e433b4390782454"
@@ -2270,6 +2354,10 @@
   "perchmove": {
     "fingerprint": "3f192a55bd348cb021e162a875fa5dea6fd2d75ffa84a807863fe6d92aa3107a",
     "sha256": "5656da28c0251a78bb4d098bd43e5d8f9b8728421bd8fcbc013d962129edd59a"
+  },
+  "seeperch": {
+    "fingerprint": "ab226daa6cce8e73dfaa1a438860a4ec5fdc64bb39684cd1349500532c47761a",
+    "sha256": "1409b536c4e4776cb9137eab85a6af2d3f715ceadff00a12cdb2c10abfce47bd"
   },
   "howpetitema": {
     "fingerprint": "6235b38cdd8d0341f211f3ff2782f07a69b78d8f28e2e0e0dc81c4f0abba2780",
@@ -2382,6 +2470,10 @@
   "scan": {
     "fingerprint": "1f9d6d8a5eea8d136424145e6a60a636cf3bd5284f86d64c04fcbed64ad952c7",
     "sha256": "e6eb2288f0cdd84d1fb0d979567246516f6755632df97927e9bf5fe4ef49bcf0"
+  },
+  "seewindow": {
+    "fingerprint": "a064153876f404d4ee1fca083cc711553dbbae268cbcb768bc90ef950b146748",
+    "sha256": "025add354440c6fa8eaed1d1768d9596c22001a42b06e37697121dbef65497f2"
   },
   "howpracticeitema": {
     "fingerprint": "ddcd33d5bd12befde6982df89ea42adebd4959d6ab87024242f13f51ca32ade9",
@@ -2600,12 +2692,12 @@
     "sha256": "05691ee84c37f29ddcb7efdbfbb452733485c854732646b32eb19a7a7ab555af"
   },
   "howpracticeitembc": {
-    "fingerprint": "4a7d42833bfe9c0b739e257412dc8b87dae0d6b0162a5574353fec2cfa64a90c",
-    "sha256": "34bb79833900ccd6b58f5f2cd8c61f053dafccfa84ce4fe94904004cb1cef8d5"
+    "fingerprint": "c07a6749a17e40a91aa3cf50bf8be798a3998a6ebc6ec904b092b720c64017a7",
+    "sha256": "40b4595edfcef21c4d4d27ad96a424c2c971f7efcac81fa17bc00ffb6836485d"
   },
   "howpracticeitembd": {
-    "fingerprint": "eb3734d88dc192b8fdd120f6dff60b0fc1cf353c683bbc2a9926b01aa5eef58e",
-    "sha256": "e4c5c35cac20cc0db729622b21c345a606c6b1e1ed1b3b28fe82476b9406ae46"
+    "fingerprint": "ffa115d9365d28d71ea15534afa5c327d2381b8f437898cccdfed846fa7c704c",
+    "sha256": "96b2dca0ebb5039af30b9f6bcaf98565f4bc0a1286e73d733ebdb453b9d787fb"
   },
   "howpracticeitembe": {
     "fingerprint": "76f051df78602be714f20eade8b4ebcd579b798e4888af41702b1da625b4e8f8",
@@ -2736,16 +2828,16 @@
     "sha256": "81631debb1f43b6434a4165f4fcd68bf75819b7e42d21e37d02f149cf83e1143"
   },
   "howpracticeitemck": {
-    "fingerprint": "ad7b4bf4b440a444acd84233641504e999a12a7c3077e4dda2b32d6f4a1ce36d",
-    "sha256": "d814a40acc6c8c0e047fb7e7060f1a3d18942aed83ebb1af2227dc72d9914626"
+    "fingerprint": "0648705ee82c6fc92696c7ee43c7fe3bf892b4625839ce52f4f1feefffd50516",
+    "sha256": "a1a60eb6a5b5fed9237f7f818a291675e5e76ed88c396caf1edf3b3651869228"
   },
   "howpracticeitemcl": {
     "fingerprint": "77181611eb34476ea906d3542b4b4fd2b699be4f415a231282bd6660bf76602f",
     "sha256": "db12203b4d486f41e1454773c1392c6a118ca350a44a8e66214f9488a1307229"
   },
   "howpracticeitemcm": {
-    "fingerprint": "e03b68a73a1c0e2196f92670f65739717218da5fe921cf402a8353bf11bce8d4",
-    "sha256": "c53a18425179006a989b79abbadb23caf199656c5aa312ed3d5d692776f8e685"
+    "fingerprint": "e3e297d808048bd84fc0516a5c68b3404d651db86e80c72535e6f80ea211d885",
+    "sha256": "aa4af12721cb86350b82ac492911caeebcd8477376882024672b77b4c312fcae"
   },
   "howpracticeitemcn": {
     "fingerprint": "e70b2bb10702f2646b18d76b3ec2b34a3ac4bdc9531d66f1da2dbc0e2960fc8c",
@@ -2840,12 +2932,12 @@
     "sha256": "ff58cfd5e3c8cb93635327f46215c20047076278b8e80bd76bbfee55c00fbe6d"
   },
   "howpracticeitemdk": {
-    "fingerprint": "c83f29c2c84c7db9395c0d18c4063dd523837841d894e7fa8b9ba74808f965af",
-    "sha256": "c1dd0af39bdc33d42b960e0db88769686f86e7eaeb67cd4091af4fd23a031eed"
+    "fingerprint": "cfcbdb0299f70da756e32d51a5d959f3055505f1db897af9d5004764b4656ce1",
+    "sha256": "7dfcdd015d29ca076bbdaffac27084f4dc2f508475a65f6f93f726aef619ae85"
   },
   "howpracticeitemdl": {
-    "fingerprint": "e42644265460879c746841172504c3312bbe5ffa9a3ef83dc1c9e37fa6877757",
-    "sha256": "d865404f7fed77d825f9a079e2dde8bb7f1797ed7ddab9d0cf2294c097026e7d"
+    "fingerprint": "71f8bd7afaeef27bd1697980cc7529f0149a13ca1ec57db60a224803a15fed81",
+    "sha256": "42b8c7080ff13787f3c4e8f0ac51a87f4f30e265450a68d4cd4f3f1295974020"
   },
   "howpracticeitemdm": {
     "fingerprint": "af5d0c2a63600e61bcfa10ae63e73eaa9a560241e1d0523f22de0e475b3c1bce",
@@ -2888,16 +2980,16 @@
     "sha256": "30ebed38e384971a733f976e858fb46e5345413db4adb39e0d3fa3736c77e9e8"
   },
   "howpracticeitemdw": {
-    "fingerprint": "e765c94cc38878a474510c44b4df906557a8f3b616aa8ab2ab4c7fb972265020",
-    "sha256": "4020629c3bceaf9550a85614cedf9c6c80e98ed4577823c5e6beeb481fff9d2a"
+    "fingerprint": "88bb025840d1f09c19f30cf03b6ec6513986a0b3b61445d141193cbdebb32c9d",
+    "sha256": "5f2240b06a4f34cdb6b46374727361c26dfc412698ce97fc37f5bc12af979f67"
   },
   "howpracticeitemdx": {
-    "fingerprint": "5923cf7e09b451d7cb9d25d99759be40b9faf66b8f43fd5838e283ab31f4dbeb",
-    "sha256": "e5a46534ac7f2cbc7cfaac5a0f7ef8d06c9419e70e9927776928ef5ad97feb29"
+    "fingerprint": "ff3eb3d10c8e2929b4d1c943eb4c33cde9a1fb321ffe274e2768a5db666a71cb",
+    "sha256": "03f3bfe34df2c4b22678599dbc701e0432664e73cbe315433517c37957bd857e"
   },
   "howpracticeitemdy": {
-    "fingerprint": "11e12b681d19a2aea512039eac02555468e8e37c61fe789bbcc9939ee475797a",
-    "sha256": "28313f5bd85e7db6187f6f4ef7cac7184028e931e6ed51be96dfb25ffe44da36"
+    "fingerprint": "eeaf2120dd4e5cb4692a7b329d8317018a4d78969f5c2b1844137249eab42aec",
+    "sha256": "9def18067ac2a3868bc80f117523fa773a03a6a62293d54c33eb9684fded0b23"
   },
   "howpracticeitemdz": {
     "fingerprint": "93dfc2ff957b9f9562fe1d32e982e6d001a5e8be132ca1c7009095e6fb0a164e",
@@ -3576,24 +3668,24 @@
     "sha256": "2c23b49209b9cd210860f8d444192aba1934c31440ec1cb92df89fd1d02c888b"
   },
   "howsettingsitemw": {
-    "fingerprint": "6b34f31b0924c81653923da5e210cd5c839b7c6835421b2e37c1ee5da3a6c6da",
-    "sha256": "6adc6ed5e1fe57aaa4ccfcf33410666d38006e61d3bbfda1204297270e243c59"
+    "fingerprint": "cf3cceea64ae4ca003dda6c1330a841be339a9c9772c9b7fcbbbf9ab734bf133",
+    "sha256": "0ddd0e4bf0a0e244289e3dea49789a2415a9ea2df35cbef16956d4b5f14bb750"
   },
   "howsettingsitemx": {
-    "fingerprint": "2bd79433d7749b675a06fdddc08e50fa550701f0d1c8d7d45008b3de5b762467",
-    "sha256": "713856494a2f5624e399772495223ee7907040b2b07059e7194a8b9df92c9b32"
+    "fingerprint": "8e1dd452b6c1f68c4a1d2d727fdcb8f6a1cae5ae0e12e848ed0fb92c09f9b0e1",
+    "sha256": "f142064d0acd2b3992817e87ffaa4ca19692268b0f8659bca763005eaaa38cad"
   },
   "howsettingsitemy": {
-    "fingerprint": "1fab5c0056768d261509523f706d90e369ff0ecccd923be0204818d1816a63ab",
-    "sha256": "7cd6e38b042416be866b5c0b6998e2dd37104d848cea11b0571c9425ccb83e6c"
+    "fingerprint": "f9d0c0a67488ed31a2b42de3ccd440862119f1f7dc59efa4e06e70ee15ace688",
+    "sha256": "ee825d4837b8349fa9419d4052cfcecdd8171b92453e11978563445a9c653301"
   },
   "howsettingsitemz": {
-    "fingerprint": "2612acf2e65d729913087e2056b16aceab91152867f9206fd034ed505dd949f3",
-    "sha256": "2869e408e850103b073e5b0f4c1520221e4df6122eebe8574c049e2dcc552994"
+    "fingerprint": "66c98523ad3777955627a1665da625dc4c95e2772d4f58a4917907db16ce95b3",
+    "sha256": "384f8f7491a882fb8c774550cf6d297cb6d42bd62f2369df2a92d4cbb7d05ba9"
   },
   "howsettingsitemaa": {
-    "fingerprint": "0c131a612ab25627c259b10cc387319e57f0f55065ae44d806c0614fc2d66469",
-    "sha256": "e70400bdb2737e378e6410e878fc28f7a04a12809ea96e16cc0ffb06287be645"
+    "fingerprint": "315bed9789c2e25272f33c796ca14099cb863ac4f485c7305f7c88c9280ca09b",
+    "sha256": "a39862958cda4a84f62990e30298f7f1e898b190c1cf271336761c3a40dea1e2"
   },
   "howsettingsitemab": {
     "fingerprint": "a8a8c723391bf95ac2aefa3f124aea3382055be44739f4796cde55b65043043a",
@@ -3692,8 +3784,8 @@
     "sha256": "ef87a4f87859a499bd4646a97510dee987a91699338f7547d5528915626242bb"
   },
   "howsettingsitemaz": {
-    "fingerprint": "eea4cb32a100ae89e21422729d7956c564e1a0170d32cc2da8464c21ab2c9a27",
-    "sha256": "9c4febff77920609c675dc067df3b4f3016e04a0c5652b764ea1a453aa2272f8"
+    "fingerprint": "9a5cefc9afae5f58304e30c0683372394c024f727842046cca90989b637b510f",
+    "sha256": "037e0b7f7236ee15a7fab6e00e895ede8c50ea93a8419da81d2742054704efc5"
   },
   "howsettingsitemba": {
     "fingerprint": "e5c44e2a1029d0359009d05204e0e24e4241cd4f041f8d550a2b0aacc94bcb51",
@@ -3867,6 +3959,10 @@
     "fingerprint": "92289af1e4cb7bd630a71963f26a22ad1fdd0a5fae85c1d1c2d31a161f556dbc",
     "sha256": "469813f37069e3f616f07ba7201204c1f837f59991508ff2d6b1e99edd941368"
   },
+  "seestick": {
+    "fingerprint": "b02a2caaf446fcc8a7e507bbfab1868dcc96075bf0e0a98ca0e8c049e888cac4",
+    "sha256": "4abfa09434c6f38a5856a9fcc1f7a65cc12a81910ef17f6007b84a2b8b364ada"
+  },
   "buy": {
     "fingerprint": "60ad5f88223cfc7d255f847b74432fe534c6e5939f57022315be38c7de9ee5e0",
     "sha256": "512292db45c8f160832e4ec3084da8ca41e93d007014c33bbcecaa42c364402d"
@@ -3891,6 +3987,10 @@
     "fingerprint": "a1c257ef0f658a5eb679692fa33525e3ebc2d528df02a2847ebae9ff86725dfd",
     "sha256": "d5c3fc6dd60cc4e1bde25a83d3fe0c936175993c1e924f3b331e3b7ee5e7f2da"
   },
+  "seetablet": {
+    "fingerprint": "a2dd8a0a3a6e5cc54fdeccbea377e10845c942c1e489d401230abcd00625f307",
+    "sha256": "9f1d36271e765ba9f3af68317bbb9637ef1bbe7d63d77e741cc1539575e5e888"
+  },
   "lever": {
     "fingerprint": "69e4fa505fc24ce5259c9aea4cd80b09492e6e13287a68837564b9754c93297a",
     "sha256": "1efe9f3702f48f889d174e0b9c03bd0864fd2585543251512efc5a6773f06ae6"
@@ -3898,6 +3998,10 @@
   "gate": {
     "fingerprint": "33e17a9af3b39d6f5c2a43482687996562e05e20da023ebb7e8036cc54d0d859",
     "sha256": "414af0bb8a49a79158bc56696c817e4c49d7b4b1fe225ab767ba4ac361fa2b90"
+  },
+  "seelever": {
+    "fingerprint": "93597fbe86c0e06a31fab4b9477d2199a9709305f58402fce08977f431f47ad1",
+    "sha256": "dea361bf702d09ff99a2b1fd7130405e8fe5151257066b103579b64e10e4bff0"
   },
   "manual": {
     "fingerprint": "29a258f730736b5fc364d627542b452deaac4d6e6c3e1f1c1fbd89000d088433",
@@ -3992,24 +4096,24 @@
     "sha256": "1d538f027ed2e93b9df9b02ddc12370962893308f29d1216e32f2b33ad4d245d"
   },
   "navauto": {
-    "fingerprint": "824ef59908cb1c5aa4936ac3ed91624ea107848d111634cedd4373a506a6e29a",
-    "sha256": "c5ca5cae1dea70ad9b8ef09d982a1a81dfee34e055ac1bfc9b7076dd45a844a0"
+    "fingerprint": "325422a4902ea6ea5e67686967908cba3f5854005b512af6bdcff97b3c3d53d3",
+    "sha256": "d5abb10961c32f39beb47f9025f18904b810c978393929011a27fd7224763159"
   },
   "navgaze": {
-    "fingerprint": "0fe6bdf43b0f147db1097781524d92e6680c4f9892afd82e291d3edeed9ad968",
-    "sha256": "5c8790801679cf721ea7f06656c579ca615fffc6fc0996b6a77edea6067125f6"
+    "fingerprint": "62f94530c2c2325b7dcfb4be31c178cf0afa40171791038d8fd76759f536fe75",
+    "sha256": "ef7553e1ed2fd2d0c942ba789ee2adf728b7fb4fe2e292f7777bbd24da096166"
   },
   "navalert": {
-    "fingerprint": "d0520f1f8a827b0b22888b7a2ee248480b18c75cee0fdee81b6c38c807b55863",
-    "sha256": "2c266156efce32e45de35a4eaad790f8a5add9b40536d832f4c5854995400476"
+    "fingerprint": "c370630bf02d81fc469216ddd469f40c54fdc545da9ce1a3bd8a80c8a1fec6eb",
+    "sha256": "d0448e83a3a251ab583f1d0098f15d879d04a57157db941c6a14dfbbd4fb7d81"
   },
   "navorange": {
-    "fingerprint": "94b237a0948e55d170c63785aaff64b2e2734a8e35f272ef89832e54634b836b",
-    "sha256": "9375f820ca386f62858b9012739c75cb158b72fd5cfec8c4803d9fb5c4e6fadd"
+    "fingerprint": "a450529d783ddff8af4f1892b4ee47fa7c7965c84282968ab642eac0aa644b73",
+    "sha256": "8c4283efa13162aa33c7978f01a104ed59be00587d82d77c9225b23a6d91563e"
   },
   "navview": {
-    "fingerprint": "d50dc1bd3dd0350c7cda099927ebc158eada4dda9487114640e0091cc73f4b6e",
-    "sha256": "ac046e85daa5f31c93d81fa56d3988d397b40151802f07695dd15b90d55e40d4"
+    "fingerprint": "941b896a29c7ecc1a552ee18564cef81b57c723835616d376e293fd76fa042ad",
+    "sha256": "c9a9fe2c0a46f5c4a029e28f4343c8e9e7e648757bcb329f878d87848c5c9bb4"
   },
   "winlist": {
     "fingerprint": "86bb58f423e513e4db92203869a0023789fba0ad7db46bff4d341a7f28343eaa",

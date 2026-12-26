@@ -154,14 +154,13 @@ object SystemSkyFromCruise {
                 // （模长 = 卫星到恒星的距离 AU，同样由 `localToStage` 归一化）
                 val toStarLocal =
                     Vec3((-local.x).toFloat(), (-local.y).toFloat(), (-local.z).toFloat())
-                val (parentIndex, moonIndex) = moonDesignationIndices(system, moon)
                 bodyAt(
                     localPositionAu = local,
                     shipLocalAu = shipLocal,
                     radiusAu = moon.radiusEarth / EARTH_RADII_PER_AU,
                     kind = SkyBodyKind.PLANET,
                     // 坐标段同样用系统方向（理由同行星）。
-                    label = VirtualDesignation.moonNameOf(system, moon, parentIndex, moonIndex, starForward),
+                    label = VirtualDesignation.moonNameOf(system, moon, starForward),
                     starForward = starForward,
                     basis = basis,
                     temperatureK = null,
@@ -205,29 +204,6 @@ object SystemSkyFromCruise {
                 )
             }
         return listOf(star) + planets + moons + companions
-    }
-
-    /**
-     * 卫星在虚拟名字里的两个序号：母行星序号（决定 `-b` 那一段）与同母行星下的卫星序号（罗马数字）。
-     *
-     * ## 为什么不用"已画出的卫星"计数
-     *
-     * [moonsWithCentersLocalAu] 会跳过母行星找不到的卫星。若拿循环下标当序号，
-     * 一旦有一颗被跳过，它后面所有卫星的罗马数字都往前挤一位（月球变成 "II"）。
-     * 这里改为从 [PlanetarySystem.moons] 的原顺序里数，与"天空里画了几颗"无关。
-     *
-     * @param system 行星系
-     * @param moon 要取序号的卫星（必须是 `system.moons` 里的同一个实例）
-     * @return `母行星序号 to 卫星序号`；母行星缺失时返回 `(-1, 0)`
-     */
-    private fun moonDesignationIndices(system: PlanetarySystem, moon: Moon): Pair<Int, Int> {
-        val parentIndex = system.planets.indexOfFirst { it.name == moon.parentName }
-        var moonIndex = 0
-        for (candidate in system.moons) {
-            if (candidate === moon) break
-            if (candidate.parentName == moon.parentName) moonIndex++
-        }
-        return parentIndex to moonIndex
     }
 
     private fun bodyAt(
@@ -275,7 +251,7 @@ object SystemSkyFromCruise {
                 }
                 // 卫星按"岩石行星 + 无大气"上色：月球是灰的，不该借用母行星的蓝色 tint
                 moon != null -> {
-                    val tint = SystemSkyLayout.tintOf(PlanetKind.TERRESTRIAL, moon.equilibriumTemperatureK)
+                    val tint = SystemSkyLayout.tintOf(moon)
                     val brightness =
                         (PLANET_BRIGHTNESS_BASE + PLANET_BRIGHTNESS_PER_ALBEDO * moon.albedo.toFloat())
                             .coerceIn(0f, 1f)
@@ -299,7 +275,7 @@ object SystemSkyFromCruise {
             discSkin =
                 when {
                     planet != null -> BodyDiscSkinRules.of(planet)
-                    moon != null -> BodyDiscSkinRules.ofMoon()
+                    moon != null -> BodyDiscSkinRules.ofMoon(moon)
                     else -> BodyDiscSkin.GENERIC
                 },
         )

@@ -46,7 +46,7 @@ class MoonBodyTest {
 
     @Test
     fun `太阳系有一颗月球且母行星是地球`() {
-        assertEquals(1, system.moons.size)
+        assertEquals(1, system.moons.count { it.parentName == "地球" })
         val m = moon()
         assertEquals("月球", m.name)
         assertEquals("地球", m.parentName)

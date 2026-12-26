@@ -64,14 +64,13 @@ import com.spacetraveler.cockpit.CockpitSupportSurface
 import com.spacetraveler.cockpit.ConsolePanelActions
 import com.spacetraveler.cockpit.ConsoleAutopilotPage
 import com.spacetraveler.cockpit.ConsoleInfoPage
-import com.spacetraveler.cockpit.ConsoleNavBody
 import com.spacetraveler.cockpit.ConsoleNavigationPage
 import com.spacetraveler.cockpit.ConsoleScreenLayout
 import com.spacetraveler.cockpit.ConsoleScreenPage
 import com.spacetraveler.cockpit.ConsoleScreenTab
 import com.spacetraveler.cockpit.ConsoleSurfaceAction
 import com.spacetraveler.cockpit.consoleDriveStatusOf
-import com.spacetraveler.cockpit.consoleNavOrbitFraction
+import com.spacetraveler.cockpit.consoleNavigationBodiesOf
 import com.spacetraveler.cockpit.consoleSurfaceButtonOf
 import com.spacetraveler.cockpit.takeoffGuideQuiet
 import com.spacetraveler.cockpit.adapter.CockpitAssemblyRig
@@ -374,6 +373,7 @@ import com.spacetraveler.navigation.SystemDeparture
 import com.spacetraveler.navigation.CruiseProjectionCache
 import com.spacetraveler.navigation.SystemSkyFromCruise
 import com.spacetraveler.navigation.OrbitRingRefreshGate
+import com.spacetraveler.navigation.eyeMovedAu
 import com.spacetraveler.navigation.SolarSystemOpening
 import com.spacetraveler.navigation.SystemBodyOrbitProbe
 import com.spacetraveler.universe.SolarSystem
@@ -1592,7 +1592,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         onEnter = {
             scene?.setCaptureHidden(true)
             roomOccluder?.setActive(false)
-            setHudPanelVisible(false)
+            setHudPanelVisible(false, notifyLesson = false)
             setTabletVisible(false)
             // 导航球球面装饰层（准星 / 逃逸圈 / 目标标记 / 读数）是独立的开关，
             // 不与 HUD 面板联动；不关它，取证截图里会残留大片亮区污染画面（2026-12-13 实测）。
@@ -3832,6 +3832,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * @param argument 该动作的参数，无参数为 `null`
      */
     private fun birdLine(action: String, argument: String?): String {
+        if (action == "tutorial") return lessons.debug(argument) // T-TEST
         val bird = companion ?: return "bird：功能未装配"
         return if (argument == null) bird.debug(action) else bird.debug("$action $argument")
     }
@@ -4562,26 +4563,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         }
         // 选中项绑在**系统名**上：换系后旧 id 不再成立
         val selectedId = flight?.navigationTarget()?.id
-        val central = flight?.systemBodyList()?.firstOrNull {
-            it.id == com.spacetraveler.universe.centerDesignationOf(system.id)
-        }
-        val outermost = system.planets.maxOfOrNull { it.semiMajorAxisAu } ?: 0.0
-        val centers = SystemSkyFromCruise.planetCentersLocalAuDouble(system)
-        val bodies =
-            system.planets.mapIndexed { index, planet ->
-                val center = centers.getOrNull(index)
-                val angle = center?.let { atan2(it.z, it.x).toFloat() } ?: 0f
-                ConsoleNavBody(
-                    id = planet.name,
-                    name = planet.name,
-                    kindLabel = planet.kind.label,
-                    orbitFraction = consoleNavOrbitFraction(planet.semiMajorAxisAu, outermost),
-                    angleRadians = angle,
-                    selected = planet.name == selectedId,
-                )
-            } + listOfNotNull(central?.let {
-                ConsoleNavBody(it.id, it.name, it.kind.label, 0f, 0f, it.id == selectedId, isCenter = true)
-            })
+        val bodies = consoleNavigationBodiesOf(system, flight?.systemBodyList().orEmpty(), selectedId)
         return ConsoleNavigationPage(
             structureName = chain?.planetarySystemName ?: system.id,
             tierLabel = "行星系",
@@ -5040,7 +5022,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         }
         val recordPinch = !placing && grabOwner.get() == null && downHand != null &&
             musicBox?.canScrub(downHand.pinchPointM) == true
-        if (placing && pinch) {
+        if (downHand != null && lessons.card != null && lessons.captures(cabinGaze(currentViewerPose()))) {
+            // 独立讲解卡由平台分发。不要再让一次捏合选到后方的星图、窗框或 HUD。
+            claimedHandPinch = true
+        } else if (placing && pinch) {
             claimedHandPinch = true
         } else if (!recordPinch && downHand != null && !claimedHandPinch && !cabinSword.suppressesPointer &&
             !immersiveGestureTracker.isHolding && grabOwner.get() == null && !hudHubGrab.grabbed && !navAnchorDrag.grabbed &&
@@ -7720,9 +7705,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      *
      * ## 与行星入口的两处差别
      *
-     * 1. 天体来自 `PlanetarySystem.moons`（太阳系目前只有月球），中心是"母行星中心 + 绕行偏移"；
-     * 2. 首帧天体表必须用 [SystemSkyFromCruise] 摊（`SystemSkyLayout` 的显示约定里没有卫星），
-     *    否则第一帧的锁定候选会少一颗。
+     * 1. 天体来自 `PlanetarySystem.moons`（太阳系首项为月球），中心是"母行星中心 + 绕行偏移"；
+     * 2. 首帧天体表使用 [SystemSkyFromCruise] 的真实距离和投影。
+     *    `SystemSkyLayout` 只提供抵达示意布局。
      *
      * @param halfAngleDegrees 期望的**物理**半角（度）
      * @param requestedMoonIndex 卫星下标；`null` = 第 0 颗
@@ -7751,7 +7736,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val arrivalAu = SystemSkyLayout.arrivalDistanceAu(system)
         val center = SystemSkyFromCruise.moonCentersLocalAuDouble(system).getOrNull(moonIndex)
         if (center == null) {
-            Log.w(TAG_EDITOR_HOST, "EDITOR-HOST: [调试卫星近旁] 月球没有可用位置（母行星缺失）")
+            Log.w(TAG_EDITOR_HOST, "EDITOR-HOST: [调试卫星近旁] 卫星没有可用位置（母行星缺失）")
             return null
         }
         val radiusAu = PlanetLanding.surfaceRadiusAuOf(system.id, moon)
@@ -7773,7 +7758,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 yAu = center.y,
                 zAu = center.z - distanceAu,
             )
-        // 首帧天体表：卫星只能由超巡摊开函数产出（`SystemSkyLayout` 不含卫星）
+        // 首帧按超巡船位投影卫星，与锁定和表面距离共用物理尺度。
         val bodies = SystemSkyFromCruise.bodiesOf(system, ship, centerDirection)
         if (bodies.isEmpty()) {
             Log.w(TAG_EDITOR_HOST, "EDITOR-HOST: [调试卫星近旁] ${system.id} 没有可画的天体")
@@ -7828,12 +7813,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         return moon.name
     }
 
-    /**
-     * 调试卫星摆位用哪个行星系：**太阳系**（目前唯一带卫星数据的系统）。
-     *
-     * 不学 [debugPlanetSystem] 去搜生成系统：生成器不产卫星（卫星是观测数据层），
-     * 搜 32 个只会白跑。将来生成器补上卫星后，把这里换成"优先当前所在系统"即可。
-     */
+    /** T-TEST 复用太阳系目录的稳定下标，便于跨存档复验同一颗卫星。 */
     private fun solarSystemForDebugMoon(): PlanetarySystem =
         if (SolarSystem.SYSTEM.moons.isNotEmpty()) SolarSystem.SYSTEM else debugPlanetSystem()
 
@@ -11019,6 +10999,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     fun dispose() {
         sampleCabinLayout()
         // 宠物蜂鸟：先销毁实体再关协程（顺序反了会在已取消的 scope 里留半装配的实体）
+        runCatching { lessons.close() }
         runCatching { companion?.dispose() }
             .onFailure { Log.w(TAG_EDITOR_HOST, "BIRD: 释放失败 -> ${it.message}") }
         // 天体音乐盒：先停音频再删实体（停不掉的就放弃，别让收尾抛异常）
@@ -11797,7 +11778,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             system = rebuildSystem,
             cruise = rebuildCruise,
             starStageDirection = rebuildStarDirection,
-            lockedPlanetName = flight?.warpTarget()?.takeIf { it.kind.isPlanetLike }?.name,
+            lockedPlanetName = flight?.warpTarget()?.takeIf { it.kind.isOrbitingBody }?.id,
             force = true,
         )
     }
@@ -12113,6 +12094,17 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 写进本集合（见那里的注释）。
      */
     private val hudDeployedItems = LinkedHashSet(HudInitialDeployment.cabin())
+    internal val lessons by lazy {
+        CabinLessons(this, appContext, flightSaveStore, companion) {
+            focusedGuide(
+                cabinGaze(currentViewerPose()), if (hudPanelHidden) emptyMap() else hudVisiblePanels,
+                tablet = !tabletParked && tabletAttached,
+                cockpit = HudInventoryItem.COCKPIT_GEAR in hudDeployedItems,
+                anchor = navSphereSettings.anchorVisible && navSphereRig?.anchorModelReady() == true,
+                chart = immersiveChartActive, companion = companion,
+            )
+        }
+    }
     internal val tutorialCabin by lazy {
         com.spacetraveler.tutorial.TutorialCabin(
             keys = cabinFistKeys,
@@ -15388,7 +15380,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         hudContents.putAll(buildHudContents(session))
         applyHudPlacement(viewer, deltaSeconds)
         redrawHudIfDue()
-        advanceHudPointer(session, viewer)
+        advanceHudPointer(session, viewer, deltaSeconds)
         // 先处理发起布置的 HUD 点击，再读同一帧的手势。HUD 隐藏、视线移开均不影响跟手。
         advanceHudPlacement(viewer.eyeM)
         publishNavigationState(session)
@@ -16041,7 +16033,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * @param session 飞行会话（锁定目标 / 物品召唤用）
      * @param viewer 本帧观察者位姿
      */
-    private fun advanceHudPointer(session: FlightSession, viewer: HudViewerPose) {
+    private fun advanceHudPointer(session: FlightSession, viewer: HudViewerPose, deltaSeconds: Float) {
         // 隐藏时已在 setHudPanelVisible 清空 HUD 命中。星图菜单仍需跨帧稳定视线。
         if (hudPanelHidden) return
         val nowSeconds = System.nanoTime() * NANOS_TO_SECONDS
@@ -16087,7 +16079,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val manual = !hudOrientationSettings.autoOrientEnabled
         val hubPose =
             if (manual) hudHubPose ?: hudDeckHubPose(viewer.eyeM, hudDeckAzimuthDegrees) else null
-        val hit = pointer?.let { hudDeckPickVisible(it, hubPose, hudVisiblePanels) }
+        val hit = pointer?.takeUnless { lessons.captures(it.originM, it.direction) }
+            ?.let { hudDeckPickVisible(it, hubPose, hudVisiblePanels) }
+        lessons.lookedAt((hit as? HudDeckHit.Panel)?.slot?.takeIf(hudRuntime::isExpanded), deltaSeconds)
         hudGazeHit = hit
         hudGazePoint = (hit as? HudDeckHit.Panel)?.point
 
@@ -16448,6 +16442,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 // 只在天体表面清单里出现：舱内 hud-4 不该有这一行，真收到说明清单口径错了
                 HudInventoryItem.MEDIA_BROWSER -> "（多媒体浏览器只在天体表面 HUD 上，舱内用平板的多媒体应用）"
             }
+        if (next && item in hudDeployedItems && when (item) {
+                HudInventoryItem.STAR_MAP -> immersiveChartActive && immersiveChartHost.visible
+                HudInventoryItem.COCKPIT_GEAR -> cockpitRig != null
+                HudInventoryItem.TABLET -> tabletBackplate != null && !tabletParked
+                else -> false
+            }) lessons.deployed(item)
         val result = "HUD-4: ${item.labelIn(hudSceneContext())} → ${if (next) "放出" else "收起"} $outcome"
         Log.i(TAG_EDITOR_HOST, result)
         return result
@@ -16507,6 +16507,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private fun beginHudPlacement(item: HudInventoryItem): String {
         if (!isPlaceableByPointer(item)) return "HUD-4: ${item.labelIn(hudSceneContext())} 不支持布置"
         hudPlacementItem = item
+        lessons.placement(item, starting = true)
         hudHandPlacement.reset()
         pendingHandClick = null
         hudPlacementGhost?.hide()
@@ -16517,6 +16518,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
 
     private fun cancelHudPlacement(reason: String): String {
         val item = hudPlacementItem ?: return "HUD-4: 当前不在布置模式"
+        lessons.placement(item, starting = false)
         hudPlacementItem = null
         hudHandPlacement.reset()
         hudPlacementGhost?.hide()
@@ -16545,7 +16547,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             yawRadians = pose.yawRadians,
             immersiveCubeEdgeM = if (cube) immersiveChartHost.session.params.cubeEdgeM.toFloat() else null,
         )
-        if (confirm && !cabinSword.suppressesPointer) Log.i(TAG_EDITOR_HOST, confirmHudPlacement())
+        if (confirm && !cabinSword.suppressesPointer &&
+            (lessons.card == null || !lessons.captures(cabinGaze(currentViewerPose())))) {
+            Log.i(TAG_EDITOR_HOST, confirmHudPlacement())
+        }
     }
 
     /** 一次确认只消费当前外框的位姿。无追踪时保留布置状态，不回退到射线落点。 */
@@ -16568,6 +16573,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             }
             else -> return cancelHudPlacement("不支持跟手放置")
         }
+        lessons.placement(item, starting = false)
         hudPlacementItem = null
         hudHandPlacement.reset()
         hudPlacementGhost?.beginSettle()
@@ -17071,7 +17077,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      *
      * @param visible `true` = 四屏展开并显示
      */
-    private fun setHudPanelVisible(visible: Boolean): String {
+    private fun setHudPanelVisible(visible: Boolean, notifyLesson: Boolean = true): String {
+        if (notifyLesson && !visible && !hudPanelHidden) lessons.hiddenHud()
         hudPanelHidden = !visible
         val nowSeconds = System.nanoTime() * NANOS_TO_SECONDS
         // 指令的语义是"立刻给我看读数"，不是"播一段伸出"，所以走终态不走动画
@@ -21496,7 +21503,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     terrain = terrainFieldOf(system.id, moon),
                     surfaceRadiusM = profile.surfaceRadiusM,
                     horizonEnvelope = PlanetLanding.horizonEnvelopeOf(system.id, moon),
-                    label = moon.name,
+                    label = VirtualDesignation.moonNameOf(system, moon, starDir),
                     landingClass = PlanetLanding.landingClassOf(system.id, moon),
                     nearbyRef = NearbyBodyRef.Moon(moon.name),
                 )
@@ -21913,8 +21920,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 锁定恒星 / 上层结构时轨道线一律走普通样式。
         val lockedPlanetName =
             session.warpTarget()
-                ?.takeIf { it.kind.isPlanetLike }
-                ?.name
+                ?.takeIf { it.kind.isOrbitingBody }
+                ?.id
         perfTrace("ST/cruiseOrbitRings") {
             refreshOrbitRings(
                 system = system,
@@ -21975,7 +21982,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         force: Boolean = false,
     ) {
         val space = space ?: return
-        val ringCount = system.planets.size
+        val ringCount = system.planets.size + system.moons.size
         if (ringCount <= 0) {
             space.clearOrbitRings()
             orbitRingRefresh.reset()
@@ -21992,6 +21999,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 lockedPlanetName,
                 ringCount,
                 orbitRingFrameIndex,
+                nearestHostAu = if (system.moons.isEmpty()) Double.POSITIVE_INFINITY else
+                    SystemSkyFromCruise.planetCentersLocalAuDouble(system).minOfOrNull {
+                        eyeMovedAu(it.x, it.y, it.z, cruise)
+                    } ?: Double.POSITIVE_INFINITY,
             )
         ) {
             return

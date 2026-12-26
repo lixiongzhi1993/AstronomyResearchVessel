@@ -119,6 +119,10 @@ class CabinPortholeGrab(
     private var wallPinch: WallPinch? = null
     val pinchSide: HandSide? get() = wallPinch?.side
 
+    /** 如实复用窗框和玻璃命中，不进入双捏准备态。 */
+    internal fun gazeDistance(originM: Vec3, direction: Vec3): Float? =
+        wallPortholeAtGaze(records(), session.knownSurfaces.ifEmpty { surfaces() }, originM, direction)?.distanceM
+
     fun beginWallPinch(side: HandSide, originM: Vec3, direction: Vec3, nowSeconds: Double): Boolean {
         if (wallPinch != null || activePartId() != null) return false
         val previous = prepared

@@ -2,6 +2,7 @@ package com.spacetraveler.navigation
 
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.AsteroidBelt
+import com.spacetraveler.universe.MoonDiagram
 import com.spacetraveler.universe.PlanetarySystem
 import com.spacetraveler.universe.adapter.OrbitPathKind
 import com.spacetraveler.universe.adapter.OrbitRingPath
@@ -202,6 +203,41 @@ object SystemOrbitRings {
     }
 
     /**
+     * 在母行星局部系投影真实轨道。后台线程只读不可变参数，不能触碰主线程的几何缓存。
+     * 小于线宽的圈会聚成一团亮点，按角径淡出。锁定的轨道保留，并沿用行星锁定色。
+     */
+    fun moonPathsOf(
+        system: PlanetarySystem,
+        cruise: SystemCruiseState,
+        starStageDirection: Vec3,
+        lockedId: String?,
+    ): List<OrbitRingPath> {
+        if (system.moons.isEmpty()) return emptyList()
+        val projection = SystemSkyFromCruise.StageProjection(starStageDirection)
+        val minAngle = orbitRingStyleOf(false).halfWidthDegrees * MoonDiagram.WIDTH_RATIO
+        val relative = system.planets.mapIndexed { index, planet ->
+            val phase = SystemSkyFromCruise.planetAzimuthRadians(system.id, index, system.planets.size)
+            planet.name to SystemCruiseState(
+                cruise.xAu - planet.semiMajorAxisAu * cos(phase),
+                cruise.yAu,
+                cruise.zAu - planet.semiMajorAxisAu * sin(phase),
+            )
+        }.toMap()
+        return system.moons.mapNotNull { moon ->
+            val eye = relative[moon.parentName] ?: return@mapNotNull null
+            val angle = Math.toDegrees(moon.orbitRadiusAu / eye.distanceToStarAu().coerceAtLeast(1e-12)).toFloat()
+            val locked = moon.name == lockedId
+            val visibility = if (locked) 1f else smoothStep(minAngle, minAngle * 3, angle)
+            if (visibility <= 0f) return@mapNotNull null
+            val path = ringOf(
+                moon.orbitRadiusAu, SystemSkyFromCruise.moonAzimuthRadians(system.id, moon.name),
+                eye, projection, locked, farFade = 1f, widthScale = MoonDiagram.WIDTH_RATIO,
+            )
+            if (visibility == 1f) path else path.copy(fades = path.fades.map { it * visibility })
+        }
+    }
+
+    /**
      * 重合归一系数：`1 / 投影覆盖整圈的轨道线条数`。
      *
      * 船在某条轨道圆**里面**（`a ≥ 船到主星的水平距离`）时，那条半径 `a` 的圆在船周围
@@ -239,6 +275,7 @@ object SystemOrbitRings {
         projection: SystemSkyFromCruise.StageProjection,
         locked: Boolean,
         farFade: Float,
+        widthScale: Float = 1f,
     ): OrbitRingPath {
         val style = orbitRingStyleOf(locked)
         val (points, steps) = projectRing(semiMajorAxisAu, azimuthRad, cruise, projection)
@@ -268,7 +305,7 @@ object SystemOrbitRings {
             directions = directions,
             fades = fades,
             tint = style.tint,
-            halfWidthDegrees = style.halfWidthDegrees,
+            halfWidthDegrees = style.halfWidthDegrees * widthScale,
         )
     }
 

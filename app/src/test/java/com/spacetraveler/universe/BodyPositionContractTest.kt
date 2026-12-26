@@ -97,8 +97,8 @@ class BodyPositionContractTest {
     @Test
     fun `月球能贴地 且落点在地球之外`() {
         val moonEntries = SystemSkyFromCruise.moonsWithCentersLocalAu(solar)
-        assertEquals("太阳系目前只有一颗卫星", 1, moonEntries.size)
-        val (moon, center) = moonEntries.first()
+        assertEquals("所有目录卫星均须有中心", solar.moons.size, moonEntries.size)
+        val (moon, center) = moonEntries.single { it.first.parentName == "地球" }
         val earthCenter =
             SystemSkyFromCruise.planetCentersLocalAuDouble(solar)[SolarSystem.EARTH_INDEX]
         val distanceToEarthAu = distance(center, earthCenter)

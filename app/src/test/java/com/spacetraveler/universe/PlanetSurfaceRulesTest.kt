@@ -125,7 +125,7 @@ class PlanetSurfaceRulesTest {
         assertEquals(SurfaceStyle.C1, SolarSystem.planetNamed("金星")?.surface?.style)
         assertEquals(SurfaceStyle.S1, SolarSystem.planetNamed("谷神星")?.surface?.style)
         assertEquals(SurfaceStyle.I6, SolarSystem.planetNamed("冥王星")?.surface?.style)
-        assertEquals(SurfaceOrigin.CATALOG, system.moons.single().surface?.origin)
+        assertEquals(SurfaceOrigin.CATALOG, system.moons.single { it.name == "月球" }.surface?.origin)
         assertEquals(721619L, PlanetLanding.bodyScaleOf(system.planets[SolarSystem.EARTH_INDEX]).seed)
     }
 

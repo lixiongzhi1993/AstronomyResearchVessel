@@ -422,11 +422,16 @@ class StoreHost(
             }
             system.moons.forEach { moon ->
                 val parentIndex = system.planets.indexOfFirst { it.name == moon.parentName }
+                val shape = diagram[moon.name]
                 add(
                     StoreCardBody(
                         key = "$MOON_KEY_PREFIX${moon.name}",
                         name = moon.name,
                         detail = "卫星 · 绕 ${moon.parentName}",
+                        orbitFraction = shape?.orbitFraction,
+                        azimuthDegrees = shape?.azimuthDegrees ?: 0f,
+                        tintArgb = shape?.tintArgb ?: CARD_TINT_FALLBACK_ARGB,
+                        moon = shape?.moon,
                         parentKey = if (parentIndex >= 0) "$PLANET_KEY_PREFIX$parentIndex" else null,
                     ),
                 )

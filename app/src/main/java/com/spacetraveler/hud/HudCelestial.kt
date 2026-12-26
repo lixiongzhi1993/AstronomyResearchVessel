@@ -1,5 +1,7 @@
 package com.spacetraveler.hud
 
+import com.spacetraveler.universe.MoonDiagram
+
 import com.spacetraveler.navigation.SystemSkyFromCruise
 import com.spacetraveler.universe.GalaxyClass
 import com.spacetraveler.universe.GalaxyMorphology
@@ -99,6 +101,8 @@ data class HudDiagramBody(
     val kindLabel: String,
     val targetId: String? = null,
     val isCenter: Boolean = false,
+    /** 卫星沿用母行星的外圈位置，另有自己的局部轨道。 */
+    val moon: MoonDiagram? = null,
 )
 
 /**
@@ -211,8 +215,23 @@ object HudSystemDiagramLayout {
     }
 
     /** 某颗天体在面板上的位置。 */
-    fun pointOf(body: HudDiagramBody): HudPanelPoint =
-        if (body.isCenter) HudPanelPoint(CENTER_U, CENTER_V) else pointOf(body.orbitFraction, body.azimuthDegrees)
+    fun pointOf(body: HudDiagramBody): HudPanelPoint {
+        if (body.isCenter) return HudPanelPoint(CENTER_U, CENTER_V)
+        val parent = pointOf(body.orbitFraction, body.azimuthDegrees)
+        val moon = body.moon ?: return parent
+        val distance = moon.distance(BODY_RADIUS_U)
+        return HudPanelPoint(parent.u + moon.x * distance, parent.v - moon.y * distance * V_PER_U)
+    }
+
+    /** 轨道圆心，面板归一化坐标。 */
+    fun originOf(body: HudDiagramBody): HudPanelPoint =
+        if (body.moon == null) HudPanelPoint(CENTER_U, CENTER_V)
+        else pointOf(body.orbitFraction, body.azimuthDegrees)
+
+    /** 轨道半径，按面板宽度归一化。 */
+    fun radiusOf(body: HudDiagramBody): Float =
+        body.moon?.distance(BODY_RADIUS_U) ?: (MIN_RADIUS_U +
+            (MAX_RADIUS_U - MIN_RADIUS_U) * body.orbitFraction.coerceIn(0f, 1f))
 
     /**
      * 落点命中的天体下标（取最近的、且在容差内的一颗）。
@@ -304,15 +323,13 @@ fun hudSystemBodiesOf(
             ),
         )
     }
-    // 卫星的轨道半径是"绕母行星"的千分之几 AU，与行星半长轴不在一个尺度上：
-    // 画进同一张图会把所有行星压到最外圈（用户要的是"相对位置关系"）。
-    // 所以卫星不进轨道图，只在 hud-1 / 锁定列表里出现。
+    // 卫星只在母星的局部坐标中排布，绝不参与主星轨道的对数归一化。
     val radii = entries.map { it.radiusAu }.filter { it > 0.0 }
     val inner = radii.minOrNull() ?: 0.0
     val outer = radii.maxOrNull() ?: 0.0
     val span = outer - inner
     val center = bodyTargets.firstOrNull { it.id == com.spacetraveler.universe.centerDesignationOf(system.id) }
-    return entries.map { entry ->
+    val primaries = entries.map { entry ->
         val fraction =
             when {
                 span <= 0.0 -> 0.5f
@@ -322,15 +339,26 @@ fun hudSystemBodiesOf(
             Math.toDegrees(
                 SystemSkyFromCruise.bodyAzimuthRadians(system.id, entry.index, entries.size),
             ).toFloat()
+        val target = bodyTargets.firstOrNull { it.id == entry.name || it.name == entry.name }
         HudDiagramBody(
-            name = entry.name,
+            name = target?.name ?: entry.name,
             orbitFraction = fraction.coerceIn(0f, 1f),
             azimuthDegrees = azimuth,
             tintArgb = hudBodyTintArgbOf(entry.kind),
             kindLabel = entry.kind.label,
-            targetId = bodyTargets.firstOrNull { it.id == entry.name || it.name == entry.name }?.id,
+            targetId = target?.id,
         )
-    } + listOfNotNull(center?.let {
+    }
+    val satellites = system.moons.mapNotNull { moon ->
+        val slot = system.moonDiagrams[moon.name] ?: return@mapNotNull null
+        val parent = primaries.getOrNull(system.planets.indexOfFirst { it.name == slot.parentId }) ?: return@mapNotNull null
+        val target = bodyTargets.firstOrNull { it.id == moon.name }
+        parent.copy(
+            name = target?.name ?: moon.name, kindLabel = WarpTargetKind.MOON.label,
+            targetId = target?.id, tintArgb = hudBodyTintArgbOf(WarpTargetKind.MOON), moon = slot,
+        )
+    }
+    return primaries + satellites + listOfNotNull(center?.let {
         HudDiagramBody(
             name = it.name, orbitFraction = 0f, azimuthDegrees = 0f,
             tintArgb = hudBodyTintArgbOf(it.kind), kindLabel = it.kind.label,

@@ -54,6 +54,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import android.media.MediaPlayer
 import com.spacetraveler.companion.CompanionGuide
+import com.spacetraveler.companion.ObjectQuestion
 import com.spacetraveler.companion.AstronomyCard
 import com.spacetraveler.companion.SkyQuestion
 import java.io.File
@@ -346,6 +347,7 @@ class CompanionSystem private constructor(
 
     /** 是否已经被召唤（实体可能还在异步加载）。 */
     val summoned: Boolean get() = birdRequested
+    internal val visibleHeadM: Vec3? get() = bird?.takeIf { birdRequested }?.headM()
 
     /** 场景里是否有放好的花（实体在）。 */
     val flowerPlaced: Boolean get() = nectar != null
@@ -749,26 +751,112 @@ class CompanionSystem private constructor(
         lockedName = target
     }
 
+    private var lookAtObject: () -> String? = { null }
+    private var explain: (CompanionGuide.Answer) -> Boolean = { false }
+    private var interruptLesson: () -> Unit = {}
+
+    internal fun bindLessons(
+        focus: () -> String?, show: (CompanionGuide.Answer) -> Boolean, interrupt: () -> Unit,
+    ) {
+        lookAtObject = focus
+        explain = show
+        interruptLesson = interrupt
+    }
+
+    internal val answering get() = guideJob?.isActive == true
+
     private fun cancelGuide() {
+        interruptLesson()
         guideJob?.cancel()
         guideJob = null
         guideSpeaking = false
+    }
+
+    /** 座舱课程与问答复用音源及静音规则，有面板时不再叠加气泡。 */
+    internal suspend fun speakLesson(id: String, requested: Boolean): Boolean {
+        return try {
+            playGuideClip(if (requested) "guide" else "tutorial", id, null)
+        } finally {
+            guideSpeaking = false
+        }
+    }
+
+    private suspend fun playGuideClip(directory: String, id: String, caption: String?): Boolean {
+        val file = withContext(Dispatchers.IO) {
+            val target = File(context.cacheDir, "${directory}-$id.wav")
+            // 同一问题连续到达时，已取消的后台拷贝不能覆盖正在播放的文件。
+            val tmp = File.createTempFile("guide", ".wav", context.cacheDir)
+            try {
+                context.assets.open("$directory/$id.wav").use { input ->
+                    tmp.outputStream().use { input.copyTo(it) }
+                }
+                check(tmp.renameTo(target))
+            } finally {
+                tmp.delete()
+            }
+            target
+        }
+        val head = bird?.takeIf { birdRequested }?.headM()
+        if (head != null && quietSeconds > 0f) return false
+        guideSpeaking = true
+        Log.i(TAG_BIRD, "BIRD-GUIDE: ${id} route=${if (head == null) "global" else "head"}")
+        withTimeout(12_000) {
+            if (head == null) {
+                val player = MediaPlayer()
+                try {
+                    player.setDataSource(file.absolutePath)
+                    player.setVolume(1f, 1f)
+                    val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+                    player.setOnCompletionListener { done.complete(Unit) }
+                    player.setOnErrorListener { _, what, extra ->
+                        done.completeExceptionally(IllegalStateException("MediaPlayer $what/$extra"))
+                        true
+                    }
+                    player.setOnPreparedListener {
+                        if (done.isActive) runCatching { it.start() }.onFailure(done::completeExceptionally)
+                    }
+                    player.prepareAsync()
+                    try { done.await() } finally { done.cancel() }
+                } finally {
+                    player.release()
+                }
+            } else {
+                if (caption != null) {
+                    message = caption
+                    messageSeconds = CompanionBubbleText.SHOW_SECONDS
+                    bubble?.show(caption)
+                }
+                try {
+                    val player = voice.playGuide(file, head)
+                    do { delay(80) } while (!player.isCompleted())
+                } finally {
+                    voice.stopGuide()
+                }
+            }
+        }
+        Log.i(TAG_BIRD, "BIRD-GUIDE: 播完 ${id}")
+        return true
     }
 
     /** 预录台词不包含唤醒词。新呼叫可打断上一条播报。 */
     private fun requestGuide(body: String, explicitQuestion: Boolean): String {
         if (body.isBlank()) return "bird：未处理"
         cancelGuide()
+        // 在发问帧取样。等候索引或读盘时，眼睛可能已经移开。
+        val focus = if (ObjectQuestion.matches(body)) runCatching(lookAtObject)
+            .onFailure { Log.w(TAG_BIRD, "BIRD: 视线对象查询失败", it) }.getOrNull() else null
         guideJob = scope.launch {
             var pendingCard: AstronomyCard? = null
             try {
                 val target = lockedName()
                 val library = guide.await()
                 val started = System.nanoTime()
-                val question = SkyQuestion.parse(body)
+                val objectAnswer = ObjectQuestion.answerId(body, focus, target != null)
+                val question = if (objectAnswer == null) SkyQuestion.parse(body) else null
                 val reading = question?.let(skyReading)
                 val daily = library.conversation(body)
                 val topic = when {
+                    objectAnswer != null -> null
                     question != null -> reading?.name
                     daily != null -> null
                     else -> AstronomyCard.subject(body, target?.first)
@@ -802,63 +890,15 @@ class CompanionSystem private constructor(
                 pendingCard = card
                 val selected = withContext(Dispatchers.Default) {
                     val lookupStart = System.nanoTime()
-                    val result = if (question != null) library.byId(reading?.clip ?: "chatnotarget")
+                    val result = if (objectAnswer != null) library.byId(objectAnswer)
+                    else if (question != null) library.byId(reading?.clip ?: "chatnotarget")
                     else daily ?: library.afterConversationMiss(body, target != null, explicitQuestion)
                     Log.d(TAG_BIRD, "BIRD: answer=${result?.id} sky=${question?.mode} us=${(classifyNs + System.nanoTime() - lookupStart) / 1000}")
                     result
                 } ?: return@launch
                 val answer = library.personalize(selected, petName())
-                val file = withContext(Dispatchers.IO) {
-                    val target = File(context.cacheDir, "guide-${answer.id}.wav")
-                    // 同一问题连续到达时，已取消的后台拷贝不能覆盖正在播放的文件。
-                    val tmp = File.createTempFile("guide", ".wav", context.cacheDir)
-                    try {
-                        context.assets.open("guide/${answer.id}.wav").use { input ->
-                            tmp.outputStream().use { input.copyTo(it) }
-                        }
-                        check(tmp.renameTo(target))
-                    } finally {
-                        tmp.delete()
-                    }
-                    target
-                }
-                val head = bird?.takeIf { birdRequested }?.headM()
-                if (head != null && quietSeconds > 0f) return@launch
-                guideSpeaking = true
-                Log.i(TAG_BIRD, "BIRD-GUIDE: ${answer.id} route=${if (head == null) "global" else "head"}")
-                withTimeout(12_000) {
-                    if (head == null) {
-                        val player = MediaPlayer()
-                        try {
-                            player.setDataSource(file.absolutePath)
-                            player.setVolume(1f, 1f)
-                            val done = kotlinx.coroutines.CompletableDeferred<Unit>()
-                            player.setOnCompletionListener { done.complete(Unit) }
-                            player.setOnErrorListener { _, what, extra ->
-                                done.completeExceptionally(IllegalStateException("MediaPlayer $what/$extra"))
-                                true
-                            }
-                            player.setOnPreparedListener {
-                                if (done.isActive) runCatching { it.start() }.onFailure(done::completeExceptionally)
-                            }
-                            player.prepareAsync()
-                            try { done.await() } finally { done.cancel() }
-                        } finally {
-                            player.release()
-                        }
-                    } else {
-                        message = answer.text
-                        messageSeconds = CompanionBubbleText.SHOW_SECONDS
-                        bubble?.show(answer.text)
-                        try {
-                            val player = voice.playGuide(file, head)
-                            do { delay(80) } while (!player.isCompleted())
-                        } finally {
-                            voice.stopGuide()
-                        }
-                    }
-                }
-                Log.i(TAG_BIRD, "BIRD-GUIDE: 播完 ${answer.id}")
+                if (!answer.id.startsWith("chat") && answer.id != "astronomy" && explain(answer)) return@launch
+                playGuideClip("guide", answer.id, answer.text)
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 Log.w(TAG_BIRD, "BIRD-GUIDE: 播放超时")
             } catch (e: CancellationException) {

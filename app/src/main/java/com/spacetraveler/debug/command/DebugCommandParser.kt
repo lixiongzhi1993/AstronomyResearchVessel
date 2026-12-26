@@ -152,6 +152,7 @@ object DebugCommandParser {
           cabin hand off           关闭调试手（回到真实手部数据）
           bird [status]            宠物蜂鸟读数（在场 / 任务 / 饥饿 / 花 / 手势 / 声音）
           bird summon|off          召唤 / 收起蜂鸟（与商城「取出 / 收起」同一条路）
+          bird tutorial status|focus|next|repeat|skip   T-TEST 读取首用或操作可见讲解
           bird say <一句话>        走语音指令同一个解析器（例：bird say 啾啾，过来）
           bird mic [on|off|status] 真机语音输入（PICO PPS 平台服务，需 pvr.app.id）开关 / 读数
           bird mic engine pps|system 切 STT 通道（默认 PPS；system 是本机必失败的系统识别）
@@ -2757,7 +2758,7 @@ object DebugCommandParser {
             ?: return DebugCommandParseResult.Rejected(
                 "bird 需要动作：summon / off / status / say / flower / perch / hunger / snd",
             )
-        val known = setOf("summon", "off", "dismiss", "status", "say", "flower", "perch", "hunger", "snd", "bloom", "mic")
+        val known = setOf("summon", "off", "dismiss", "status", "say", "flower", "perch", "hunger", "snd", "bloom", "mic", "tutorial")
         if (action !in known) {
             return DebugCommandParseResult.Rejected(
                 "不认识的 bird 动作「$action」（支持 ${known.joinToString(" / ")}）",

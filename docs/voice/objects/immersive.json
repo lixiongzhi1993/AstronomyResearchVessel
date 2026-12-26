@@ -1,0 +1,64 @@
+{
+  "object": "沉浸式星图",
+  "sources": [
+    "docs/design/immersive-star-map.md",
+    "docs/changes/2026-12-16-chart-selection-menu.md",
+    "app/src/main/java/com/spacetraveler/starmap/immersive/ImmersiveGrabRouter.kt"
+  ],
+  "instructions": "物品栏取出，松手移动默认手，再掐捏放下。捏亮点或行星系内的球体，黄圈旁菜单用手眼点击。仅讲沉浸式星图。",
+  "clips": [
+    {
+      "id": "chartuse",
+      "answer": "走近沉浸式星图，捏选亮点，再看菜单捏一下展开。",
+      "questions": [
+        "星图怎么用",
+        "怎么使用星图",
+        "沉浸式星图怎么操作",
+        "怎么操作星图",
+        "三维星图怎么用",
+        "眼前的立方体是什么",
+        "沉浸星图怎么用",
+        "如何使用沉浸式星图"
+      ]
+    },
+    {
+      "id": "chartselect",
+      "answer": "捏亮点选目标。进入行星系后，直接捏星球。",
+      "questions": [
+        "怎么选中星图里的星球",
+        "怎么在星图选目标",
+        "行星系怎么选择行星",
+        "怎么捏选星球"
+      ]
+    },
+    {
+      "id": "chartmenu",
+      "answer": "看向黄圈旁的菜单，捏一下展开或创建航点。",
+      "questions": [
+        "星图菜单怎么用",
+        "怎么展开星图",
+        "星图怎么创建航点",
+        "星图的黄圈是什么"
+      ]
+    },
+    {
+      "id": "chartmove",
+      "answer": "抓住空白处拖动整张星图，当前选择也会取消。",
+      "questions": [
+        "星图怎么平移",
+        "怎么拖动整个星图",
+        "怎么取消星图选中"
+      ]
+    },
+    {
+      "id": "chartmoon",
+      "answer": "绕着行星的淡红色小圈，是卫星的轨道。",
+      "questions": [
+        "星图的小红圈是什么",
+        "卫星的轨道是什么颜色",
+        "怎么在星图里找卫星",
+        "星图里的淡红色线是什么"
+      ]
+    }
+  ]
+}

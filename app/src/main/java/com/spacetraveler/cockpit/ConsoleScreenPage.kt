@@ -1,5 +1,6 @@
 package com.spacetraveler.cockpit
 
+import com.spacetraveler.universe.MoonDiagram
 import kotlin.math.sqrt
 
 /**
@@ -55,6 +56,8 @@ data class ConsoleNavBody(
     val angleRadians: Float,
     val selected: Boolean,
     val isCenter: Boolean = false,
+    /** 母行星图标旁的卫星槽位。 */
+    val moon: MoonDiagram? = null,
 )
 
 /**

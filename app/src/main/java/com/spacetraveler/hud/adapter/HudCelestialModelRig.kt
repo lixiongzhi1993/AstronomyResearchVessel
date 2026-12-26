@@ -20,6 +20,7 @@ import com.spacetraveler.hud.HudCelestialPage
 import com.spacetraveler.hud.HudGalaxyVisual
 import com.spacetraveler.hud.HudPanelPose
 import com.spacetraveler.hud.HudSystemDiagramLayout
+import com.spacetraveler.universe.MoonDiagram
 import com.spacetraveler.platform.quatFromBasis
 import com.spacetraveler.platform.toVector3
 import kotlin.math.cos
@@ -161,7 +162,7 @@ class HudCelestialModelRig private constructor(
         if (page.mode == HudCelestialMode.SYSTEM) {
             page.bodies.forEach { body ->
                 append(body.isCenter).append(',').append(body.orbitFraction).append(',')
-                append(body.azimuthDegrees).append(',').append(body.tintArgb).append(';')
+                append(body.azimuthDegrees).append(',').append(body.tintArgb).append(',').append(body.moon).append(';')
             }
         } else {
             append(page.name).append('|').append(page.visual.galaxy).append('|').append(page.visual.seed)
@@ -272,23 +273,25 @@ class HudCelestialModelRig private constructor(
         )
         val yellow = Color4(1f, 0.82f, 0.22f, 1f)
         page.bodies.forEachIndexed { index, body ->
-            val fraction = body.orbitFraction.coerceIn(0f, 1f)
-            val radius = if (body.isCenter) 0f else
-                HudSystemDiagramLayout.MIN_RADIUS_U +
-                    (HudSystemDiagramLayout.MAX_RADIUS_U - HudSystemDiagramLayout.MIN_RADIUS_U) * fraction
+            val origin = HudSystemDiagramLayout.originOf(body)
+            val point = HudSystemDiagramLayout.pointOf(body)
+            val size = if (body.moon == null) 1f else MoonDiagram.RADIUS_RATIO
             if (!markersOnly && !body.isCenter) soup.ring(
-                center = Vector3(0f, 0f, -0.004f),
-                radius = radius,
-                thickness = 0.0018f,
-                color = yellow.scaled(0.85f),
+                center = Vector3(
+                    origin.u - HudSystemDiagramLayout.CENTER_U,
+                    (HudSystemDiagramLayout.CENTER_V - origin.v) / HudSystemDiagramLayout.V_PER_U,
+                    -0.004f,
+                ),
+                radius = HudSystemDiagramLayout.radiusOf(body),
+                thickness = if (body.moon == null) 0.0018f else 0.0018f * MoonDiagram.WIDTH_RATIO,
+                color = if (body.moon == null) yellow.scaled(0.85f) else argbToColor4(MoonDiagram.ORBIT_ARGB),
             )
-            val radians = Math.toRadians(body.azimuthDegrees.toDouble())
-            val x = (cos(radians) * radius).toFloat()
-            val y = (sin(radians) * radius).toFloat()
+            val x = point.u - HudSystemDiagramLayout.CENTER_U
+            val y = (HudSystemDiagramLayout.CENTER_V - point.v) / HudSystemDiagramLayout.V_PER_U
             val tint = argbToColor4(body.tintArgb)
             if (!markersOnly && !body.isCenter) soup.sphere(
                 center = Vector3(x, y, 0.006f),
-                radius = BODY_RADIUS_UNITS,
+                radius = BODY_RADIUS_UNITS * size,
                 tint = tint,
                 bands = 0f,
                 seed = body.name.hashCode().toLong(),
@@ -301,7 +304,7 @@ class HudCelestialModelRig private constructor(
             } ?: return@forEachIndexed
             soup.ring(
                 center = Vector3(x, y, 0.012f),
-                radius = if (body.isCenter) 0.032f else BODY_RADIUS_UNITS * 1.9f,
+                radius = if (body.isCenter) 0.032f else BODY_RADIUS_UNITS * 1.9f * size,
                 thickness = 0.0016f,
                 color = ringColor,
             )

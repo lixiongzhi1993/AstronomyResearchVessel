@@ -78,6 +78,8 @@ data class ImmersivePreviewOrbit(
     val thickness: Float,
     val u: Vec3 = Vec3.RIGHT,
     val v: Vec3 = Vec3.UP,
+    /** 与轨道球同一预览尺度的圆心。 */
+    val center: Vec3 = Vec3.ZERO,
 )
 
 /**

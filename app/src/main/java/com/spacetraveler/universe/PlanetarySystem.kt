@@ -150,10 +150,10 @@ data class Planet(
  *
  * ## 种子的派生
  *
- * `celestialBodySeedOf("moon/<母行星名>/<卫星名>")`（见 ADR-0018 §2.1）。
+ * 地形沿用 `celestialBodySeedOf("<系统>/moon/<卫星名>")`，卫星分布另用母行星路径（见 [MoonModel]）。
  * **不复用** `name.hashCode()`：新天体一律走可跨语言复算的路径派生。
  *
- * @param name 显示名，同时是 `WarpTarget.id`（必须全局唯一，`月球`）
+ * @param name 原始名，兼作 `WarpTarget.id`。显示名由 [VirtualDesignation] 派生。
  * @param parentName 母行星名（必须是同系统里某颗 `Planet.name`）
  * @param orbitRadiusAu 绕母行星的轨道半长轴（AU）。月球 = 384 400 km = 0.00257 AU
  * @param radiusEarth 平均半径（地球半径）
@@ -174,6 +174,8 @@ data class Moon(
     val surfaceGravityG: Double,
     val equilibriumTemperatureK: Double,
     val surface: SurfaceIdentity? = null,
+    /** 原始目录字段，纯程序生成时为空。 */
+    val catalog: MoonData? = null,
 ) {
     /** 一行说明，例如 `卫星 0.27 R⊕ · 0.0026 AU · 27 d`。 */
     fun describe(): String =
@@ -302,8 +304,7 @@ data class PlanetarySystem(
     /**
      * 卫星（绕 [planets] 里某颗行星转）。
      *
-     * 默认空：**程序化生成器不产卫星**（与"生成器只产到行星一级"的既有口径一致），
-     * 目前只有手写 / 真实数据来源会填（太阳系 = 月球）。
+     * 目录与程序生成都由 MoonModel 补全，默认空也合法。
      *
      * 顺序约定：**按 [Moon.parentName] 在 [planets] 里的位置、再按轨道半径升序**。
      * 消费方（`SystemSkyFromCruise.moonCentersLocalAu` / `SystemBodyTargets`）
@@ -329,6 +330,9 @@ data class PlanetarySystem(
      */
     val virtual: Boolean = false,
 ) {
+    /** 同一系统所有缩略图共用，未展开星图的航行帧无需建立。 */
+    val moonDiagrams: Map<String, MoonDiagram> by lazy { MoonDiagram.of(this) }
+
     /** 母星光度（太阳光度），由质量–光度关系派生。 */
     val starLuminositySolar: Double get() = StellarModel.luminositySolar(starMassSolar)
 
@@ -541,7 +545,9 @@ object PlanetarySystemGenerator {
             centerKind = centerKind,
             // 生成器产出的一律没有观测数据（见 VirtualDesignation 的类注释）。
             virtual = true,
-        )
+        ).let { system ->
+            system.copy(moons = MoonModel.forSystem(system, seed))
+        }
     }
 
     /**

@@ -52,6 +52,8 @@ data class ImmersiveStructure(
     /** 行星系的真实轨道面与天体类型，中心星及不稳定轨道同样携带外观。 */
     val body: ImmersiveBody? = null,
     val flightTarget: com.spacetraveler.universe.WarpTarget? = null,
+    /** 局部轨道圆心（m）。卫星填写母行星中心，其余天体绕本层原点。 */
+    val moonOrbitCenterM: Vec3? = null,
 ) {
 
     /**

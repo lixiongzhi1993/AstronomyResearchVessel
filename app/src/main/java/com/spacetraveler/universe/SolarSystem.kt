@@ -83,36 +83,9 @@ object SolarSystem {
             starTemperatureK = SUN_EFFECTIVE_TEMPERATURE_K,
             planets = PLANET_SEEDS.map { seed -> seed.toPlanet() },
             centerKind = SystemCenterKind.STAR,
-            moons = MOON_SEEDS.map { seed -> seed.toMoon() },
-        )
-
-    /**
-     * 卫星的观测值（目前只有月球）。
-     *
-     * | 项 | 值 | 说明 |
-     * | --- | --- | --- |
-     * | 轨道半长轴 | 384 400 km = 0.00257 AU | 地月平均距离 |
-     * | 平均半径 | 1737.4 km = 0.2727 R⊕ | |
-     * | 质量 | 7.342×10²² kg = 0.01230 M⊕ | 地月质量比 1:81.3 |
-     * | 几何反照率 | 0.136 | 满月的"亮"是相位效应，不是高反照率 |
-     * | 公转周期 | 27.32 d | 恒星月（不是 29.53 d 的朔望月） |
-     *
-     * 反照率取几何反照率而非邦德反照率（0.11），与 [PLANET_SEEDS] 同一口径。
-     */
-    private val MOON_SEEDS: List<MoonSeed> =
-        listOf(
-            MoonSeed(
-                catalogKey = "earth/luna",
-                style = SurfaceStyle.R2,
-                name = "月球",
-                parentName = "地球",
-                orbitRadiusAu = 384_400.0 / 149_597_870.7,
-                radiusEarth = 1737.4 / 6371.0,
-                massEarth = 0.01230,
-                albedo = 0.136,
-                orbitalPeriodDays = 27.32,
-            ),
-        )
+        ).let { system ->
+            system.copy(moons = MoonModel.forSystem(system, 0L, SolarMoonCatalog.byParent))
+        }
 
     /**
      * 一颗行星的**输入量**（只写观测值，派生量不写在这里）。
@@ -164,63 +137,6 @@ object SolarSystem {
                         starMassSolar = 1f,
                     ),
             )
-    }
-
-    /**
-     * 一颗卫星的**输入量**（只写观测值，派生量不写在这里）。
-     *
-     * @param name 中文名，同时是 `WarpTarget.id`（必须全局唯一）
-     * @param parentName 母行星名（必须是 [PLANET_SEEDS] 里的一颗）
-     * @param orbitRadiusAu 绕母行星的轨道半长轴（AU）
-     * @param radiusEarth 平均半径（地球半径）
-     * @param massEarth 质量（地球质量）
-     * @param albedo 几何反照率（0–1）
-     * @param orbitalPeriodDays 绕母行星的公转周期（天）
-     */
-    private data class MoonSeed(
-        val catalogKey: String,
-        val style: SurfaceStyle,
-        val name: String,
-        val parentName: String,
-        val orbitRadiusAu: Double,
-        val radiusEarth: Double,
-        val massEarth: Double,
-        val albedo: Double,
-        val orbitalPeriodDays: Double,
-    ) {
-        /**
-         * 摊成 [Moon]：重力与平衡温度走与行星**同一套** `PlanetModel` 公式。
-         *
-         * 平衡温度按"卫星看不出母行星遮挡"的简化算（把母行星当不存在、只按日距）：
-         * 月球算出来约 270 K，与"月球白天 390 K / 夜间 100 K 的平均量级"一致；
-         * 真实地月系统里卫星的一半时间在被母行星遮挡的阴影里，本项目没有时间演化。
-         */
-        fun toMoon(): Moon =
-            Moon(
-                surface = PlanetSurfaceRules.catalog("$ID/moon/$catalogKey", style, celestialBodySeedOf("$ID/moon/$name")),
-                name = name,
-                parentName = parentName,
-                orbitRadiusAu = orbitRadiusAu,
-                radiusEarth = radiusEarth,
-                massEarth = massEarth,
-                albedo = albedo,
-                orbitalPeriodDays = orbitalPeriodDays,
-                surfaceGravityG = PlanetModel.surfaceGravityG(massEarth, radiusEarth),
-                equilibriumTemperatureK =
-                    PlanetModel.equilibriumTemperatureK(
-                        starTemperatureK = SUN_EFFECTIVE_TEMPERATURE_K,
-                        starRadiusSolar = 1.0,
-                        semiMajorAxisAu = parentSemiMajorAxisAu,
-                        albedo = albedo,
-                    ),
-            )
-
-        /** 母行星的半长轴（AU）：卫星的日距等于它（近似，忽略卫星自身偏移）。 */
-        private val parentSemiMajorAxisAu: Double
-            get() =
-                PLANET_SEEDS.firstOrNull { it.name == parentName }
-                    ?.semiMajorAxisAu
-                    ?: error("卫星 $name 的母行星 $parentName 不在 PLANET_SEEDS 里")
     }
 
     /** 太阳有效温度（K）。G2V 的公开值，`StarClass.G` 的典型值也是 5700 K。 */

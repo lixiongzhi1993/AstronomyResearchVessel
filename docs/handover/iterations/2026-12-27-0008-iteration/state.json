@@ -1,0 +1,159 @@
+{
+  "version": 1,
+  "run_id": "2026-12-27-0008-iteration",
+  "goal": "卫星系统与分段发现式教程，串行开发，每阶段先模拟器验收再转段",
+  "created_at": "2026-12-27 00:08:56",
+  "updated_at": "2026-12-27 03:58:00",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "调研天文资料、审计全部行星呈现入口和生成管线",
+      "priority": "P1",
+      "acceptance": "明确现行显示入口、闲置边界、资料来源与兜底规则",
+      "status": "done",
+      "evidence": "research-1-topic.md，显示入口和资料表审计",
+      "created_at": "2026-12-27 00:08:56",
+      "updated_at": "2026-12-27 03:57:59"
+    },
+    {
+      "id": "T2",
+      "title": "实现可溯源卫星生成、轨道与模型，验收太空和各示意图",
+      "priority": "P1",
+      "acceptance": "生成与比例单测，debug 模拟器验证母星随动、太空与示意入口后总结",
+      "status": "done",
+      "evidence": "docs/changes/2026-12-27-moons.md，独立模拟器回执和三组连拍，单测零失败",
+      "created_at": "2026-12-27 00:08:56",
+      "updated_at": "2026-12-27 03:58:00"
+    },
+    {
+      "id": "T3",
+      "title": "审计教学触发、存档、物体问答、动效和语音入口",
+      "priority": "P3",
+      "acceptance": "梳理事件与教程内容表、存档和语音路径",
+      "status": "done",
+      "evidence": "docs/plans/2026-12-27-moons-and-tutorial.md 第二阶段课程表。已校对 GrabCatalog、HeldRecord、HUD、星图选择与飞行存档。",
+      "created_at": "2026-12-27 00:08:56",
+      "updated_at": "2026-12-27 03:58:00"
+    },
+    {
+      "id": "T4",
+      "title": "完成分段教程、首用和蜂鸟问答及演示音频，模拟器验收",
+      "priority": "P3",
+      "acceptance": "单测及模拟器验证勾选重启、未勾选首用记忆、问答及演示控制",
+      "status": "done",
+      "evidence": "开发包 discovery5.log 构建通过，7465 项单测含 1 既有跳过、零失败。PICO 模拟器两份独立数据验证，见 docs/changes/2026-12-27-discovery-tutorial.md 与 artifacts/moons-tutorial/checkedV5-test.log、fresh-first-state.txt、fresh2-after.log、unchecked1-progress.txt、hud4-eyes.log、checked5-complete.log、receipts.txt，录音 --check 通过。",
+      "created_at": "2026-12-27 00:08:56",
+      "updated_at": "2026-12-27 03:58:00"
+    },
+    {
+      "id": "T5",
+      "title": "维护索引、核对证据和阶段交付",
+      "priority": "P2",
+      "acceptance": "索引与账本校验通过，阶段结果可追溯",
+      "status": "done",
+      "evidence": "docs/testing/moons-tutorial-1227/report.md 汇总两阶段模拟器结果与版本边界。artifacts/moons-tutorial/review.html 含 17 项，收尾复核 126 处本地引用均可访问。最终单元测试 7464 通过、1 既有跳过、0 失败。artifacts/moons-tutorial/index-check.log、final-evidence.log、qa-final-guide.log、qa-final-script.log 全部通过。",
+      "created_at": "2026-12-27 00:08:56",
+      "updated_at": "2026-12-27 03:58:00"
+    }
+  ],
+  "blockers": [],
+  "research": [
+    {
+      "id": "R1",
+      "file": "research-1-topic.md",
+      "topic": "卫星目录与生成及显示入口",
+      "task": "T1",
+      "created_at": "2026-12-27 00:10:46"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "file": "ctx-01.md",
+      "title": "卫星设计审计",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-27 00:13:06"
+    },
+    {
+      "id": "C2",
+      "file": "ctx-02.md",
+      "title": "卫星生成",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-27 00:23:08"
+    },
+    {
+      "id": "C3",
+      "file": "ctx-03.md",
+      "title": "卫星视图接线和全量单测",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-27 00:39:26"
+    },
+    {
+      "id": "C4",
+      "file": "ctx-04.md",
+      "title": "第一阶段模拟器通过转教程",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-27 00:57:09"
+    },
+    {
+      "id": "C5",
+      "file": "ctx-05.md",
+      "title": "教学入口与语料已核对，开始接入实际动作",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-27 01:17:31"
+    },
+    {
+      "id": "C6",
+      "file": "ctx-06.md",
+      "title": "初版座舱教学模拟器验证，转入边界修正",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-27 01:54:02"
+    },
+    {
+      "id": "C7",
+      "file": "ctx-07.md",
+      "title": "发现教程跨启动和首次写入已跑通，补查无历史记录新档",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-27 02:27:19"
+    },
+    {
+      "id": "C8",
+      "file": "ctx-08.md",
+      "title": "新档关闭开关验证完成，按正式四屏修订遗留语料",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-27 02:44:19"
+    },
+    {
+      "id": "C9",
+      "file": "ctx-09.md",
+      "title": "两阶段已按序完成模拟器验证，转入 T5",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-27 03:27:15"
+    },
+    {
+      "id": "C10",
+      "file": "ctx-10.md",
+      "title": "两阶段验证完成，补齐变更索引",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-27 03:52:40"
+    },
+    {
+      "id": "C11",
+      "file": "ctx-11.md",
+      "title": "交付前复核",
+      "reason": "pre-final",
+      "tokens_est": null,
+      "created_at": "2026-12-27 03:57:37"
+    }
+  ]
+}

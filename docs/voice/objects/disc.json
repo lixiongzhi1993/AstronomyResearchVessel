@@ -4,7 +4,8 @@
     "app/src/main/res/values/strings.xml",
     "app/src/main/java/com/spacetraveler/musicbox/record/RecordLimits.kt",
     "app/src/main/java/com/spacetraveler/musicbox/ui/MusicBoxAppScreen.kt",
-    "docs/design/celestial-music-box.md"
+    "docs/design/celestial-music-box.md",
+    "app/src/main/java/com/spacetraveler/musicbox/grab/HeldRecord.kt", "app/src/main/java/com/spacetraveler/musicbox/adapter/MusicBoxSystem.kt"
   ],
   "clips": [
     {
@@ -183,10 +184,10 @@
     },
     {
       "id": "discreturn",
-      "answer": "在边界外握住取出的唱片，放回平板全息槽。",
+      "answer": "握住唱片，移到离平板中心三十厘米内再松手。",
       "questions": [
         "取出的唱片怎么放回平板",
-        "边界外的唱片怎么拿回来"
+        "边界外的唱片怎么拿回来", "怎么收起天体唱片", "天体唱片怎么收起来", "怎么收回唱片", "轨道上的唱片怎么放回去", "唱片球怎么收起来", "如何把唱片还给平板", "怎么把天体唱片收进平板"
       ]
     },
     {
@@ -212,7 +213,8 @@
         "为什么唱片是图片",
         "天体唱片文件有什么内容"
       ]
-    }
+    },
+    {"id": "seedisc", "answer": "这是天体唱片。在唱片机上捏选它，再拖铃铛听歌。", "questions": ["唱片球有什么用", "天体唱片球怎么用"]}
   ],
-  "instructions": "天体唱片编辑。先收藏天体，添加本机音乐，再生成并手动上轨。"
+  "instructions": "选收藏天体，加本机音乐生成唱片。握住唱片，在平板中心三十厘米内松手优先收回，不用打开编辑页。圈内上轨，仅拿近不松手不结算。"
 }

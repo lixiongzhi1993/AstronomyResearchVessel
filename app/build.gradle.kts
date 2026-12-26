@@ -139,8 +139,8 @@ android {
         applicationId = "com.spacetraveler"
         minSdk = 35
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.0.2"
+        versionCode = 15
+        versionName = "1.0.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }

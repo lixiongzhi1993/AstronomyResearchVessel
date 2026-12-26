@@ -1,27 +1,17 @@
 package com.spacetraveler.tutorial
 
-/** 物体和台词各有自己的生命周期。同一件物体换台词时不重置握持。 */
+/** 这里只放每次勾选开场都需要的动作。设备说明由座舱里的实际使用事件触发。 */
 internal enum class Lesson(val title: String) {
-    WELCOME("欢迎登船"), WINDOW("舷窗"), ANCHOR("空间锚点"),
-    LOCATION("左上 · 位置与航线"), CELESTIAL("左下 · 天文结构"),
-    FLIGHT("右上 · 载具状态"), INVENTORY("右下 · 物品栏"),
-    TABLET("平板电脑"), CHART("沉浸式星图"),
-    THROTTLE("速度推杆"), STICK("飞行摇杆"), CONSOLE("中央仪表台"), FINISH("准备出发"),
+    HANDS("抓握与掐捏"), WINDOW("吸附舷窗"), COCKPIT("操纵与搬动"),
+    ANCHOR("静止调姿"), INTERFACE("手眼操作"),
 }
 
 internal enum class Cue(val lesson: Lesson) {
-    WELCOME(Lesson.WELCOME),
-    NEAR(Lesson.WINDOW), FAR(Lesson.WINDOW), MOVE(Lesson.WINDOW), RELEASE(Lesson.WINDOW),
-    WALL(Lesson.WINDOW), SKY(Lesson.WINDOW), SCAN(Lesson.WINDOW), EMPTY(Lesson.WINDOW),
-    NEWWINDOW(Lesson.WINDOW), INTRODUCE(Lesson.WINDOW),
-    ANCHOR(Lesson.ANCHOR), SIGHT(Lesson.ANCHOR), SHOWANCHOR(Lesson.ANCHOR), HOLD(Lesson.ANCHOR), TURN(Lesson.ANCHOR),
-    HUDOPEN(Lesson.LOCATION), LOCATION(Lesson.LOCATION), CELESTIAL(Lesson.CELESTIAL),
-    FLIGHT(Lesson.FLIGHT), INVENTORY(Lesson.INVENTORY),
-    GETTABLET(Lesson.TABLET), TABLET(Lesson.TABLET),
-    GETCHART(Lesson.CHART), PLACECHART(Lesson.CHART), CHART(Lesson.CHART),
-    GEAR(Lesson.THROTTLE),
-    THROTTLE(Lesson.THROTTLE), STICK(Lesson.STICK), CONSOLE(Lesson.CONSOLE),
-    FINISH(Lesson.FINISH);
+    WELCOME(Lesson.HANDS), GRIP(Lesson.HANDS), PINCH(Lesson.HANDS),
+    NEAR(Lesson.WINDOW), FAR(Lesson.WINDOW), MOVE(Lesson.WINDOW), RELEASE(Lesson.WINDOW), WALL(Lesson.WINDOW),
+    INSTANT(Lesson.COCKPIT), RELOCATE(Lesson.COCKPIT), MOVECONSOLE(Lesson.COCKPIT),
+    INTRODUCE(Lesson.ANCHOR), HOLD(Lesson.ANCHOR), TURN(Lesson.ANCHOR),
+    INTERFACE(Lesson.INTERFACE), FINISH(Lesson.INTERFACE);
 
     val key get() = name.lowercase()
     val windowPractice get() = this in NEAR..RELEASE
@@ -35,6 +25,8 @@ internal class TutorialLesson {
         private set
     var skipped = false
         private set
+    var demonstrated = false
+        private set
 
     fun exit() {
         skipped = true
@@ -42,33 +34,40 @@ internal class TutorialLesson {
     }
 
     fun nextChapter() {
+        if (finished) return
         val next = Cue.entries.firstOrNull { it.lesson > cue.lesson }
         if (next == null) finished = true else cue = next
+        demonstrated = false
     }
 
     fun resetGrip() {
-        if (cue == Cue.RELEASE) cue = Cue.MOVE
+        if (cue == Cue.RELEASE && !demonstrated) cue = Cue.MOVE
     }
 
-    /** 移动后立即讲松手。提前松手也保留这句，播完才讲吸附原理。 */
-    fun advance(spoken: Boolean, practice: TutorialPractice, hasScan: Boolean) {
+    /** 没有开始练习时允许看完示范继续。绝不模拟玩家输入或提交摆位。 */
+    fun advance(spoken: Boolean, practice: TutorialPractice, demoDone: Boolean) {
         if (finished) return
         if (cue == Cue.MOVE && practice.green) {
             cue = Cue.RELEASE
             return
         }
         if (!spoken) return
-        cue = when (cue) {
-            Cue.MOVE -> return
-            Cue.RELEASE -> if (practice.snapped) Cue.WALL else return
-            Cue.SKY -> if (hasScan) Cue.SCAN else Cue.EMPTY
-            Cue.SCAN, Cue.EMPTY -> Cue.NEWWINDOW
-            Cue.TURN -> if (practice.turnedAndReleased) Cue.HUDOPEN else return
+        when (cue) {
+            Cue.MOVE, Cue.TURN -> {
+                if (!practice.turnedAndReleased) {
+                    if (!demoDone || practice.held || practice.progress > 0f) return
+                    demonstrated = true
+                }
+            }
+            Cue.RELEASE -> if (!practice.snapped && !demonstrated) return
             Cue.FINISH -> {
                 finished = true
                 return
             }
-            else -> Cue.entries[cue.ordinal + 1]
+            else -> Unit
         }
+        val next = Cue.entries[cue.ordinal + 1]
+        if (cue.lesson != next.lesson) demonstrated = false
+        cue = next
     }
 }

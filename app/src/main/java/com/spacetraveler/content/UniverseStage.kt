@@ -92,6 +92,8 @@ import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.FrameSectionRecorder
 import com.spacetraveler.platform.TextureBinding
 import com.spacetraveler.platform.toVector3
+import com.spacetraveler.tutorial.LESSON_PANEL
+import com.spacetraveler.tutorial.registerLessonPanel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.Lifecycle
@@ -397,7 +399,11 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
             if (event == Lifecycle.Event.ON_STOP) opening?.music?.setForeground(false)
             if (event == Lifecycle.Event.ON_PAUSE) opening?.pauseTutorial(editor)
             if (event == Lifecycle.Event.ON_RESUME) opening?.resumeTutorial()
-            if (event == Lifecycle.Event.ON_PAUSE) editor.saveOnPause()
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                editor.lessons.pause()
+                editor.saveOnPause()
+            }
+            if (event == Lifecycle.Event.ON_RESUME) editor.lessons.resume()
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -529,7 +535,10 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
                 // 首次恢复存档可能就在行星旁，等到世界第一次更新才排队已来不及。
                 if (!hadFlight && com.spacetraveler.porthole.SKY_DISC_PLANETS_ENABLED) editor.stageDiscs.advance()
                 opening?.tick(editor, deltaSeconds)
-                if (opening == null || opening.finished) editor.drainDebugCommands()
+                if (opening == null || opening.finished) {
+                    editor.drainDebugCommands()
+                    editor.lessons.tick(deltaSeconds)
+                }
                 // 房间扫描自愈：**必须在这里**（而不是 `advanceFlight` 里）。
                 // 无墙时 `flight == null`，`advanceFlight` 整段不跑，而"无墙 → 没有飞行会话"
                 // 正是要自愈的那个状态（BUG-0313：HUD / 手部 / 平板抓握全部停摆）。
@@ -643,6 +652,7 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
             }
             // 设置平板要**每次重组都登记**（平台按 key 覆盖旧面板，不登记会一起销毁）
             editor.registerPanel(this)
+            registerLessonPanel(editor.lessons)
             if (opening != null && !opening.finished) registerLaunchPanel(opening)
         },
         // 这个参数是 initial（suspend）：只执行一次
@@ -734,6 +744,7 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
             // 舷窗编辑系统：把场景容器与面板实体交给组合根（面板可能还没登记，后面补）
             val bind = {
                 editor.bindContent(content, attachments.entity(SETTINGS_TABLET_KEY))
+                editor.lessons.bind(content, attachments.entity(LESSON_PANEL), opening?.startTutorial)
                 // 星图控制面板必须挂到**能渲染的实体**（背板）下才画得出来，所以它的实体单独交给
                 // 星图组合根。只登记内容不挂实体时，面板在空间里是透明的（`TabletAttachmentProbe` 实测）
                 editor.bindStarMapPanel(attachments.entity(STAR_MAP_PANEL_KEY))
