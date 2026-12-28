@@ -528,7 +528,9 @@ internal class GalaxyBandPose {
         yaw = yawRadians
         val normal = if (axis.lengthSquared() < BAND_YAW_AXIS_EPSILON_SQUARED) Vec3.UP else axis.normalized()
         bandToSky = FlightQuat.fromAxisAngle(normal, yaw) * disk
-        starsToSky = bandToSky * com.spacetraveler.universe.GalaxySkyPlacement.equatorialToLocal
+        // SkyStarPlacement 是同一星系的远方恒星方向场。盘内位置只改变弥散光的视线，
+        // 不应把整片远星绕银极转动。两层仍使用同一盘面法线。
+        starsToSky = (disk * com.spacetraveler.universe.GalaxySkyPlacement.equatorialToLocal).normalized()
         return true
     }
 }

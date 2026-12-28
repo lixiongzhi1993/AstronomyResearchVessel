@@ -2704,14 +2704,15 @@ class PortholeSpace internal constructor(
         poleAxisSky: Vec3 = Vec3.UP,
         diskOrientation: FlightQuat = FlightQuat.IDENTITY,
     ): Boolean {
+        val previousStars = galaxyBand.starsToSky
         if (!galaxyBand.update(yawRadians, poleAxisSky, diskOrientation)) return false
         // 单独更新带和程序星点，避免为每次偏航再走一次全场景更新。
         val rotation = groundSkyRotation ?: skyRotation ?: return true
         val sphere = (rotation * galaxyBand.bandToSky).toSdkQuat()
-        val stars = (rotation * galaxyBand.starsToSky).toSdkQuat()
+        val stars = if (previousStars == galaxyBand.starsToSky) null else (rotation * galaxyBand.starsToSky).toSdkQuat()
         worldRigs.forEach { rig ->
             applyRotation(rig.sphere, sphere)
-            rig.proceduralStarPoints?.let { applyRotation(it, stars) }
+            if (stars != null) rig.proceduralStarPoints?.let { applyRotation(it, stars) }
         }
         return true
     }
@@ -3523,7 +3524,10 @@ class PortholeSpace internal constructor(
         proceduralStarGalaxyId = galaxyId
         // 无论开关还是换星系，旧内容都得先下架：网格按星系内容烘，不能复用
         detachProceduralStarPoints()
-        sharedProceduralStarMesh?.let { closeQuietly(it, "程序化星点网格") }
+        sharedProceduralStarMesh?.let {
+            skyLens.forget(it)
+            closeQuietly(it, "程序化星点网格")
+        }
         sharedProceduralStarMesh = null
         skyPreload.clear(SharedSkyLayer.PROCEDURAL_STARS)
         requestedSharedLayers.remove(SharedSkyLayer.PROCEDURAL_STARS)
@@ -7574,7 +7578,7 @@ class PortholeSpace internal constructor(
         }
         skyLens.update(
             skyBodies.firstOrNull(), skySphereMesh, sharedStarPointMesh, sharedStarHaloMesh,
-            sharedStarPointLightMesh, sharedProceduralStarMesh, sharedDeepSkyMesh,
+            sharedStarPointLightMesh, sharedProceduralStarMesh, sharedDeepSkyMesh, galaxyBand,
         )
     }
 
@@ -8875,7 +8879,10 @@ class PortholeSpace internal constructor(
         sharedStarHaloMesh?.let { closeQuietly(it, "晕圈网格") }
         sharedDeepSkyMesh?.let { closeQuietly(it, "深空网格") }
         sharedStarPointLightMesh?.let { closeQuietly(it, "轻量星点网格") }
-        sharedProceduralStarMesh?.let { closeQuietly(it, "程序化星点网格") }
+        sharedProceduralStarMesh?.let {
+            skyLens.forget(it)
+            closeQuietly(it, "程序化星点网格")
+        }
         skyRigs.forEach { rig -> rig.dustMesh?.let { closeQuietly(it, "星尘网格") } }
         bodyImpostorMesh?.let { closeQuietly(it, "系统天体网格") }
         warpBeaconMesh?.let { closeQuietly(it, "跃迁信标网格") }

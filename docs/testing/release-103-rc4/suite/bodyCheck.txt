@@ -1,0 +1,7 @@
+BC0|干净入口，主窗状态与机位|restart;14;tablet stop;tablet hide;hud hide;porthole list;porthole side;room status;render tier;status
+BC1|同一主窗正对月球|porthole attach 1 front;porthole force room;moon 9;lever 0.5;tier sublight;tablet stop;nav face window;4;target find 月球;target lock 月球;target angle;status;scene objects;shot;route clear
+BC2|黑洞和致密天体|tablet hide;hud hide;bh;3;star 0.000002;lever 0.5;tier sublight;tablet stop;porthole force room;nav face window;face window body 0;8;render tiers;scene objects;porthole side;status;shot
+BC3|远距黑洞与背景|star 0.000040;lever 0.5;tier sublight;tablet stop;porthole force room;nav face window;face window body 0;9;render tiers;status;shot
+BC4|慢速逼近，采样星系盘|planet 24 2;tablet stop;tier auto;lever 0.5;3;nav face window;galaxy approach 0.25;17;status;scene objects;shot;galaxy approach off;sky follow status
+BC5|近地程序化天空故障回退|planet 10 2;tablet stop;lever 0.5;tier sublight;porthole force room;face window body 3;sky procedural;6;sky fail;12;sky follow status;porthole side;render tiers;status;shot
+BC6|重启，确认故障已清除|restart;13;tablet stop;porthole force auto;tier auto;tablet hide;hud hide;sky follow status;status;res

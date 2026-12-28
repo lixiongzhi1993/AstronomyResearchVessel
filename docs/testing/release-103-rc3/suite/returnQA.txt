@@ -1,0 +1,5 @@
+BACK01|保留太阳附近的飞船与窗|restart;15;status;porthole list;media open;14;media nav http://127.0.0.1:18953/page.html;9;media browser state
+BACK04|首次180度回舱|media webplay 180;6;media status;media back;16;media status;status;porthole list
+BACK05|原页再次180度回舱|media webplay 180;6;media status;media back;16;media status;status;porthole list
+BACK06|原页第三次180度回舱|media webplay 180;6;media status;media back;16;media status;status;porthole list
+BACK07|检查返回网页与关闭|media nav http://127.0.0.1:18953/page_plain.html;8;media browser state;media close;4;status

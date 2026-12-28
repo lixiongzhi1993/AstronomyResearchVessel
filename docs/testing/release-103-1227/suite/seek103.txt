@@ -1,0 +1,3 @@
+SEEK1|每半秒关键帧的网页样片，暂停后定位|media open;6;media nav http://127.0.0.1:18953/page_short.html;9;media browser state;media webplay 180;3;media pause;1;media status;media seek 0.5;2;media status;media play;2;media status;media back;7;media status
+SEEK2|同片播放中调整进度|media webplay 180;2;media status;media seek 0.6;2;media status;media pause;1;media status;media back;9;media status;media close;4;status
+SEEK3|长关键帧样片完整接管与进度重试|media open;9;media nav http://127.0.0.1:18953/page.html;18;media browser state;media webplay 180;3;media status;media pause;media seek 0.35;1;media status;media play;1;media status;media bar off;media pinch;1;media status;media pinch;media tap 0.67;media status;media back;12;media status;media close;status

@@ -177,19 +177,8 @@ object SystemSkyFromCruise {
         // 一律按 impostor 光点画 —— 这正是"伴生星"该有的样子。
         val companions =
             system.companions.mapIndexed { index, companion ->
-                // 与行星同一套"均匀扇格 + 抖动"的方位角：两颗伴星的方位差 ≥ 一半扇格，
-                // 不会出现"中子星与白矮星同一条视线"（BUG-0129 的成因是名称哈希取值）。
-                val azimuthRad =
-                    bodyAzimuthRadians(system.id, index, system.companions.size)
-                val a = companion.semiMajorAxisAu
-                val local =
-                    DoubleVec3(
-                        a * cos(azimuthRad),
-                        0.0,
-                        a * sin(azimuthRad),
-                    )
                 bodyAt(
-                    localPositionAu = local,
+                    localPositionAu = companionCenterLocalAuDouble(system, index),
                     shipLocalAu = shipLocal,
                     radiusAu = companion.radiusSolar * PlanetModel.SUN_RADIUS_IN_AU,
                     kind = centerKindToSkyBodyKind(companion.kind),
@@ -557,21 +546,16 @@ object SystemSkyFromCruise {
     fun companionAzimuthRadians(systemId: String, index: Int, count: Int): Double =
         bodyAzimuthRadians(systemId, index, count)
 
-    /**
-     * 伴生致密天体在系内局部坐标的中心位置（AU，**双精度**；黄道面 y=0）。
-     *
-     * 与 [companionAzimuthRadians] 同一套方位角，供将来近域逼停 / 轨道线复用；
-     * 渲染侧（[bodiesOf]）用的是它的 Float 投影（伴生天体只作光点，误差无碍）。
-     *
-     * @param system 行星系
-     * @return 与 [PlanetarySystem.companions] 等长的双精度局部位置列表
-     */
+    /** 伴星的系内局部中心（AU）。天球投影、测距和法线都按稳定的伴星下标计算。 */
+    fun companionCenterLocalAuDouble(system: PlanetarySystem, index: Int): DoubleVec3 {
+        val azimuth = companionAzimuthRadians(system.id, index, system.companions.size)
+        val radius = system.companions[index].semiMajorAxisAu
+        return DoubleVec3(radius * cos(azimuth), 0.0, radius * sin(azimuth))
+    }
+
+    /** 按 [PlanetarySystem.companions] 的次序返回伴星局部中心（AU）。 */
     fun companionCentersLocalAuDouble(system: PlanetarySystem): List<DoubleVec3> =
-        system.companions.mapIndexed { index, companion ->
-            val azimuthRad = companionAzimuthRadians(system.id, index, system.companions.size)
-            val a = companion.semiMajorAxisAu
-            DoubleVec3(a * cos(azimuthRad), 0.0, a * sin(azimuthRad))
-        }
+        system.companions.indices.map { companionCenterLocalAuDouble(system, it) }
 
     /**
      * 行星在系内黄道面上的**方位角**（弧度，从局部 +X 量向 +Z）。

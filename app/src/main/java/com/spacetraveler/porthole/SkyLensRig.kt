@@ -18,6 +18,8 @@ import com.spacetraveler.universe.SkyBody
 import com.spacetraveler.warp.WarpScenery
 import com.spacetraveler.warp.WarpStretch
 import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.flight.FlightState
+import com.spacetraveler.math.FlightQuat
 import java.util.concurrent.Executor
 
 /**
@@ -34,15 +36,20 @@ internal class SkyLensRig(private val worker: Executor) {
     private var requested: WarpScenery? = null
     private var sweep: WarpScenery? = null
 
-    fun advanceFlight(direction: com.spacetraveler.math.Vec3, inTransit: Boolean, tier: ThrottleTier, dt: Float) {
+    fun advanceFlight(skyState: FlightState, inTransit: Boolean, tier: ThrottleTier, dt: Float) {
         stretch.advance(tier, inTransit, dt)
-        requested = WarpScenery.of(direction, stretch.strength)
+        requested = if (stretch.strength > 0f) WarpScenery.of(WarpScenery.axisOf(skyState), stretch.strength) else null
     }
     private var lastSweepMs = 0L
     private var generation = 0L
+    private var committedBand: FlightQuat? = null
+    private var committedStars: FlightQuat? = null
+    private var refreshAll = false
 
     fun forget(mesh: MeshResource) {
         layers.remove(mesh)
+        // 若当前任务还带着其它层，作废批次后也要重交其它层。
+        refreshAll = refreshAll || busy
         generation++
     }
 
@@ -73,6 +80,7 @@ internal class SkyLensRig(private val worker: Executor) {
         lightPoints: MeshResource?,
         procedural: MeshResource?,
         deepSky: MeshResource?,
+        pose: GalaxyBandPose,
     ) {
         val requested = this.requested
         val now = nowMilliseconds()
@@ -107,9 +115,18 @@ internal class SkyLensRig(private val worker: Executor) {
             lightPoints != null && lightPoints !in layers -> lightPoints
             else -> null
         }
-        if (!moved && next == null) return
+        // 一批计算只读主线程捕获的四元数。盘内平移时通常只需重算弥散球。
+        val band = pose.bandToSky
+        val stars = pose.starsToSky
+        val all = moved || refreshAll
+        val bandMoved = sphere != null && band != committedBand
+        val starsMoved = procedural != null && stars != committedStars
+        if (!all && !bandMoved && !starsMoved && next == null) return
         layers.keys.removeAll { !it.valid }
-        val batch = if (moved) layers.filterKeys { flight != null || it !== deepSky }.values.filterNotNull() else emptyList()
+        val batch = layers.filterKeys { mesh ->
+            (flight != null || mesh !== deepSky) &&
+                (all || (bandMoved && mesh === sphere) || (starsMoved && mesh === procedural))
+        }.values.filterNotNull()
         val start = nowMilliseconds()
         val first = next?.let {
             runCatching { LensStream(it, it === sphere, it === halos || it === deepSky) }.onFailure { error ->
@@ -123,8 +140,16 @@ internal class SkyLensRig(private val worker: Executor) {
         // 至多一个在途批次。复用 T0 烘焙队列，无黑洞的航段不常驻额外线程。
         worker.execute {
             val result = runCatching {
-                for (stream in batch) stream.warp(target, flight)
-                first?.warp(target, flight)
+                fun project(stream: LensStream) {
+                    val localToSky = when {
+                        stream.mesh === sphere -> band
+                        stream.mesh === procedural -> stars
+                        else -> FlightQuat.IDENTITY
+                    }
+                    stream.warp(target?.inLayer(localToSky), flight?.inLayer(localToSky))
+                }
+                for (stream in batch) project(stream)
+                if (first != null) project(first)
                 first?.buildRaw()
             }
             main.post {
@@ -135,6 +160,9 @@ internal class SkyLensRig(private val worker: Executor) {
                     runCatching {
                         result.getOrThrow()
                         for (stream in batch) stream.upload()
+                        committedBand = band
+                        committedStars = stars
+                        refreshAll = false
                         if (first != null && raw != null && next.valid) {
                             check(next.replaceWithRawMesh(raw))
                             first.releaseLayout()
@@ -154,7 +182,7 @@ internal class SkyLensRig(private val worker: Executor) {
 }
 
 /** 首次上传后只保留未偏折坐标与复用的输出数组。退出写回原坐标，重新靠近不会叠加偏折。 */
-private class LensStream(private val mesh: MeshResource, skySphere: Boolean, halo: Boolean) {
+private class LensStream(val mesh: MeshResource, skySphere: Boolean, halo: Boolean) {
     private val source = mesh.getPositions()
     private val stars = if (skySphere) null else LensedStars(source, requireNotNull(mesh.getColors()), halo)
     val arcCount: Int get() = stars?.arcCount ?: 0

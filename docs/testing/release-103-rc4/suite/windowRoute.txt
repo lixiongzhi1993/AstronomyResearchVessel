@@ -1,0 +1,1 @@
+LC2|离开星系后自动返航，在跃迁期间全停，再次对照同窗|tablet hide;hud hide;porthole attach 1 front;porthole force room;planet 35 2;tablet stop;lever 0.5;tier sublight;land 38000000 2 20 110;sun phase 60;4;nav face window;face window body 3;6;surface where;status;porthole side;render tier;shot;sun phase auto;porthole force auto;planet 24 2;tablet stop;tier auto;3;status

@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "run_id": "2026-12-24-1150-p1-p2",
+  "goal": "落实非阻塞渲染 P1 和 P2，模拟器验证帧时间、交接和调度",
+  "created_at": "2026-12-24 11:50:02",
+  "updated_at": "2026-12-24 17:57:59",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "P1 复核SDK和性能基线并恢复构建",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "artifacts/nonblocking-1224/baseline.log，离线构建成功，818 套单测。项目 Spatial BOM 6.2.8，隔离缓存校验通过。",
+      "created_at": "2026-12-24 11:50:02",
+      "updated_at": "2026-12-24 11:58:39"
+    },
+    {
+      "id": "T2",
+      "title": "P1 场景快照、天体和轨道网格异步准备与分帧提交",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "SceneMeshSlot、OrbitPreparation、SceneCommitBudget，iter1.log 已编译且预算用例通过。模拟器对照归 T5。",
+      "created_at": "2026-12-24 11:50:02",
+      "updated_at": "2026-12-24 12:12:52"
+    },
+    {
+      "id": "T3",
+      "title": "P1 导航球合并、圆面与星图交接成功后再更新",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "NavGeometry、ImmersiveStarMapRig、圆面按身份交接，819 套 Gradle 单测无失败；实际场景另列 T5",
+      "created_at": "2026-12-24 11:50:02",
+      "updated_at": "2026-12-24 12:12:52"
+    },
+    {
+      "id": "T4",
+      "title": "P2 统一后台纹理提交、补充帧与渲染队列诊断",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "D03 跟踪 30.418 秒，587 次发布。M 在 SDK 创建期间连续记录 98 个完整间隔，目标键接管成功。H/L 面板进入共享通道。见 docs/testing/nonblocking-1224/scene.sql、galaxy-frames.csv 和 events.csv。",
+      "created_at": "2026-12-24 11:50:02",
+      "updated_at": "2026-12-24 16:29:18"
+    },
+    {
+      "id": "T5",
+      "title": "P2 打包单测并在模拟器复测太阳系、外星系及沉浸星图，按数据迭代",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "4 轮实现，采用第三版。Debug 1.0.2 最终构建 7400 测试通过，1 跳过。16 趟航线 38207 个间隔，H/L/Y 沉浸式星图及 M/Y 天图接管，D/E/C 跟踪。详见 docs/testing/nonblocking-1224/report.md。末轮有帧率波动，头显未测。",
+      "created_at": "2026-12-24 11:50:02",
+      "updated_at": "2026-12-24 17:54:51"
+    },
+    {
+      "id": "T6",
+      "title": "P2 维护索引：验证变更和更新性能指南",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "性能指南、帧数据契约 §10、BUG-0065 §22、修改记录及报告已写入。索引校验通过（2026-12-24），文件 +5/-0，类 +9/-0，函数 +32/-5。",
+      "created_at": "2026-12-24 11:50:02",
+      "updated_at": "2026-12-24 17:54:51"
+    }
+  ],
+  "blockers": [
+    {
+      "id": "B1",
+      "task": "T5",
+      "kind": "capability",
+      "summary": "首轮 V 的备用 MeshResource 脱离 ECS 后失效",
+      "attempts": 1,
+      "status": "resolved",
+      "bypass": "迭代2 J 和 K 多轮交换，已关闭句柄告警与换绑失败均为0",
+      "created_at": "2026-12-24 12:25:54",
+      "updated_at": "2026-12-24 16:07:32"
+    }
+  ],
+  "research": [
+    {
+      "id": "R1",
+      "file": "research-1-topic.md",
+      "topic": "双缓冲句柄生命周期",
+      "task": "T5",
+      "created_at": "2026-12-24 12:26:56"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "file": "ctx-01.md",
+      "title": "基线恢复与分帧准备",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-24 12:00:59"
+    },
+    {
+      "id": "C2",
+      "file": "ctx-02.md",
+      "title": "交接改造、调度跟踪和两轮飞行",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-24 16:15:28"
+    },
+    {
+      "id": "C3",
+      "file": "ctx-03.md",
+      "title": "最终包、末轮对照与索引验收",
+      "reason": "pre-final",
+      "tokens_est": null,
+      "created_at": "2026-12-24 17:57:59"
+    }
+  ]
+}

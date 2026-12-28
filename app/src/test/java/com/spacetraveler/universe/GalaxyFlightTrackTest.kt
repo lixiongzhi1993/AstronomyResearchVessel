@@ -69,8 +69,8 @@ class GalaxyFlightTrackTest {
         val disk = GalaxySkyPlacement(id)
         val r = FlightQuat.fromAxisAngle(Vec3(1f, 0f, 0f), 1.57f)
         val pose = com.spacetraveler.porthole.GalaxyBandPose()
-        assertTrue(pose.update(1.57f, disk.pole, disk.orientation))
-        assertFalse(pose.update(1.57f, disk.pole, disk.orientation))
+        assertTrue(pose.update(0f, disk.pole, disk.orientation))
+        assertFalse(pose.update(0f, disk.pole, disk.orientation))
         val band = r * pose.bandToSky
         val stars = r * pose.starsToSky
         assertTrue((r.rotate(disk.pole) - band.rotate(Vec3.UP)).lengthSquared() < 1e-8f)
@@ -78,6 +78,15 @@ class GalaxyFlightTrackTest {
             band.rotate(Vec3(-1f, 0f, 0f))).lengthSquared() < 1e-8f)
         assertTrue((stars.rotate(galacticToEquatorialDirection(90f, 0f)) -
             band.rotate(Vec3(0f, 0f, 1f))).lengthSquared() < 1e-8f)
+        // 只改变所在位置。盘心有视差，盘极不变，恒星方向不能跟着观察者绕银极转动。
+        for (yaw in listOf(1.57f, 3.14f, -3.14f, -1.89f, .2f)) {
+            assertTrue(pose.update(yaw, disk.pole, disk.orientation))
+            assertFalse(pose.update(yaw, disk.pole, disk.orientation))
+            val next = r * pose.bandToSky
+            assertTrue((r.rotate(disk.pole) - next.rotate(Vec3.UP)).lengthSquared() < 1e-8f)
+            assertTrue((next.rotate(Vec3.FORWARD) - band.rotate(Vec3.FORWARD)).length() > .1f)
+            assertEquals(stars, r * pose.starsToSky)
+        }
     }
 
     @Test

@@ -1,6 +1,12 @@
 package com.spacetraveler.navigation
 
+import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.SkyToBodyFrame
+import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.PlanetarySystem
+import com.spacetraveler.universe.SkyBody
+import com.spacetraveler.universe.SolarSystem
+import com.spacetraveler.warp.LandingSite
 import kotlin.math.pow
 
 /**
@@ -142,6 +148,34 @@ object ArrivalApproach {
      */
     fun cruiseAt(distanceAu: Double): SystemCruiseState =
         SystemCruiseState.dockedAt(distanceAu)
+
+    /** 固定星表基。太阳在星图原点，沿用太阳系开局基。 */
+    fun frameOf(systemId: String, catalogDirection: Vec3): Vec3 =
+        if (systemId == SolarSystem.ID) SolarSystemOpening.STAR_STAGE_DIRECTION else catalogDirection.normalized()
+
+    /** 船位在进场方向的反向，保留原有行星轨道和星表代号。 */
+    fun approachFrom(frame: Vec3, toCenterSky: Vec3, distanceAu: Double): SystemCruiseState {
+        if (frame == toCenterSky) return cruiseAt(distanceAu)
+        val basis = SkyToBodyFrame(DoubleVec3(frame.x.toDouble(), frame.y.toDouble(), frame.z.toDouble()))
+        val bearing = DoubleVec3(toCenterSky.x.toDouble(), toCenterSky.y.toDouble(), toCenterSky.z.toDouble())
+        val local = basis.toBody(bearing).normalized()
+        if (local.lengthSquared() < 0.5) return cruiseAt(distanceAu)
+        val position = local * -cruiseAt(distanceAu).distanceToStarAu()
+        return SystemCruiseState(position.x, position.y, position.z)
+    }
+
+    /** 只改变距离，整段扑面和停靠共用同一条进场半径。 */
+    fun alongArrival(ship: SystemCruiseState, distanceAu: Double): SystemCruiseState {
+        val length = ship.distanceToStarAu()
+        if (!length.isFinite() || length < 1e-15) return cruiseAt(distanceAu)
+        val ratio = distanceAu / length
+        return SystemCruiseState(ship.xAu * ratio, ship.yAu * ratio, ship.zAu * ratio)
+    }
+
+    fun preload(system: PlanetarySystem, landing: LandingSite, distanceAu: Double): List<SkyBody> {
+        val frame = frameOf(system.id, landing.system.direction)
+        return SystemSkyFromCruise.bodiesOf(system, approachFrom(frame, landing.centerDirection, distanceAu), frame)
+    }
 
     /**
      * 进度 `0..1` 的缓出：`1 − (1 − p)²`。

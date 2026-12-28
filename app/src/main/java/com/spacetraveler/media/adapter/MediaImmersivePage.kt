@@ -29,7 +29,7 @@ import com.spacetraveler.media.MediaDebugPort
 import com.spacetraveler.media.MediaPanelSpec
 import com.spacetraveler.media.MediaSessionSnapshot
 import com.spacetraveler.gaze.adapter.EyeTrackingSource
-import com.spacetraveler.tablet.HeadPose
+import com.spacetraveler.tablet.toContentHead
 import com.spacetraveler.tablet.HmdPoseSource
 import com.spacetraveler.tablet.HmdPoseSource.Companion.DEFAULT_HEAD_POSE
 
@@ -209,13 +209,7 @@ fun MediaImmersivePage() {
                     // 头姿与射线都是 Stage 量：换进内容空间再交给控制条（落点 / 悬停 / 朝向）。
                     // 换算器还没建起来（首帧）时原样使用，等价于修复前行为。
                     val frameNow = spaceFrame.frame
-                    val headContent =
-                        frameNow?.let {
-                            HeadPose(
-                                positionM = it.toContent(head.positionM),
-                                forward = it.toContentDirection(head.forward),
-                            )
-                        } ?: head
+                    val headContent = frameNow.toContentHead(head)
                     lastSpaceDeltaM = (headContent.positionM - head.positionM).length()
                     // 指向：手柄 → 眼球注视（都没数据时与以前一样是 null，控制条不抢高亮）
                     eyeRay.start() // 授权后不必退出媒体页。

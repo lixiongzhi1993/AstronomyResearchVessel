@@ -35,6 +35,8 @@
 
 ## 验证状态
 
+- 2026-12-28 [项目交接与恢复入口](handoff-2026-12-28.md)汇总 [v1.0.3 签名包及辅助测试](../testing/release-103-rc4/report.md)与 [v1.0.4 首轮导航修正](../changes/2026-12-28-navigation-104.md)。前者整体验收未通过，后者仅完成定向验证。
+
 - 2026-12-18 [行星光照](../bugs/BUG-0409-planet-disc-lighting.md)的 111 项相关单测及模拟器昼夜、翻滚对照通过，真机待验。索引校验已通过。[空间授权失焦](../bugs/BUG-0410-permission-focus-anr.md)有主线程同步装配记录，[浏览器子进程超时](../bugs/BUG-0400-browser-process-start-anr.md)第 2 次复现，具体阻塞函数待查。两项 ANR 均未修复。
 
 - 2026-12-18 [飞越后中央屏航点显示](../bugs/BUG-0407-flyby-aim-preview.md)已通过模拟器读数和 JVM 回归，索引校验通过。真机待验。

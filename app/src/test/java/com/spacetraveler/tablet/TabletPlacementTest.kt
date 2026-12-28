@@ -16,6 +16,15 @@ import org.junit.Test
  * 距离（0.80 m）与下沉量（8 cm）仍可能按视场微调，方位角才是产品口径。
  */
 class TabletPlacementTest {
+    @Test fun trackedHeadingMatchesTheNormalizedOrientation() {
+        val rotation = com.spacetraveler.math.FlightQuat.fromLocalEuler(0.7f, -1.14f, 0.3f)
+        val sample = rotation.copy(x=rotation.x*.95f, y=rotation.y*.95f, z=rotation.z*.95f, w=rotation.w*.95f)
+        val raw = HeadPose.tracked(Vec3(0.45f, 1.26f, -1.7f), sample)!!
+        assertTrue((raw.forward - raw.rotation.rotate(Vec3.FORWARD)).length() < 1e-5f)
+        assertTrue((raw.forward - rotation.rotate(Vec3.FORWARD)).length() < 1e-5f)
+        org.junit.Assert.assertNull(HeadPose.tracked(raw.positionM, sample.copy(w=Float.NaN)))
+    }
+
 
     @Test
     fun `tablet sits on the right side outside the central cone`() {

@@ -41,6 +41,14 @@ import com.spacetraveler.window.render.SnapFootprint
 fun StageToContentFrame?.toContentDirectionOrSelf(directionStage: Vec3): Vec3 =
     this?.toContentDirection(directionStage) ?: directionStage
 
+/** 头部的方向与完整姿态一同过界，平移只用于眼位。 */
+internal fun StageToContentFrame?.toContentHead(head: HeadPose): HeadPose =
+    if (this == null) head else HeadPose(
+        toContent(head.positionM),
+        toContentDirection(head.forward).normalized(),
+        toContentRotation(head.rotation),
+    )
+
 /**
  * 指向射线：Stage → 内容空间（原点平移 + 方向旋转）。
  *

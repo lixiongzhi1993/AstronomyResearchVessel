@@ -23,10 +23,10 @@ internal class TutorialCarrier(private val content: SpatialViewContent, panel: E
     private var heading = LaunchHeading()
     private var center: Vec3? = null
     private var forward = Vec3.FORWARD
-    private val scale = 1.38f
+    private val scale = LessonPanelPose.SCALE
 
     init {
-        panel.pose(Vec3(0f, 0f, .005f), FlightQuat.IDENTITY, Vector3(scale, scale, 1f))
+        panel.pose(Vec3(0f, 0f, LessonPanelPose.OFFSET), FlightQuat.IDENTITY, Vector3(scale, scale, 1f))
         base.addChild(panel)
         base.enabled = false
         content.addRoomEntity(base)
@@ -35,10 +35,10 @@ internal class TutorialCarrier(private val content: SpatialViewContent, panel: E
     fun show(viewer: HudViewerPose, dt: Float) {
         if (center == null) heading = LaunchHeading()
         forward = heading.follow(viewer.forward, dt)
-        val at = viewer.eyeM + forward * .8f + Vec3.UP * .191f
+        val at = viewer.eyeM + forward * LessonPanelPose.DEPTH + Vec3.UP * LessonPanelPose.RISE
         base.pose(at, FlightQuat.facing(forward))
         if (center == null) base.enabled = true
-        center = at - forward * .005f
+        center = at - forward * LessonPanelPose.OFFSET
     }
 
     fun contains(eye: Vec3, direction: Vec3): Boolean {
@@ -64,4 +64,13 @@ internal class TutorialCarrier(private val content: SpatialViewContent, panel: E
         runCatching { material.close() }
         runCatching { mesh.close() }
     }
+}
+
+/** 教学卡置于近处舷窗之前。以可见卡片平面为准保持原来的视角、按钮大小和射线命中区。 */
+internal object LessonPanelPose {
+    const val OFFSET = .005f
+    const val DEPTH = .50f
+    private const val RATIO = (DEPTH - OFFSET) / (.80f - OFFSET)
+    const val SCALE = 1.38f * RATIO
+    const val RISE = .191f * RATIO
 }

@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "run_id": "2026-12-25-0929-iteration",
+  "goal": "红移上载与低帧改进、内存压力、模拟器复测",
+  "created_at": "2026-12-25 09:29:54",
+  "updated_at": "2026-12-25 11:29:28",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "P1 原版跟踪与瓶颈定位",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "同机 A、D 两次带跟踪的疾驰，原版颜色写入最高 30.27 和 63.96 ms，见 artifacts/curtain-1225 的 A-s.csv、D-s.csv。",
+      "created_at": "2026-12-25 09:29:54",
+      "updated_at": "2026-12-25 10:08:33"
+    },
+    {
+      "id": "T2",
+      "title": "P1 红移资源无损更新与队列等待",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "docs/testing/curtain-1225/report.md，Z 到 J 的离场主线程峰值 341.797 → 65.152 ms，疾驰逻辑 P99 19.335 → 6.074 ms。保留模型就绪慢 91 ms 的记录。",
+      "created_at": "2026-12-25 09:29:54",
+      "updated_at": "2026-12-25 11:08:05"
+    },
+    {
+      "id": "T3",
+      "title": "P1 内存自适应和飞行复测",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "docs/testing/curtain-1225/flight.csv 与 cache-changes.csv。完成 19 趟、13 次疾驰及压力实测，长间隔退化已标明，未通过全场景验收。",
+      "created_at": "2026-12-25 09:29:54",
+      "updated_at": "2026-12-25 11:29:28"
+    },
+    {
+      "id": "T4",
+      "title": "维护索引：红移、内存、验证和指南",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "新增 5 个文件索引，净增 48 个符号。优化指南、帧契约、问题记录、变更与可复算报告已同步，索引校验通过。",
+      "created_at": "2026-12-25 09:29:54",
+      "updated_at": "2026-12-25 11:29:28"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "file": "ctx-01.md",
+      "title": "首轮前后片同相交接",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-25 10:08:33"
+    },
+    {
+      "id": "C2",
+      "file": "ctx-02.md",
+      "title": "疾驰双片、内存压力和离场复测",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-25 10:54:10"
+    },
+    {
+      "id": "C3",
+      "file": "ctx-03.md",
+      "title": "模拟器回归、性能对照与测试环境恢复",
+      "reason": "pre-final",
+      "tokens_est": null,
+      "created_at": "2026-12-25 11:29:28"
+    }
+  ]
+}

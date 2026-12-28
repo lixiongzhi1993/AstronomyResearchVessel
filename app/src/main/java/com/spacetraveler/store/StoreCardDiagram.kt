@@ -71,10 +71,13 @@ object StoreCardDiagram {
      * @param heightPx 画布高（像素）
      * @return 像素坐标；相位角 0 = 右、逆时针为正（屏幕 y 向下，所以 sin 取负）
      */
+    fun bodyRadiusPx(body: StoreCardBody, widthPx: Int, heightPx: Int): Float =
+        minOf(widthPx, heightPx) * minOf(BODY_FRACTION, (OUTER_FRACTION - INNER_FRACTION) * body.bodyFraction)
+
     fun pointPx(body: StoreCardBody, widthPx: Int, heightPx: Int): PointPx {
         val parent = parentPointPx(body, widthPx, heightPx)
         val moon = body.moon ?: return parent
-        val distance = moon.distance(minOf(widthPx, heightPx) * BODY_FRACTION)
+        val distance = moon.distance(bodyRadiusPx(body, widthPx, heightPx))
         return PointPx(parent.x + moon.x * distance, parent.y - moon.y * distance)
     }
 
@@ -90,7 +93,7 @@ object StoreCardDiagram {
 
     /** 轨道圈的像素半径（短边折算）。 */
     fun orbitRadiusPx(body: StoreCardBody, widthPx: Int, heightPx: Int): Float =
-        body.moon?.distance(minOf(widthPx, heightPx) * BODY_FRACTION) ?: primaryRadiusPx(body, widthPx, heightPx)
+        body.moon?.distance(bodyRadiusPx(body, widthPx, heightPx)) ?: primaryRadiusPx(body, widthPx, heightPx)
 
     /** 主星轨道的压缩半径，留出外缘卫星的空间。 */
     private fun primaryRadiusPx(body: StoreCardBody, widthPx: Int, heightPx: Int): Float {

@@ -8,10 +8,11 @@ import kotlin.math.sin
  * 用等角扇区避免多个小球排成一线。只影响缩略图，不改天体位置或航点。
  */
 data class MoonDiagram(val parentId: String, val index: Int, val count: Int, val phase: Double) {
-    /** 小面板上留出轨道线与中心点间隙。大模型有更多空间区分多个环。 */
-    fun distance(parentRadius: Float, spacious: Boolean = false): Float {
-        val span = if (spacious) 5.2f else 2.15f
-        return parentRadius * (2.35f + span * index / maxOf(3, count - 1))
+    /** 小面板与立体模型共用同一圈距，中心点与卫星外缘均有间隙。 */
+    fun distance(parentRadius: Float): Float {
+        // 第一圈给两个球和轨道留白。多卫星时半径单调增加，外圈最高 3.55 倍。
+        val step = minOf(0.46f, 1.65f / maxOf(1, count - 1))
+        return parentRadius * (1.90f + index * step)
     }
 
     /** 平面坐标 X 向右，Y 向上。 */
@@ -30,7 +31,7 @@ data class MoonDiagram(val parentId: String, val index: Int, val count: Int, val
         fun of(system: PlanetarySystem): Map<String, MoonDiagram> = buildMap {
             val byParent = system.moons.groupBy { it.parentName }
             for (planet in system.planets) {
-                val family = byParent[planet.name]?.sortedBy { it.orbitRadiusAu } ?: continue
+                val family = byParent[planet.name]?.sortedWith(compareBy<Moon> { it.orbitRadiusAu }.thenBy { it.name }) ?: continue
                 val start = (celestialBodySeedOf("${system.id}/diagram/${planet.name}") ushr 11) *
                     (2.0 * Math.PI / (1L shl 53))
                 family.forEachIndexed { index, moon ->

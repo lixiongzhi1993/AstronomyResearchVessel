@@ -533,7 +533,8 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
             val x = point.u * TEXTURE_WIDTH_PX
             val y = point.v * TEXTURE_HEIGHT_PX
             fillPaint.color = body.tintArgb
-            val scale = if (body.moon == null) 1f else MoonDiagram.RADIUS_RATIO
+            val scale = minOf(1f, HudSystemDiagramLayout.bodyRadiusOf(body) * TEXTURE_WIDTH_PX / BODY_DOT_RADIUS_PX) *
+                if (body.moon == null) 1f else MoonDiagram.RADIUS_RATIO
             canvas.drawCircle(x, y, BODY_DOT_RADIUS_PX * scale, fillPaint)
             // 选中 / 锁定环
             val ringColor =

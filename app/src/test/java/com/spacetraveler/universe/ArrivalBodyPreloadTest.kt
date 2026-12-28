@@ -101,6 +101,33 @@ class ArrivalBodyPreloadTest {
             override fun awaitTermination(timeout: Long, unit: TimeUnit): Boolean = false
         }
 
+    @Test
+    fun onlyTheLatestApproachCanOpenTheGateEvenIfTheOlderTaskFinishesLast() {
+        val tasks = mutableListOf<Runnable>()
+        val queued = object : ExecutorService by neverRunsExecutor {
+            override fun execute(command: Runnable) { tasks += command }
+        }
+        val preload = ArrivalBodyPreload(executor = queued)
+        val first = fakeLanding("chart:group/1014/g0/s2")
+        val second = first.copy(centerDirection = Vec3.UP)
+        preload.request(first)
+        preload.request(first.copy())
+        assertEquals(1, tasks.size)
+        preload.request(second)
+        assertEquals(2, tasks.size)
+        tasks.last().run()
+        assertTrue(preload.isReadyForGate(second))
+        val ready = checkNotNull(preload.peekReady(second.system.id))
+        assertFalse(preload.isBoundForGate(second, null))
+        assertFalse(preload.isBoundForGate(second, ready.copy()))
+        assertFalse(preload.isBoundForGate(first, ready))
+        assertTrue(preload.isBoundForGate(second, ready))
+        assertFalse(preload.isReadyForGate(first))
+        tasks.first().run()
+        assertEquals(Vec3.UP, preload.peekReady(first.system.id)?.centerDirection)
+        assertFalse(preload.isReadyForGate(first))
+    }
+
     private fun fakeLanding(systemId: String): LandingSite {
         val system =
             WarpTarget(

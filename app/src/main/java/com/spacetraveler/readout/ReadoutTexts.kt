@@ -10,6 +10,7 @@ import com.spacetraveler.flight.formatOdometerDistance
 import com.spacetraveler.flight.formatTwoSignificantDigits
 import com.spacetraveler.landing.LandingReadout
 import com.spacetraveler.landing.LandingSite
+import com.spacetraveler.math.AstronomicalScale
 import com.spacetraveler.math.AstronomicalUnit
 import com.spacetraveler.universe.PlanetKind
 import com.spacetraveler.universe.PlanetarySystem
@@ -20,6 +21,7 @@ import com.spacetraveler.warp.WarpPhase
 import com.spacetraveler.warp.WarpStatus
 import com.spacetraveler.warp.WarpTransit
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * 界面语言：读数文案只用这两种（与 `settings.AppLanguage` 一一对应，但不依赖 Android）。
@@ -108,24 +110,10 @@ class ReadoutTexts(val language: ReadoutLanguage) {
      */
     fun targetDistance(distance: TargetDistance): String =
         when (distance) {
-            is TargetDistance.Observed ->
-                if (isChinese) {
-                    String.format(Locale.US, "观测 %.2f AU", distance.au)
-                } else {
-                    String.format(Locale.US, "Observed %.2f AU", distance.au)
-                }
-            is TargetDistance.Orbit ->
-                if (isChinese) {
-                    String.format(Locale.US, "轨道 %.2f AU", distance.au)
-                } else {
-                    String.format(Locale.US, "Orbit %.2f AU", distance.au)
-                }
+            is TargetDistance.Observed -> solarDistance(pick("观测", "Observed"), distance.au * AstronomicalUnit.KM_PER_AU)
+            is TargetDistance.Orbit -> solarDistance(pick("轨道", "Orbit"), distance.au * AstronomicalUnit.KM_PER_AU)
             is TargetDistance.MoonOrbit ->
-                if (isChinese) {
-                    String.format(Locale.US, "绕母行星 %.0f 千 km", distance.thousandsOfKilometers)
-                } else {
-                    String.format(Locale.US, "Moon orbit %,.0f km", distance.thousandsOfKilometers * 1_000.0)
-                }
+                solarDistance(pick("绕母行星", "Moon orbit"), distance.thousandsOfKilometers * 1_000.0)
             is TargetDistance.LightYears -> lightYearDistance(distance.lightYears)
         }
 
@@ -973,10 +961,24 @@ class ReadoutTexts(val language: ReadoutLanguage) {
         } else if (meters >= 1_000.0) {
             String.format(Locale.US, "%.1f km", meters / 1_000.0)
         } else {
-            "${meters.toInt()} m"
+            "${meters.roundToInt()} m"
         }
 
     /** 保留一位小数（中英共用）。 */
+    /** 近场改用公里或米。轨道归属由调用处按目标类型指定。 */
+    private fun solarDistance(prefix: String, km: Double): String {
+        if (!km.isFinite() || km < 0.0) return "$prefix —"
+        val distance = when {
+            km >= 0.01 * AstronomicalUnit.KM_PER_AU -> String.format(Locale.US, "%.2f AU", km / AstronomicalUnit.KM_PER_AU)
+            km < 1.0 -> String.format(Locale.US, "%.0f m", km * 1_000.0)
+            km < 1_000.0 -> String.format(Locale.US, "%.1f km", km)
+            km < 10_000.0 -> String.format(Locale.US, "%.0f km", km)
+            isChinese -> String.format(Locale.US, "%.0f 千 km", km / 1_000.0)
+            else -> String.format(Locale.US, "%,.0f km", km)
+        }
+        return "$prefix $distance"
+    }
+
     private fun oneDecimal(value: Double): String =
         if (value.isFinite()) String.format(Locale.US, "%.1f", value) else "—"
 
@@ -989,7 +991,7 @@ class ReadoutTexts(val language: ReadoutLanguage) {
     private fun englishOdometer(meters: Double): String {
         if (!meters.isFinite()) return "—"
         val value = meters.coerceAtLeast(0.0)
-        val lightYearMeters = ThrottleTier.KILOMETERS_PER_LIGHT_YEAR * 1_000.0
+        val lightYearMeters = AstronomicalScale.METERS_PER_LY
         return when {
             value < 1_000.0 -> "${formatTwoSignificantDigits(value)} m"
             value < 1_000_000.0 -> "${formatTwoSignificantDigits(value / 1_000.0)} km"
@@ -1074,6 +1076,10 @@ private val NAME_PREFIX_REPLACEMENTS: List<Pair<String, String>> =
         "未知" to "unknown ",
         // 长词在前：行星系 / 矮行星 / 行星，星系团 / 星系群 / 星系
         "行星系" to "planetary system",
+        "岩石行星" to "rocky planet",
+        "超级地球" to "super-Earth",
+        "气态巨行星" to "gas giant",
+        "冰巨星" to "ice giant",
         "矮行星" to "dwarf planet",
         "行星" to "planet",
         "卫星" to "moon",

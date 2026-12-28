@@ -193,7 +193,7 @@ ffmpeg -v quiet -i app/src/main/res/raw/sfx_takeoff_end.ogg -f f32le -ac 1 -ar 4
 
 - 一个实体（`StarMusicEmitter`）挂 `TransformComponent` + `ObjectAudioComponent`；
 - `DistanceAttenuationMode.FIXED` + `volume = 0.55`：平台固定音量，游戏层另算距离、生命周期与唱片机压低；
-- 位置 = 中央天体在 Stage 空间的**单位方向 × 2.0 m**，每帧更新。
+- 位置 = 内容空间眼位 + 窗外中央天体当前的**内容空间单位方向 × 2.0 m**。2026-12-27 经斜向进场复核，星表的系内基方向不能代替眼前星体方向。先取系内当前船位看到的天体方向，再套用可见的天空姿态。每帧更新。
   真实距离是 AU 级，直接摆真实位置会被平台衰减到 0；2 m 只为让平台算出方位；
 - 播放走 `Entity.prepareAudioStream(AudioStreamConfig, AudioStreamDataCallback)`：
   `INT16` / 立体声 / 48 kHz，拉模式回调从内存里的循环缓冲顺序取字节，

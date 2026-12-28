@@ -1,0 +1,3 @@
+MEM01|同一进程来回访问地球与木星的驻留和清理|restart;panel hide;tablet hide;tablet stop;hud hide;porthole attach 1 front;porthole force room;planet 35 2;face window body 3;8;res;planet 24 5;face window body 6;8;res;planet 35 2;face window body 3;10;res;status
+MEM02|重启后查看地面贴图与冷暖读取|restart;tablet hide;tablet stop;planet 35 2;face window body 3;10;status;res
+MEM03|等待预取和低热回收，核查持续驻留量|res reset;45;res;status;render tier;sky follow status

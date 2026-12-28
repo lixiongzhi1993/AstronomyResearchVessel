@@ -1,0 +1,9 @@
+VQ01|四屏左上，稳定眼追指代与位置问答|tablet hide;hud show;hud expand;hud orient manual;hud pointer gaze;hud azimuth 69;hud elevation -22;hud show;4;hud status;bird tutorial status;bird tutorial focus;bird say 啾啾，眼前的这块屏幕是什么;2;bird tutorial status;bird status;shot;bird tutorial skip;bird tutorial skip
+VQ02|四屏左下，天体行星与卫星说明|hud azimuth 69;hud elevation 8;hud show;4;hud status;bird tutorial status;bird tutorial focus;bird say 啾啾，眼前的东西是什么;2;bird tutorial status;bird status;shot;bird tutorial skip;bird tutorial skip
+VQ03|四屏右上，载具状态|hud azimuth 9;hud elevation -22;hud show;4;hud status;bird tutorial status;bird tutorial focus;bird say 啾啾，眼前的东西是什么;2;bird tutorial status;bird status;shot;bird tutorial skip;bird tutorial skip
+VQ04|四屏右下，物品栏|hud azimuth 9;hud elevation 8;hud show;4;hud status;bird tutorial status;bird tutorial focus;bird say 啾啾，眼前的东西是什么;2;bird tutorial status;bird status;shot;bird tutorial skip;bird tutorial skip;hud elevation 0;hud azimuth 0;hud orient auto;hud pointer auto
+VQ05|区分收回单张唱片与整台唱片机|hud collapse;bird say 啾啾，怎么收起天体唱片;4;bird tutorial status;bird status;bird say 啾啾，怎么收起天体唱片机;4;bird tutorial status;bird status
+VQ06|只讲沉浸式星图及设置航点，不提旧桌面入口|bird say 啾啾，星图怎么用;4;bird tutorial status;bird status;7;shot
+VQ07|无唤醒词和否定句不执行，明确问题可重复|bird say 星图怎么用;2;bird say 啾啾，不要介绍眼前的东西;2;bird say 啾啾，星图怎么用;2;bird tutorial status;bird status
+VQ08|平板与星图先后进入视线，连续提问重新取样|hud hide;tablet show;tablet home;4;bird tutorial focus;bird say 啾啾，眼前的物体是什么;3;tablet hide;hud show;hud item star_map;6;chart status;bird tutorial focus;bird say 啾啾，眼前的东西是什么;3;hud item star_map;hud show
+VQ09|静音问答及恢复后能继续讲解|bird say 啾啾，安静;3;bird say 啾啾，怎么收起天体唱片;3;bird tutorial status;bird status;bird say 啾啾，过来;3;bird say 啾啾，星图怎么用;2;bird tutorial status;bird status

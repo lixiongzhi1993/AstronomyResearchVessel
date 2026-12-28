@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "run_id": "2026-12-27-1126-v1-0-3",
+  "goal": "修复跃迁画面方向与位姿计算，重新验证 v1.0.3，分开保留原候选和新候选",
+  "created_at": "2026-12-27 11:26:50",
+  "updated_at": "2026-12-28 11:37:34",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "P1 重启恢复并从机位、日志和坐标基底复现拉伸与假转向",
+      "priority": "P1",
+      "acceptance": "保留重启前后证据及同机复现，区分指令与自动航向",
+      "status": "done",
+      "evidence": "artifacts/release-103-1227/lessons/perf/warpPgcPre.out",
+      "created_at": "2026-12-27 11:26:50",
+      "updated_at": "2026-12-27 11:37:34"
+    },
+    {
+      "id": "T2",
+      "title": "P1 修复星点与星尘同轴，补单测和固定机位模拟器复验",
+      "priority": "P1",
+      "acceptance": "局部坐标逆变换、程序星场稳定、JVM 和模拟器闭环",
+      "status": "done",
+      "evidence": "docs/testing/release-103-1227/warp.md",
+      "created_at": "2026-12-27 11:26:50",
+      "updated_at": "2026-12-27 12:07:19"
+    },
+    {
+      "id": "T3",
+      "title": "P1 逐场景审查位姿坐标，纠正确认的偏差并模拟器验证",
+      "priority": "P1",
+      "acceptance": "按坐标来源、转换、落点审查，复核两段行程与场景往返",
+      "status": "done",
+      "evidence": "docs/review/2026-12-27-coordinate-space-audit.md",
+      "created_at": "2026-12-27 11:26:50",
+      "updated_at": "2026-12-27 13:48:40"
+    },
+    {
+      "id": "T4",
+      "title": "P1 隔离生成新的 v1.0.3 签名包，完善测试用例",
+      "priority": "P1",
+      "acceptance": "从修正后的构建输入独立打包和校验 v1.0.3，新增跨场景回归，保留旧候选。",
+      "status": "done",
+      "evidence": "docs/testing/release-103-rc4/plan.csv",
+      "created_at": "2026-12-27 11:26:50",
+      "updated_at": "2026-12-28 04:00:33"
+    },
+    {
+      "id": "T5",
+      "title": "P1 新原包手眼、功能、升级与性能监测",
+      "priority": "P1",
+      "acceptance": "新签名原包手眼优先，分开覆盖功能、升级、视觉与性能。",
+      "status": "done",
+      "evidence": "docs/testing/release-103-rc4/performance.md",
+      "created_at": "2026-12-27 11:26:50",
+      "updated_at": "2026-12-28 04:00:33"
+    },
+    {
+      "id": "T6",
+      "title": "P2 同源诊断及逐帧测试、整理报告、维护索引",
+      "priority": "P2",
+      "acceptance": "同源包与逐帧包逐项留证，汇总各角色的退出与资源记录，更新报告及索引，单列用户缩减的范围及未能验证处。",
+      "status": "done",
+      "evidence": "docs/testing/release-103-rc4/report.md",
+      "created_at": "2026-12-27 11:26:50",
+      "updated_at": "2026-12-28 11:37:34"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "file": "ctx-01.md",
+      "title": "重启与跃迁复现",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-27 11:35:35"
+    },
+    {
+      "id": "C2",
+      "file": "ctx-02.md",
+      "title": "固定机位复验和转段",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-27 12:07:21"
+    },
+    {
+      "id": "C3",
+      "file": "ctx-03.md",
+      "title": "完成坐标与位姿审查，进入新签名包",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-27 13:48:41"
+    },
+    {
+      "id": "C4",
+      "file": "ctx-04.md",
+      "title": "新签名候选就绪，开始手眼实测",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-27 14:18:16"
+    },
+    {
+      "id": "C5",
+      "file": "ctx-05.md",
+      "title": "跨团后修正读数，第三候选重新开始原包验证",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-27 16:21:30"
+    },
+    {
+      "id": "C6",
+      "file": "ctx-06.md",
+      "title": "自适应卫星轨道完成开发，重新绑定独立候选",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-27 21:44:07"
+    },
+    {
+      "id": "C7",
+      "file": "ctx-07.md",
+      "title": "重启后原包与同档监测完成，恢复同源诊断",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-28 04:00:35"
+    },
+    {
+      "id": "C8",
+      "file": "ctx-08.md",
+      "title": "完成教程卫星和船体坐标验证，进入余下功能回归",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-28 05:05:29"
+    },
+    {
+      "id": "C9",
+      "file": "ctx-09.md",
+      "title": "逐帧回放与缺口复核",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-28 05:56:42"
+    },
+    {
+      "id": "C10",
+      "file": "ctx-10.md",
+      "title": "辅助整批复核与模拟器收尾",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-28 07:12:55"
+    }
+  ]
+}

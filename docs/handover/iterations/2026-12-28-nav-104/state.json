@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "run_id": "2026-12-28-nav-104",
+  "goal": "v1.0.4 第一轮，修正伴星距及全停状态，按已有证据定向验证",
+  "created_at": "2026-12-28 11:40:28",
+  "updated_at": "2026-12-28 12:07:54",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "在伴星位置和半径上统一距离和表面几何，验证 I6",
+      "priority": "P1",
+      "acceptance": "伴星 B、C 的查询与窗面及几何计算一致，保留主星和行星路径",
+      "status": "done",
+      "evidence": "docs/bugs/BUG-0436-companion-geometry.md",
+      "created_at": "2026-12-28 11:40:28",
+      "updated_at": "2026-12-28 11:58:15"
+    },
+    {
+      "id": "T2",
+      "title": "空闲跃迁档响应全停，核对返航 H4 及正常航线",
+      "priority": "P1",
+      "acceptance": "所有空闲跃迁档全停后回到亚光速，原有正常跃迁退出和超巡新输入保持，越界仍可定位银河系",
+      "status": "done",
+      "evidence": "docs/bugs/BUG-0437-idle-jump-stop.md",
+      "created_at": "2026-12-28 11:40:28",
+      "updated_at": "2026-12-28 12:07:05"
+    },
+    {
+      "id": "T3",
+      "title": "更新缺陷记录、索引与复核结果",
+      "priority": "P1",
+      "acceptance": "索引、链接、两阶段记录和新增代码归档一致",
+      "status": "done",
+      "evidence": "docs/changes/2026-12-28-navigation-104.md",
+      "created_at": "2026-12-28 11:40:28",
+      "updated_at": "2026-12-28 12:07:54"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": []
+}

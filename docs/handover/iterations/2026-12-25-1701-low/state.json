@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "run_id": "2026-12-25-1701-low",
+  "goal": "消除稳态房间网格读取引发的 Low 帧长任务，保留真实感知和画质，模拟器交叉复测",
+  "created_at": "2026-12-25 17:01:53",
+  "updated_at": "2026-12-25 18:34:51",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "核对感知接口、现有刷新与校准约束并记录方案",
+      "priority": "P1",
+      "acceptance": "查明触发机制、持窗及暂停约束，形成方案记录",
+      "status": "done",
+      "evidence": "research-1-sdk.md 及 docs/design/porthole-editor.md §6.0.1",
+      "created_at": "2026-12-25 17:01:53",
+      "updated_at": "2026-12-25 17:12:44"
+    },
+    {
+      "id": "T2",
+      "title": "实施网格复用并验证事件、过期和持窗约束",
+      "priority": "P1",
+      "acceptance": "实现失效、失败回退和保底，验证单测并构建",
+      "status": "done",
+      "evidence": "artifacts/room-low-1225/build-D.log、units.txt。D 构建通过，房间 121 项全通过，JVM 7424 项共 1 既有跳过。",
+      "created_at": "2026-12-25 17:01:53",
+      "updated_at": "2026-12-25 17:57:45"
+    },
+    {
+      "id": "T3",
+      "title": "同源双窗模拟器交叉复测，按实测迭代并检查画面交互",
+      "priority": "P2",
+      "acceptance": "双窗同源前后交叉复测，追踪长任务、交互及画面",
+      "status": "done",
+      "evidence": "docs/testing/room-low-1225/measurements.csv 记录 11 轮常规测量和 8 段跟踪。artifacts/room-low-1225/hold2.log、hold.log、shot-diff.log、roomtest/check.log 核验持窗、校准、截图与关机。",
+      "created_at": "2026-12-25 17:01:53",
+      "updated_at": "2026-12-25 18:20:45"
+    },
+    {
+      "id": "T4",
+      "title": "完成回归、缺陷记录、报告和维护索引",
+      "priority": "P3",
+      "acceptance": "单测、文档、索引与账本校验，归档证据",
+      "status": "done",
+      "evidence": "docs/testing/room-low-1225/report.md、compare.html、measurements.csv、BUG-0423。索引校验已通过（2026-12-25），2105 个文件、21188 个符号。",
+      "created_at": "2026-12-25 17:01:53",
+      "updated_at": "2026-12-25 18:34:51"
+    }
+  ],
+  "blockers": [],
+  "research": [
+    {
+      "id": "R1",
+      "file": "research-1-sdk.md",
+      "topic": "房间稳态网格读取与 SDK 更新通知",
+      "task": "T1",
+      "created_at": "2026-12-25 17:10:56"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "file": "ctx-01.md",
+      "title": "稳态采样设计和回归约束",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-25 17:11:50"
+    },
+    {
+      "id": "C2",
+      "file": "ctx-02.md",
+      "title": "A/B 交叉回归与 C 版验证",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-25 17:36:03"
+    },
+    {
+      "id": "C3",
+      "file": "ctx-03.md",
+      "title": "三轮候选与交叉测试进展",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-25 17:55:49"
+    },
+    {
+      "id": "C4",
+      "file": "ctx-04.md",
+      "title": "三版交叉复测与计时校验",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-25 18:07:33"
+    },
+    {
+      "id": "C5",
+      "file": "ctx-05.md",
+      "title": "房间低帧优化交付与剩余风险",
+      "reason": "pre-final",
+      "tokens_est": null,
+      "created_at": "2026-12-25 18:34:51"
+    }
+  ]
+}

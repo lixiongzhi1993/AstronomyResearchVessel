@@ -715,7 +715,8 @@ private fun DrawScope.drawSystemDiagram(
     bodies.forEach { body ->
         val point = StoreCardDiagram.pointPx(body, size.width, size.height)
         val offset = Offset(point.x, point.y)
-        val scale = if (body.moon == null) 1f else MoonDiagram.RADIUS_RATIO
+        val scale = StoreCardDiagram.bodyRadiusPx(body, size.width, size.height) /
+            (shortSide * StoreCardDiagram.BODY_FRACTION) * if (body.moon == null) 1f else MoonDiagram.RADIUS_RATIO
         drawCircle(
             color = Color(body.tintArgb),
             radius = shortSide * if (body.isCenter) StoreCardDiagram.CENTER_FRACTION else StoreCardDiagram.BODY_FRACTION * scale,

@@ -1,0 +1,3 @@
+NEW01|画质与视界恢复|preset fine;ring horizon on;ring status;preset standard;ring status
+NEW02|折返地球的资源复用|planet 35 2;face window body 3;5;res;planet 24 5;face window body 6;6;res;planet 35 2;face window body 3;6;res;scene objects
+NEW03|云层海岸及近景|land 38000000 2 20 110;sun phase 60;4;face window body 3;5;status;shot;sun phase auto

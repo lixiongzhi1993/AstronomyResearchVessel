@@ -41,6 +41,10 @@ data class ImmersiveSystem(
             val scale = if (preview && outer > 0f) 0.86f / outer else 1f
             val balls = ArrayList<ImmersivePreviewPoint>()
             val orbits = ArrayList<ImmersivePreviewOrbit>()
+            // 九颗卫星并列时，轨道间隔约为母星半径的 0.206 倍，缩小预览时仍须留缝。
+            val minMoon = items.filter { it.moonOrbitCenterM != null }.minOfOrNull { it.radiusM.toFloat() }
+            val defaultWidth = if (preview) 0.0028f else 0.00105f
+            val width = minMoon?.let { minOf(defaultWidth, it * scale * 0.30f) } ?: defaultWidth
             for (item in items) {
                 if (item.tier != ImmersiveTier.CELESTIAL_BODY) continue
                 val body = item.body
@@ -62,7 +66,6 @@ data class ImmersiveSystem(
                 val u = relative / radius
                 val v = Vec3.cross(body?.orbitNormal ?: Vec3.UP, u).normalized()
                 if (v.lengthSquared() < 0.9f) continue
-                val width = if (preview) 0.0028f else 0.00105f
                 val color = if (satellite) LIGHT_RED else if (body?.star == true) GOLD else CYAN
                 orbits += ImmersivePreviewOrbit(
                     radius, color, if (satellite) width * MoonDiagram.WIDTH_RATIO else width, u, v, origin,

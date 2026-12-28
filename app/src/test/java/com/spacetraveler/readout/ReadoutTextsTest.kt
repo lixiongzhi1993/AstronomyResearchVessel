@@ -4,11 +4,15 @@ import com.spacetraveler.autopilot.RouteAction
 import com.spacetraveler.autopilot.RouteRowState
 import com.spacetraveler.autopilot.RouteSkipReason
 import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.landing.LandingReadout
+import com.spacetraveler.landing.LandingSite
 import com.spacetraveler.universe.Moon
 import com.spacetraveler.universe.PlanetKind
 import com.spacetraveler.universe.StarClass
 import com.spacetraveler.universe.SystemCenterKind
+import com.spacetraveler.universe.WarpTarget
 import com.spacetraveler.universe.WarpTargetKind
+import com.spacetraveler.math.Vec3
 import com.spacetraveler.warp.WarpPhase
 import com.spacetraveler.warp.WarpStatus
 import org.junit.Assert.assertEquals
@@ -33,6 +37,41 @@ class ReadoutTextsTest {
 
     private val chinese = ReadoutTexts.Chinese
     private val english = ReadoutTexts.English
+
+    @Test
+    fun displayedTripUsesTheSameLengthInBothLanguages() {
+        val meters = 5_200_000.0 * 9_460_730_472_580_800.0
+        assertEquals("航程 5.2 百万 ly", chinese.odometer(meters))
+        assertEquals("Dist 5.2 Mly", english.odometer(meters))
+        assertEquals("航程 1.5 亿 km", chinese.odometer(149_597_870_700.0))
+        assertEquals("Dist 150 Gm", english.odometer(149_597_870_700.0))
+    }
+
+    @Test
+    fun smallDistancesDoNotChangeTheKindOfBodyOrRoundToZeroAu() {
+        val near = TargetDistance.Observed(53.2 / 149_597_870.7)
+        assertEquals("观测 53.2 km", chinese.targetDistance(near))
+        assertEquals("Observed 53.2 km", english.targetDistance(near))
+        assertEquals("观测 79 m", chinese.targetDistance(TargetDistance.Observed(79.0 / 149_597_870_700.0)))
+        val planet = WarpTarget("p", "p", WarpTargetKind.PLANET, Vec3.FORWARD, 1.0, orbitalRadiusAu = 924_000.0 / 149_597_870.7)
+        val moon = planet.copy(kind = WarpTargetKind.MOON)
+        assertEquals("轨道 924 千 km", targetDistanceTextOf(planet))
+        assertEquals("Orbit 924,000 km", english.targetDistance(targetDistanceOf(planet)))
+        assertEquals("绕母行星 924 千 km", targetDistanceTextOf(moon))
+        assertEquals("绕母行星 0.02 AU", targetDistanceTextOf(moon.copy(orbitalRadiusAu = 0.02)))
+        assertEquals("Moon orbit 0.02 AU", english.targetDistance(targetDistanceOf(moon.copy(orbitalRadiusAu = 0.02))))
+    }
+
+    @Test
+    fun landingHeightRoundsMetresWithoutMovingTheShip() {
+        val dock = LandingReadout(LandingSite.Verdict.READY, 4.9999998, 0.0, 0.0, "火星", docked = true)
+        assertTrue(chinese.landingStatus(dock).contains("离地 5 m"))
+        assertTrue(chinese.landingStatus(dock.copy(altitudeM = 4.49)).contains("离地 4 m"))
+        assertTrue(chinese.landingStatus(dock.copy(altitudeM = 99.999999)).contains("离地 100 m"))
+        assertTrue(chinese.landingStatus(dock.copy(altitudeM = 1200.0)).contains("1.2 km"))
+        assertTrue(chinese.landingStatus(dock.copy(altitudeM = Double.NaN)).contains("离地 —"))
+        assertEquals(4.9999998, dock.altitudeM, 0.0)
+    }
 
     /** 断言一段文本里没有 CJK 统一表意文字（英文界面不该出现中文）。 */
     private fun assertNoChinese(text: String) {
@@ -380,7 +419,7 @@ class ReadoutTextsTest {
         assertNoChinese(row)
 
         // 中心天体类型（StarClass / SystemCenterKind 走 VirtualDesignation 的类型词）
-        listOf("恒星", "中子星", "黑洞", "白矮星", "星系团", "星系", "矮行星", "卫星").forEach { type ->
+        listOf("恒星", "中子星", "黑洞", "白矮星", "星系团", "星系", "岩石行星", "超级地球", "气态巨行星", "冰巨星", "矮行星", "卫星").forEach { type ->
             assertNoChinese(english.displayName("(虚拟)未知$type-I-J000000+000000-7Q3MX"))
         }
     }

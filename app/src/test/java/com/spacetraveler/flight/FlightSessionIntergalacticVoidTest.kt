@@ -1,5 +1,7 @@
 package com.spacetraveler.flight
 
+import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.math.UniversalPosition
 import com.spacetraveler.warp.WarpLocation
 import org.junit.Assert.assertEquals
@@ -27,6 +29,22 @@ class FlightSessionIntergalacticVoidTest {
             // 不带 clusterId：越界后三级全空 = 团外深空（有 clusterId 的越界只会掉到团内虚空）
             initialLocation = WarpLocation(galaxyId = galaxyId),
         )
+
+    @Test
+    fun `越界清空航段与全停同帧时不残留跃迁档或损坏返航锚点`() {
+        for (crossFirst in listOf(true, false)) {
+            val session = sessionWith("galaxy:test")
+            session.setTier(ThrottleTier.JUMP_STELLAR)
+            if (crossFirst) assertTrue(session.crossGalaxyBoundary(anchor))
+            session.press(FlightOperation.STOP)
+            if (!crossFirst) assertTrue(session.crossGalaxyBoundary(anchor))
+            repeat(4) { session.advanceBy(1f / 60f) }
+            assertEquals(ThrottleTier.SUBLIGHT, session.tier())
+            assertEquals(ThrottleLever.ZERO_SPEED_POSITION, session.throttleLever(), 0f)
+            assertEquals(0.0, session.state.value.velocity.forwardKmPerSecond, 0.0)
+            assertEquals(anchor, session.intergalacticPositionLy())
+        }
+    }
 
     @Test
     fun `越界带锚点时能给出全局坐标`() {

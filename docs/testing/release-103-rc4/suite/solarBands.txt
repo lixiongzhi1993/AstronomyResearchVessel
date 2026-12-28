@@ -1,0 +1,4 @@
+O11|太阳系与近木卫一，按身份锁定不串号|restart;panel hide;tablet hide;hud hide;tablet stop;moon 10 3;3;status;nav lock 17;face body 17;4;status;target angle;shot
+O12|定位星图列出主星、13 母星与 33 颗卫星|hud show;hud collapse;hud item star_map;7;chart locate;5;chart hud off;chart pan 0 -0.25 0;2;chart list;chart status;shot
+O13|点选木卫一并检查母子半径为一比二|chart select 17;2;chart status;chart list;shot;chart cancel
+O14|缩放、平移、重新定位后各轨道与目标的相对位置|chart scale 1.30;2;chart status;chart list;shot;chart pan 0.08 0 0;2;chart status;shot;chart locate;3;chart hud off;chart pan 0 -0.20 0;2;chart status;chart list;shot;hud item star_map;3;hud hide

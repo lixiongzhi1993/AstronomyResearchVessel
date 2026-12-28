@@ -1,0 +1,225 @@
+2026-12-23 · PGC10009 · 同机 JVM，在像素路径优化前、后分别运行一次
+
+before (ms) 969, 707, 712, 656, 639, 636, 638
+SKY-MAD r=8.15 h=0.1 a=0.0 diff=2.362647010962277 pixels=42735632
+SKY-MAD r=8.15 h=0.4 a=0.0 diff=5.797362691878261 pixels=-1206891486
+SKY-MAD r=8.0 h=0.0 a=0.0 diff=1.6819555635606163 pixels=-497838559
+SKY-MAD r=7.85 h=0.0 a=0.0 diff=3.4956401315754704 pixels=-443223020
+SKY-MAD r=8.15 h=0.0 a=5.0 diff=2.042456737579095 pixels=633949799
+
+after (ms) 747, 365, 431, 383, 364, 365, 376
+SKY-MAD r=8.15 h=0.1 a=0.0 diff=2.362647010962277 pixels=42735632
+SKY-MAD r=8.15 h=0.4 a=0.0 diff=5.797362691878261 pixels=-1206891486
+SKY-MAD r=8.0 h=0.0 a=0.0 diff=1.6819555635606163 pixels=-497838559
+SKY-MAD r=7.85 h=0.0 a=0.0 diff=3.4956401315754704 pixels=-443223020
+SKY-MAD r=8.15 h=0.0 a=5.0 diff=2.042456737579095 pixels=633949799
+
+PICO 安卓模拟器 · 第一版分片 · 以下为过滤后的原始字段，时间为本地时钟。
+16:11:10.692 GALAXY-SKY: 天图已生成 2048x1024 来源=子项目积分/星系=chart:group/10009/g0 观察者R=7.84kpc z=0.200kpc 步数=64 中心L=7.6275 底光L=3.3814 极区=23.88mag 平均消光=0.0mag 峰值=2.1mag 包络(128x64)=31394ms 星云(512x256)=6604ms 细节(1024x512)=11680ms 放大=67ms 星点=0 合计=49745ms
+16:11:13.727 GALAXY-SKY: 后台注册完成 键=chart:group/10009/g0|r7.84|h0.2|a35.0 线程=galaxy-sky-register 耗时=3014 ms
+16:11:13.739 GALAXY-SKY: bind ok 键=chart:group/10009/g0|r7.84|h0.2|a35.0 复用=false
+16:11:13.740 SKY-FOLLOW: 已换上跟随天图 键=chart:group/10009/g0|r7.84|h0.2|a35.0 状态=星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=chart:group/10009/g0|r7.84|h0.2|a35.0 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0
+16:12:22.989 GALAXY-SKY: 天图已生成 2048x1024 来源=子项目积分/星系=chart:group/10009/g0 观察者R=7.85kpc z=0.100kpc 步数=64 中心L=9.3939 底光L=4.1647 极区=23.88mag 平均消光=0.0mag 峰值=1.3mag 包络(128x64)=45771ms 星云(512x256)=0ms 细节(1024x512)=9285ms 放大=29ms 星点=0 合计=55085ms
+16:12:25.871 GALAXY-SKY: 后台注册完成 键=chart:group/10009/g0|r7.85|h0.1|a34.25 线程=galaxy-sky-register 耗时=2865 ms
+16:12:25.912 GALAXY-SKY: bind ok 键=chart:group/10009/g0|r7.85|h0.1|a34.25 复用=false
+16:12:25.913 SKY-FOLLOW: 已换上跟随天图 键=chart:group/10009/g0|r7.85|h0.1|a34.25 状态=星系=chart:group/10009/g0 半径=7.856 kpc 高度=-0.010 kpc 方位=33.6° 桶=chart:group/10009/g0|r7.86|h-0.01|a33.5 窗外键=chart:group/10009/g0|r7.85|h0.1|a34.25 待烘键=chart:group/10009/g0|r7.85|h0.1|a34.25
+16:13:02.207 GALAXY-SKY: 天图已生成 2048x1024 来源=子项目积分/星系=chart:group/10009/g0 观察者R=7.86kpc z=-0.010kpc 步数=64 中心L=9.5514 底光L=4.2345 极区=23.88mag 平均消光=0.0mag 峰值=0.6mag 包络(128x64)=33230ms 星云(512x256)=0ms 细节(1024x512)=3007ms 放大=7ms 星点=0 合计=36244ms
+16:13:05.007 GALAXY-SKY: 后台注册完成 键=chart:group/10009/g0|r7.86|h-0.01|a33.5 线程=galaxy-sky-register 耗时=2780 ms
+16:13:05.019 GALAXY-SKY: bind ok 键=chart:group/10009/g0|r7.86|h-0.01|a33.5 复用=false
+16:13:05.019 SKY-FOLLOW: 已换上跟随天图 键=chart:group/10009/g0|r7.86|h-0.01|a33.5 状态=星系=chart:group/10009/g0 半径=7.856 kpc 高度=-0.010 kpc 方位=33.6° 桶=chart:group/10009/g0|r7.86|h-0.01|a33.5 窗外键=chart:group/10009/g0|r7.86|h-0.01|a33.5 待烘键=chart:group/10009/g0|r7.86|h-0.01|a33.5
+16:14:17.178 GALAXY-SKY: 天图已生成 2048x1024 来源=子项目积分/星系=chart:group/10009/g0 观察者R=7.87kpc z=-0.110kpc 步数=64 中心L=9.4384 底光L=4.1844 极区=23.88mag 平均消光=0.0mag 峰值=1.7mag 包络(128x64)=26855ms 星云(512x256)=0ms 细节(1024x512)=5235ms 放大=13ms 星点=0 合计=32103ms
+16:14:19.887 GALAXY-SKY: 后台注册完成 键=chart:group/10009/g0|r7.87|h-0.11|a33.0 线程=galaxy-sky-register 耗时=2693 ms
+16:14:19.927 GALAXY-SKY: bind ok 键=chart:group/10009/g0|r7.87|h-0.11|a33.0 复用=false
+16:14:19.928 SKY-FOLLOW: 已换上跟随天图 键=chart:group/10009/g0|r7.87|h-0.11|a33.0 状态=星系=chart:group/10009/g0 半径=7.873 kpc 高度=-0.189 kpc 方位=32.4° 桶=chart:group/10009/g0|r7.87|h-0.19|a32.5 窗外键=chart:group/10009/g0|r7.87|h-0.11|a33.0 待烘键=chart:group/10009/g0|r7.87|h-0.11|a33.0
+
+调试通道 · 每次 res 为最近 240 帧，perf report 自最近一次清零累计。
+16:10:04 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=- 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0 里程=0.000 ly
+16:10:10 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=- 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0 里程=0.000 ly
+16:10:10 GALAXY-BOUNDARY: 星系=chart:group/10009/g0 半径=7.840 kpc 边界=19.700 kpc 越界=false 里程=0.000 ly
+16:10:35 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=- 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0 里程=0.000 ly
+16:10:36 RES: 帧 样本=240 间隔均=21.6ms p95=33.3 最大=50.0 帧体均=10.9ms 最大=44.8 → 46.3fps 本段最长间隔=866.7ms
+16:10:36 PERF: 样本=759帧 帧体均=11.636ms 切片合计=10.980ms（占帧体 94%）
+16:10:36 PERF: sky          0.220ms 2%       skyFollow=0.094 skyOrientation=0.060 proceduralSky=0.027
+16:10:58 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=- 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0 里程=0.000 ly
+16:11:09 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=- 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0 里程=0.000 ly
+16:11:09 RES: 帧 样本=240 间隔均=22.6ms p95=33.3 最大=50.0 帧体均=10.9ms 最大=36.2 → 44.3fps 本段最长间隔=66.7ms
+16:11:09 PERF: 样本=496帧 帧体均=10.677ms 切片合计=6.329ms（占帧体 59%）
+16:11:09 PERF: sky          0.135ms 1%       skyFollow=0.068 skyOrientation=0.037 proceduralSky=0.017
+16:11:20 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=chart:group/10009/g0|r7.84|h0.2|a35.0 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0 里程=0.000 ly
+16:11:26 RES: 帧 样本=240 间隔均=32.8ms p95=50.0 最大=516.7 帧体均=13.2ms 最大=152.8 → 30.5fps 本段最长间隔=516.7ms
+16:11:26 PERF: 样本=1051帧 帧体均=14.415ms 切片合计=7.014ms（占帧体 49%）
+16:11:26 PERF: sky          0.155ms 1%       skyFollow=0.077 skyOrientation=0.051 proceduralSky=0.014
+16:11:29 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.856 kpc 高度=-0.010 kpc 方位=33.6° 桶=chart:group/10009/g0|r7.86|h-0.01|a33.5 窗外键=chart:group/10009/g0|r7.84|h0.2|a35.0 待烘键=chart:group/10009/g0|r7.85|h0.1|a34.25 里程=932.241 ly
+16:11:29 GALAXY-BOUNDARY: 星系=chart:group/10009/g0 半径=7.856 kpc 边界=19.700 kpc 越界=false 里程=932.241 ly
+16:11:36 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.856 kpc 高度=-0.010 kpc 方位=33.6° 桶=chart:group/10009/g0|r7.86|h-0.01|a33.5 窗外键=chart:group/10009/g0|r7.84|h0.2|a35.0 待烘键=chart:group/10009/g0|r7.85|h0.1|a34.25 里程=932.241 ly
+16:11:36 RES: 帧 样本=240 间隔均=29.7ms p95=50.0 最大=100.0 帧体均=14.4ms 最大=84.8 → 33.7fps 本段最长间隔=133.3ms
+16:11:36 PERF: 样本=340帧 帧体均=14.210ms 切片合计=12.055ms（占帧体 85%）
+16:11:36 PERF: sky          0.280ms 2%       skyFollow=0.140 skyOrientation=0.117 proceduralSky=0.012
+16:11:43 RES: 帧 样本=240 间隔均=27.1ms p95=50.0 最大=66.7 帧体均=12.4ms 最大=47.3 → 36.9fps 本段最长间隔=133.3ms
+16:11:43 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.856 kpc 高度=-0.010 kpc 方位=33.6° 桶=chart:group/10009/g0|r7.86|h-0.01|a33.5 窗外键=chart:group/10009/g0|r7.84|h0.2|a35.0 待烘键=chart:group/10009/g0|r7.85|h0.1|a34.25 里程=932.241 ly
+16:11:51 RES: 帧 样本=240 间隔均=24.4ms p95=33.3 最大=66.7 帧体均=11.2ms 最大=44.6 → 41.0fps 本段最长间隔=133.3ms
+16:11:51 PERF: 样本=916帧 帧体均=11.544ms 切片合计=8.953ms（占帧体 78%）
+16:11:51 PERF: sky          0.212ms 2%       skyFollow=0.111 skyOrientation=0.076 proceduralSky=0.012
+16:11:51 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.856 kpc 高度=-0.010 kpc 方位=33.6° 桶=chart:group/10009/g0|r7.86|h-0.01|a33.5 窗外键=chart:group/10009/g0|r7.84|h0.2|a35.0 待烘键=chart:group/10009/g0|r7.85|h0.1|a34.25 里程=932.241 ly
+16:12:04 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.856 kpc 高度=-0.010 kpc 方位=33.6° 桶=chart:group/10009/g0|r7.86|h-0.01|a33.5 窗外键=chart:group/10009/g0|r7.84|h0.2|a35.0 待烘键=chart:group/10009/g0|r7.85|h0.1|a34.25 里程=932.241 ly
+16:12:04 RES: 帧 样本=240 间隔均=27.3ms p95=50.0 最大=50.0 帧体均=12.3ms 最大=39.6 → 36.6fps 本段最长间隔=133.3ms
+16:12:04 PERF: 样本=1394帧 帧体均=12.074ms 切片合计=8.311ms（占帧体 69%）
+16:12:04 PERF: sky          0.192ms 2%       skyFollow=0.105 skyOrientation=0.062 proceduralSky=0.011
+16:12:19 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.856 kpc 高度=-0.010 kpc 方位=33.6° 桶=chart:group/10009/g0|r7.86|h-0.01|a33.5 窗外键=chart:group/10009/g0|r7.84|h0.2|a35.0 待烘键=chart:group/10009/g0|r7.85|h0.1|a34.25 里程=932.241 ly
+16:12:19 RES: 帧 样本=240 间隔均=26.0ms p95=33.3 最大=66.7 帧体均=11.8ms 最大=45.2 → 38.4fps 本段最长间隔=133.3ms
+16:12:34 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.856 kpc 高度=-0.010 kpc 方位=33.6° 桶=chart:group/10009/g0|r7.86|h-0.01|a33.5 窗外键=chart:group/10009/g0|r7.85|h0.1|a34.25 待烘键=chart:group/10009/g0|r7.86|h-0.01|a33.5 里程=932.241 ly
+16:12:34 RES: 帧 样本=240 间隔均=25.3ms p95=33.3 最大=66.7 帧体均=11.7ms 最大=50.9 → 39.5fps 本段最长间隔=133.3ms
+16:12:34 PERF: 样本=2539帧 帧体均=12.201ms 切片合计=7.803ms（占帧体 64%）
+16:12:34 PERF: sky          0.174ms 1%       skyFollow=0.089 skyOrientation=0.058 proceduralSky=0.013
+16:12:49 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.856 kpc 高度=-0.010 kpc 方位=33.6° 桶=chart:group/10009/g0|r7.86|h-0.01|a33.5 窗外键=chart:group/10009/g0|r7.85|h0.1|a34.25 待烘键=chart:group/10009/g0|r7.86|h-0.01|a33.5 里程=932.241 ly
+16:12:49 RES: 帧 样本=240 间隔均=26.0ms p95=50.0 最大=66.7 帧体均=10.9ms 最大=44.5 → 38.4fps 本段最长间隔=133.3ms
+16:13:14 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.856 kpc 高度=-0.010 kpc 方位=33.6° 桶=chart:group/10009/g0|r7.86|h-0.01|a33.5 窗外键=chart:group/10009/g0|r7.86|h-0.01|a33.5 待烘键=chart:group/10009/g0|r7.86|h-0.01|a33.5 里程=932.241 ly
+16:13:14 RES: 帧 样本=240 间隔均=17.5ms p95=16.7 最大=33.3 帧体均=7.1ms 最大=23.7 → 57.1fps 本段最长间隔=133.3ms
+16:13:14 PERF: 样本=4387帧 帧体均=7.177ms 切片合计=6.796ms（占帧体 95%）
+16:13:14 PERF: sky          0.145ms 2%       skyFollow=0.075 skyOrientation=0.046 proceduralSky=0.012
+16:13:21 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.856 kpc 高度=-0.010 kpc 方位=33.6° 桶=chart:group/10009/g0|r7.86|h-0.01|a33.5 窗外键=chart:group/10009/g0|r7.86|h-0.01|a33.5 待烘键=chart:group/10009/g0|r7.86|h-0.01|a33.5 里程=932.241 ly
+16:13:21 GALAXY-BOUNDARY: 星系=chart:group/10009/g0 半径=7.856 kpc 边界=19.700 kpc 越界=false 里程=932.241 ly
+16:13:21 RES: 帧 样本=240 间隔均=19.0ms p95=33.3 最大=50.0 帧体均=7.5ms 最大=25.4 → 52.6fps 本段最长间隔=133.3ms
+16:13:21 PERF: 样本=4750帧 帧体均=7.712ms 切片合计=6.644ms（占帧体 86%）
+16:13:21 PERF: sky          0.143ms 2%       skyFollow=0.075 skyOrientation=0.045 proceduralSky=0.012
+16:13:28 RES: 帧 样本=240 间隔均=18.8ms p95=33.3 最大=33.3 帧体均=7.5ms 最大=31.4 → 53.1fps 本段最长间隔=133.3ms
+16:13:33 RES: 帧 样本=240 间隔均=18.2ms p95=33.3 最大=50.0 帧体均=7.6ms 最大=28.8 → 55.0fps 本段最长间隔=133.3ms
+16:13:35 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.864 kpc 高度=-0.099 kpc 方位=33.0° 桶=chart:group/10009/g0|r7.86|h-0.1|a33.0 窗外键=chart:group/10009/g0|r7.86|h-0.01|a33.5 待烘键=chart:group/10009/g0|r7.86|h-0.01|a33.5 里程=1330.723 ly
+16:13:35 GALAXY-BOUNDARY: 星系=chart:group/10009/g0 半径=7.864 kpc 边界=19.700 kpc 越界=false 里程=1330.723 ly
+16:13:40 RES: 帧 样本=240 间隔均=20.7ms p95=33.3 最大=50.0 帧体均=9.0ms 最大=29.5 → 48.3fps 本段最长间隔=50.0ms
+16:13:40 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.864 kpc 高度=-0.099 kpc 方位=33.0° 桶=chart:group/10009/g0|r7.86|h-0.1|a33.0 窗外键=chart:group/10009/g0|r7.86|h-0.01|a33.5 待烘键=chart:group/10009/g0|r7.86|h-0.01|a33.5 里程=1330.723 ly
+16:13:40 PERF: 样本=291帧 帧体均=8.964ms 切片合计=7.220ms（占帧体 81%）
+16:13:40 PERF: sky          0.235ms 3%       skyOrientation=0.132 skyFollow=0.067 skyLayerRepair=0.014
+16:13:44 RES: 帧 样本=240 间隔均=20.5ms p95=33.3 最大=50.0 帧体均=8.5ms 最大=29.7 → 48.8fps 本段最长间隔=50.0ms
+16:13:46 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.873 kpc 高度=-0.189 kpc 方位=32.4° 桶=chart:group/10009/g0|r7.87|h-0.19|a32.5 窗外键=chart:group/10009/g0|r7.86|h-0.01|a33.5 待烘键=chart:group/10009/g0|r7.87|h-0.11|a33.0 里程=1728.824 ly
+16:13:46 GALAXY-BOUNDARY: 星系=chart:group/10009/g0 半径=7.873 kpc 边界=19.700 kpc 越界=false 里程=1728.824 ly
+16:13:50 RES: 帧 样本=240 间隔均=23.3ms p95=33.3 最大=66.7 帧体均=10.6ms 最大=48.5 → 43.0fps 本段最长间隔=66.7ms
+16:13:51 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.873 kpc 高度=-0.189 kpc 方位=32.4° 桶=chart:group/10009/g0|r7.87|h-0.19|a32.5 窗外键=chart:group/10009/g0|r7.86|h-0.01|a33.5 待烘键=chart:group/10009/g0|r7.87|h-0.11|a33.0 里程=1728.824 ly
+16:13:51 PERF: 样本=263帧 帧体均=10.370ms 切片合计=7.899ms（占帧体 76%）
+16:13:51 PERF: sky          0.317ms 3%       skyOrientation=0.175 skyFollow=0.101 skyLayers=0.027
+16:13:57 RES: 帧 样本=240 间隔均=21.9ms p95=33.3 最大=66.7 帧体均=9.0ms 最大=50.0 → 45.7fps 本段最长间隔=66.7ms
+16:14:07 RES: 帧 样本=240 间隔均=21.3ms p95=33.3 最大=50.0 帧体均=9.4ms 最大=40.3 → 46.9fps 本段最长间隔=66.7ms
+16:14:07 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.873 kpc 高度=-0.189 kpc 方位=32.4° 桶=chart:group/10009/g0|r7.87|h-0.19|a32.5 窗外键=chart:group/10009/g0|r7.86|h-0.01|a33.5 待烘键=chart:group/10009/g0|r7.87|h-0.11|a33.0 里程=1728.824 ly
+16:15:49 RES: 帧 样本=240 间隔均=17.8ms p95=33.3 最大=33.3 帧体均=7.0ms 最大=22.8 → 56.0fps 本段最长间隔=83.3ms
+16:15:49 PERF: 样本=5756帧 帧体均=7.221ms 切片合计=5.597ms（占帧体 78%）
+16:15:49 PERF: sky          0.125ms 2%       skyFollow=0.062 skyOrientation=0.037 proceduralSky=0.012
+16:15:49 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.873 kpc 高度=-0.189 kpc 方位=32.4° 桶=chart:group/10009/g0|r7.87|h-0.19|a32.5 窗外键=chart:group/10009/g0|r7.87|h-0.11|a33.0 待烘键=chart:group/10009/g0|r7.87|h-0.11|a33.0 里程=1728.824 ly
+
+PICO 安卓模拟器 · 最终包 · 以下为过滤后的原始字段，时间为本地时钟。
+16:20:59.886 GALAXY-SKY: 天图已生成 2048x1024 来源=子项目积分/星系=chart:group/10009/g0 观察者R=7.84kpc z=0.200kpc 步数=64 中心L=7.6275 底光L=3.3814 极区=23.88mag 平均消光=0.0mag 峰值=2.1mag 包络(128x64)=103084ms 星云(512x256)=4369ms 细节(1024x512)=7527ms 放大=49ms 星点=0 合计=115029ms
+16:21:02.847 GALAXY-SKY: 后台注册完成 键=chart:group/10009/g0|r7.84|h0.2|a35.0 线程=galaxy-sky-register 耗时=2944 ms
+16:21:02.858 GALAXY-SKY: bind ok 键=chart:group/10009/g0|r7.84|h0.2|a35.0 复用=false
+16:21:02.858 SKY-FOLLOW: 已换上跟随天图 键=chart:group/10009/g0|r7.84|h0.2|a35.0 状态=星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=chart:group/10009/g0|r7.84|h0.2|a35.0 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0
+16:22:12.255 GALAXY-SKY: 天图已生成 2048x1024 来源=子项目积分/星系=chart:group/10009/g0 观察者R=7.85kpc z=0.100kpc 步数=64 中心L=9.3939 底光L=4.1647 极区=23.88mag 平均消光=0.0mag 峰值=1.3mag 包络(128x64)=30849ms 星云(512x256)=0ms 细节(1024x512)=6093ms 放大=37ms 星点=0 合计=36979ms
+16:22:15.072 GALAXY-SKY: 后台注册完成 键=chart:group/10009/g0|r7.85|h0.1|a34.25 线程=galaxy-sky-register 耗时=2794 ms
+16:22:15.106 GALAXY-SKY: bind ok 键=chart:group/10009/g0|r7.85|h0.1|a34.25 复用=false
+16:22:15.107 SKY-FOLLOW: 已换上跟随天图 键=chart:group/10009/g0|r7.85|h0.1|a34.25 状态=星系=chart:group/10009/g0 半径=7.852 kpc 高度=0.036 kpc 方位=33.9° 桶=chart:group/10009/g0|r7.85|h0.04|a34.0 窗外键=chart:group/10009/g0|r7.85|h0.1|a34.25 待烘键=chart:group/10009/g0|r7.85|h0.1|a34.25
+16:24:37.991 GALAXY-SKY: 天图已生成 2048x1024 来源=子项目积分/星系=chart:group/10009/g0 观察者R=7.86kpc z=0.000kpc 步数=64 中心L=10.5040 底光L=4.6570 极区=23.88mag 平均消光=0.0mag 峰值=0.7mag 包络(128x64)=91980ms 星云(512x256)=1ms 细节(1024x512)=9259ms 放大=21ms 星点=0 合计=101261ms
+16:24:40.620 GALAXY-SKY: 后台注册完成 键=chart:group/10009/g0|r7.86|h0.0|a33.75 线程=galaxy-sky-register 耗时=2612 ms
+16:24:40.638 GALAXY-SKY: bind ok 键=chart:group/10009/g0|r7.86|h0.0|a33.75 复用=false
+16:24:40.638 SKY-FOLLOW: 已换上跟随天图 键=chart:group/10009/g0|r7.86|h0.0|a33.75 状态=星系=chart:group/10009/g0 半径=7.877 kpc 高度=-0.224 kpc 方位=32.2° 桶=chart:group/10009/g0|r7.88|h-0.22|a32.25 窗外键=chart:group/10009/g0|r7.86|h0.0|a33.75 待烘键=chart:group/10009/g0|r7.86|h0.0|a33.75
+16:25:06.107 GALAXY-SKY: 天图已生成 2048x1024 来源=子项目积分/星系=chart:group/10009/g0 观察者R=7.88kpc z=-0.220kpc 步数=64 中心L=9.3975 底光L=4.1663 极区=23.88mag 平均消光=0.0mag 峰值=1.9mag 包络(128x64)=19674ms 星云(512x256)=0ms 细节(1024x512)=5751ms 放大=10ms 星点=0 合计=25435ms
+16:25:08.706 GALAXY-SKY: 后台注册完成 键=chart:group/10009/g0|r7.88|h-0.22|a32.25 线程=galaxy-sky-register 耗时=2576 ms
+16:25:08.718 GALAXY-SKY: bind ok 键=chart:group/10009/g0|r7.88|h-0.22|a32.25 复用=false
+16:25:08.718 SKY-FOLLOW: 已换上跟随天图 键=chart:group/10009/g0|r7.88|h-0.22|a32.25 状态=星系=chart:group/10009/g0 半径=7.877 kpc 高度=-0.224 kpc 方位=32.2° 桶=chart:group/10009/g0|r7.88|h-0.22|a32.25 窗外键=chart:group/10009/g0|r7.88|h-0.22|a32.25 待烘键=chart:group/10009/g0|r7.88|h-0.22|a32.25
+
+调试通道 · 每次 res 为最近 240 帧，perf report 自最近一次清零累计。
+16:18:44 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=- 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0 里程=0.000 ly
+16:18:45 GALAXY-BOUNDARY: 星系=chart:group/10009/g0 半径=7.840 kpc 边界=19.700 kpc 越界=false 里程=0.000 ly
+16:19:17 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=- 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0 里程=0.000 ly
+16:19:17 RES: 帧 样本=240 间隔均=32.8ms p95=50.0 最大=116.7 帧体均=16.6ms 最大=101.1 → 30.4fps 本段最长间隔=1916.7ms
+16:19:53 RES: 帧 样本=240 间隔均=31.3ms p95=50.0 最大=100.0 帧体均=15.3ms 最大=87.3 → 31.9fps 本段最长间隔=1916.7ms
+16:19:53 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=- 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0 里程=0.000 ly
+16:20:21 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=- 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0 里程=0.000 ly
+16:20:21 RES: 帧 样本=240 间隔均=24.5ms p95=33.3 最大=66.7 帧体均=11.2ms 最大=46.4 → 40.8fps 本段最长间隔=1916.7ms
+16:20:32 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=- 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0 里程=0.000 ly
+16:20:32 RES: 帧 样本=240 间隔均=28.1ms p95=50.0 最大=83.3 帧体均=12.9ms 最大=62.0 → 35.6fps 本段最长间隔=1916.7ms
+16:20:41 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=- 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0 里程=0.000 ly
+16:20:47 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=- 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0 里程=0.000 ly
+16:20:54 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=- 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0 里程=0.000 ly
+16:21:01 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=- 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0 里程=0.000 ly
+16:21:07 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.840 kpc 高度=0.200 kpc 方位=35.0° 桶=chart:group/10009/g0|r7.84|h0.2|a35.0 窗外键=chart:group/10009/g0|r7.84|h0.2|a35.0 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0 里程=0.000 ly
+16:21:16 RES: 帧 样本=240 间隔均=18.1ms p95=33.3 最大=33.3 帧体均=7.8ms 最大=28.3 → 55.4fps 本段最长间隔=1916.7ms
+16:21:16 PERF: 样本=5158帧 帧体均=8.324ms 切片合计=8.676ms（占帧体 104%）
+16:21:16 PERF: sky          0.187ms 2%       skyFollow=0.084 skyOrientation=0.058 proceduralSky=0.022
+16:21:19 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.845 kpc 高度=0.122 kpc 方位=34.5° 桶=chart:group/10009/g0|r7.85|h0.12|a34.5 窗外键=chart:group/10009/g0|r7.84|h0.2|a35.0 待烘键=chart:group/10009/g0|r7.84|h0.2|a35.0 里程=346.702 ly
+16:21:19 GALAXY-BOUNDARY: 星系=chart:group/10009/g0 半径=7.845 kpc 边界=19.700 kpc 越界=false 里程=346.702 ly
+16:21:26 RES: 帧 样本=240 间隔均=20.0ms p95=33.3 最大=50.0 帧体均=8.5ms 最大=38.0 → 50.0fps 本段最长间隔=66.7ms
+16:21:26 PERF: 样本=434帧 帧体均=8.357ms 切片合计=6.759ms（占帧体 81%）
+16:21:26 PERF: sky          0.212ms 3%       skyOrientation=0.110 skyFollow=0.077 proceduralSky=0.014
+16:21:33 RES: 帧 样本=240 间隔均=19.0ms p95=33.3 最大=50.0 帧体均=7.7ms 最大=25.1 → 52.6fps 本段最长间隔=66.7ms
+16:21:34 PERF: 样本=800帧 帧体均=8.291ms 切片合计=5.924ms（占帧体 71%）
+16:21:34 PERF: sky          0.169ms 2%       skyOrientation=0.080 skyFollow=0.066 proceduralSky=0.012
+16:21:36 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.852 kpc 高度=0.036 kpc 方位=33.9° 桶=chart:group/10009/g0|r7.85|h0.04|a34.0 窗外键=chart:group/10009/g0|r7.84|h0.2|a35.0 待烘键=chart:group/10009/g0|r7.85|h0.1|a34.25 里程=729.449 ly
+16:21:36 GALAXY-BOUNDARY: 星系=chart:group/10009/g0 半径=7.852 kpc 边界=19.700 kpc 越界=false 里程=729.449 ly
+16:21:44 RES: 帧 样本=240 间隔均=21.1ms p95=33.3 最大=50.0 帧体均=9.3ms 最大=35.7 → 47.4fps 本段最长间隔=66.7ms
+16:21:44 PERF: 样本=402帧 帧体均=10.095ms 切片合计=7.543ms（占帧体 75%）
+16:21:44 PERF: sky          0.223ms 2%       skyOrientation=0.107 skyFollow=0.092 proceduralSky=0.013
+16:21:51 RES: 帧 样本=240 间隔均=20.1ms p95=33.3 最大=50.0 帧体均=8.7ms 最大=39.1 → 49.7fps 本段最长间隔=66.7ms
+16:21:51 PERF: 样本=746帧 帧体均=8.736ms 切片合计=6.621ms（占帧体 76%）
+16:21:51 PERF: sky          0.183ms 2%       skyFollow=0.080 skyOrientation=0.079 proceduralSky=0.012
+16:22:45 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.852 kpc 高度=0.036 kpc 方位=33.9° 桶=chart:group/10009/g0|r7.85|h0.04|a34.0 窗外键=chart:group/10009/g0|r7.85|h0.1|a34.25 待烘键=chart:group/10009/g0|r7.85|h0.1|a34.25 里程=729.449 ly
+16:22:45 RES: 帧 样本=240 间隔均=21.6ms p95=33.3 最大=66.7 帧体均=9.0ms 最大=56.0 → 46.3fps 本段最长间隔=66.7ms
+16:22:45 GALAXY-BOUNDARY: 星系=chart:group/10009/g0 半径=7.852 kpc 边界=19.700 kpc 越界=false 里程=729.449 ly
+16:22:45 PERF: 样本=3335帧 帧体均=9.410ms 切片合计=5.848ms（占帧体 62%）
+16:22:45 PERF: sky          0.131ms 1%       skyFollow=0.062 skyOrientation=0.044 proceduralSky=0.012
+16:22:55 RES: 帧 样本=240 间隔均=22.4ms p95=33.3 最大=50.0 帧体均=8.9ms 最大=31.3 → 44.6fps 本段最长间隔=66.7ms
+16:22:59 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.877 kpc 高度=-0.224 kpc 方位=32.2° 桶=chart:group/10009/g0|r7.88|h-0.22|a32.25 窗外键=chart:group/10009/g0|r7.85|h0.1|a34.25 待烘键=chart:group/10009/g0|r7.86|h0.0|a33.75 里程=1885.363 ly
+16:22:59 GALAXY-BOUNDARY: 星系=chart:group/10009/g0 半径=7.877 kpc 边界=19.700 kpc 越界=false 里程=1885.363 ly
+16:23:09 RES: 帧 样本=240 间隔均=30.1ms p95=50.0 最大=100.0 帧体均=14.5ms 最大=75.2 → 33.3fps 本段最长间隔=116.7ms
+16:23:10 PERF: 样本=456帧 帧体均=14.688ms 切片合计=10.834ms（占帧体 74%）
+16:23:10 PERF: sky          0.247ms 2%       skyOrientation=0.118 skyFollow=0.099 proceduralSky=0.017
+16:23:10 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.877 kpc 高度=-0.224 kpc 方位=32.2° 桶=chart:group/10009/g0|r7.88|h-0.22|a32.25 窗外键=chart:group/10009/g0|r7.85|h0.1|a34.25 待烘键=chart:group/10009/g0|r7.86|h0.0|a33.75 里程=1885.363 ly
+16:23:20 RES: 帧 样本=240 间隔均=24.9ms p95=33.3 最大=50.0 帧体均=11.3ms 最大=33.5 → 40.1fps 本段最长间隔=116.7ms
+16:23:20 PERF: 样本=864帧 帧体均=11.710ms 切片合计=9.066ms（占帧体 77%）
+16:23:20 PERF: sky          0.203ms 2%       skyFollow=0.094 skyOrientation=0.079 proceduralSky=0.015
+16:23:20 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.877 kpc 高度=-0.224 kpc 方位=32.2° 桶=chart:group/10009/g0|r7.88|h-0.22|a32.25 窗外键=chart:group/10009/g0|r7.85|h0.1|a34.25 待烘键=chart:group/10009/g0|r7.86|h0.0|a33.75 里程=1885.363 ly
+16:23:30 RES: 帧 样本=240 间隔均=26.8ms p95=50.0 最大=66.7 帧体均=11.8ms 最大=36.6 → 37.3fps 本段最长间隔=116.7ms
+16:23:30 PERF: 样本=1256帧 帧体均=12.070ms 切片合计=8.555ms（占帧体 71%）
+16:23:30 PERF: sky          0.177ms 1%       skyFollow=0.081 skyOrientation=0.067 proceduralSky=0.015
+16:23:30 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.877 kpc 高度=-0.224 kpc 方位=32.2° 桶=chart:group/10009/g0|r7.88|h-0.22|a32.25 窗外键=chart:group/10009/g0|r7.85|h0.1|a34.25 待烘键=chart:group/10009/g0|r7.86|h0.0|a33.75 里程=1885.363 ly
+16:23:41 RES: 帧 样本=240 间隔均=24.8ms p95=33.3 最大=50.0 帧体均=11.2ms 最大=38.8 → 40.3fps 本段最长间隔=116.7ms
+16:23:41 PERF: 样本=1666帧 帧体均=11.318ms 切片合计=8.176ms（占帧体 72%）
+16:23:41 PERF: sky          0.172ms 2%       skyFollow=0.084 skyOrientation=0.059 proceduralSky=0.015
+16:23:41 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.877 kpc 高度=-0.224 kpc 方位=32.2° 桶=chart:group/10009/g0|r7.88|h-0.22|a32.25 窗外键=chart:group/10009/g0|r7.85|h0.1|a34.25 待烘键=chart:group/10009/g0|r7.86|h0.0|a33.75 里程=1885.363 ly
+16:23:51 RES: 帧 样本=240 间隔均=24.2ms p95=33.3 最大=50.0 帧体均=10.7ms 最大=50.0 → 41.4fps 本段最长间隔=116.7ms
+16:23:51 PERF: 样本=2079帧 帧体均=12.361ms 切片合计=7.988ms（占帧体 65%）
+16:23:51 PERF: sky          0.160ms 1%       skyFollow=0.079 skyOrientation=0.055 proceduralSky=0.014
+16:23:52 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.877 kpc 高度=-0.224 kpc 方位=32.2° 桶=chart:group/10009/g0|r7.88|h-0.22|a32.25 窗外键=chart:group/10009/g0|r7.85|h0.1|a34.25 待烘键=chart:group/10009/g0|r7.86|h0.0|a33.75 里程=1885.363 ly
+16:24:02 RES: 帧 样本=240 间隔均=25.8ms p95=50.0 最大=83.3 帧体均=11.7ms 最大=67.7 → 38.8fps 本段最长间隔=116.7ms
+16:24:02 PERF: 样本=2480帧 帧体均=11.957ms 切片合计=7.891ms（占帧体 66%）
+16:24:02 PERF: sky          0.162ms 1%       skyFollow=0.079 skyOrientation=0.051 proceduralSky=0.017
+16:24:02 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.877 kpc 高度=-0.224 kpc 方位=32.2° 桶=chart:group/10009/g0|r7.88|h-0.22|a32.25 窗外键=chart:group/10009/g0|r7.85|h0.1|a34.25 待烘键=chart:group/10009/g0|r7.86|h0.0|a33.75 里程=1885.363 ly
+16:24:12 RES: 帧 样本=240 间隔均=24.0ms p95=33.3 最大=50.0 帧体均=10.7ms 最大=41.5 → 41.7fps 本段最长间隔=116.7ms
+16:24:12 PERF: 样本=2909帧 帧体均=10.728ms 切片合计=7.731ms（占帧体 72%）
+16:24:12 PERF: sky          0.163ms 2%       skyFollow=0.082 skyOrientation=0.050 proceduralSky=0.017
+16:24:12 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.877 kpc 高度=-0.224 kpc 方位=32.2° 桶=chart:group/10009/g0|r7.88|h-0.22|a32.25 窗外键=chart:group/10009/g0|r7.85|h0.1|a34.25 待烘键=chart:group/10009/g0|r7.86|h0.0|a33.75 里程=1885.363 ly
+16:24:23 RES: 帧 样本=240 间隔均=26.2ms p95=50.0 最大=66.7 帧体均=11.5ms 最大=52.3 → 38.1fps 本段最长间隔=116.7ms
+16:24:23 PERF: 样本=3319帧 帧体均=11.482ms 切片合计=7.607ms（占帧体 66%）
+16:24:23 PERF: sky          0.162ms 1%       skyFollow=0.083 skyOrientation=0.048 proceduralSky=0.016
+16:24:23 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.877 kpc 高度=-0.224 kpc 方位=32.2° 桶=chart:group/10009/g0|r7.88|h-0.22|a32.25 窗外键=chart:group/10009/g0|r7.85|h0.1|a34.25 待烘键=chart:group/10009/g0|r7.86|h0.0|a33.75 里程=1885.363 ly
+16:24:33 RES: 帧 样本=240 间隔均=24.6ms p95=33.3 最大=83.3 帧体均=12.0ms 最大=62.9 → 40.7fps 本段最长间隔=116.7ms
+16:24:33 PERF: 样本=3733帧 帧体均=12.764ms 切片合计=7.580ms（占帧体 59%）
+16:24:33 PERF: sky          0.157ms 1%       skyFollow=0.079 skyOrientation=0.046 proceduralSky=0.017
+16:24:33 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.877 kpc 高度=-0.224 kpc 方位=32.2° 桶=chart:group/10009/g0|r7.88|h-0.22|a32.25 窗外键=chart:group/10009/g0|r7.85|h0.1|a34.25 待烘键=chart:group/10009/g0|r7.86|h0.0|a33.75 里程=1885.363 ly
+16:24:44 RES: 帧 样本=240 间隔均=20.1ms p95=33.3 最大=66.7 帧体均=9.6ms 最大=32.6 → 49.8fps 本段最长间隔=116.7ms
+16:24:44 PERF: 样本=4213帧 帧体均=9.354ms 切片合计=7.426ms（占帧体 79%）
+16:24:44 PERF: sky          0.155ms 2%       skyFollow=0.078 skyOrientation=0.045 proceduralSky=0.017
+16:24:44 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.877 kpc 高度=-0.224 kpc 方位=32.2° 桶=chart:group/10009/g0|r7.88|h-0.22|a32.25 窗外键=chart:group/10009/g0|r7.86|h0.0|a33.75 待烘键=chart:group/10009/g0|r7.88|h-0.22|a32.25 里程=1885.363 ly
+16:24:54 RES: 帧 样本=240 间隔均=19.7ms p95=33.3 最大=50.0 帧体均=8.3ms 最大=31.5 → 50.9fps 本段最长间隔=116.7ms
+16:24:54 PERF: 样本=4732帧 帧体均=8.264ms 切片合计=7.164ms（占帧体 87%）
+16:24:54 PERF: sky          0.148ms 2%       skyFollow=0.074 skyOrientation=0.043 proceduralSky=0.016
+16:24:54 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.877 kpc 高度=-0.224 kpc 方位=32.2° 桶=chart:group/10009/g0|r7.88|h-0.22|a32.25 窗外键=chart:group/10009/g0|r7.86|h0.0|a33.75 待烘键=chart:group/10009/g0|r7.88|h-0.22|a32.25 里程=1885.363 ly
+16:25:04 RES: 帧 样本=240 间隔均=19.7ms p95=33.3 最大=50.0 帧体均=8.6ms 最大=34.4 → 50.7fps 本段最长间隔=116.7ms
+16:25:04 PERF: 样本=5251帧 帧体均=9.382ms 切片合计=6.986ms（占帧体 74%）
+16:25:04 PERF: sky          0.144ms 2%       skyFollow=0.073 skyOrientation=0.041 proceduralSky=0.016
+16:25:04 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.877 kpc 高度=-0.224 kpc 方位=32.2° 桶=chart:group/10009/g0|r7.88|h-0.22|a32.25 窗外键=chart:group/10009/g0|r7.86|h0.0|a33.75 待烘键=chart:group/10009/g0|r7.88|h-0.22|a32.25 里程=1885.363 ly
+16:25:14 RES: 帧 样本=240 间隔均=20.1ms p95=33.3 最大=50.0 帧体均=8.1ms 最大=40.9 → 49.7fps 本段最长间隔=116.7ms
+16:25:14 PERF: 样本=5741帧 帧体均=8.051ms 切片合计=6.867ms（占帧体 85%）
+16:25:14 PERF: sky          0.141ms 2%       skyFollow=0.072 skyOrientation=0.040 proceduralSky=0.015
+16:25:14 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.877 kpc 高度=-0.224 kpc 方位=32.2° 桶=chart:group/10009/g0|r7.88|h-0.22|a32.25 窗外键=chart:group/10009/g0|r7.88|h-0.22|a32.25 待烘键=chart:group/10009/g0|r7.88|h-0.22|a32.25 里程=1885.363 ly
+16:25:24 SKY-FOLLOW: 星系=chart:group/10009/g0 半径=7.877 kpc 高度=-0.224 kpc 方位=32.2° 桶=chart:group/10009/g0|r7.88|h-0.22|a32.25 窗外键=chart:group/10009/g0|r7.88|h-0.22|a32.25 待烘键=chart:group/10009/g0|r7.88|h-0.22|a32.25 里程=1885.363 ly
+16:25:24 GALAXY-BOUNDARY: 星系=chart:group/10009/g0 半径=7.877 kpc 边界=19.700 kpc 越界=false 里程=1885.363 ly
+16:25:25 RES: 帧 样本=240 间隔均=18.2ms p95=33.3 最大=50.0 帧体均=7.2ms 最大=34.5 → 55.0fps 本段最长间隔=116.7ms
+16:25:25 PERF: 样本=6282帧 帧体均=7.254ms 切片合计=6.673ms（占帧体 92%）
+16:25:25 PERF: sky          0.136ms 2%       skyFollow=0.070 skyOrientation=0.039 proceduralSky=0.015

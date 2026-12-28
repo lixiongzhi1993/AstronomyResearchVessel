@@ -15,13 +15,15 @@ fun consoleNavigationBodiesOf(
     val targets = bodyTargets.associateBy { it.id }
     val centers = SystemSkyFromCruise.planetCentersLocalAuDouble(system)
     val outermost = system.planets.maxOfOrNull { it.semiMajorAxisAu } ?: 0.0
+    val layout = system.orbitDiagram
     val planets = system.planets.mapIndexed { index, planet ->
         val center = centers[index]
         ConsoleNavBody(
             id = planet.name,
             name = targets[planet.name]?.name ?: planet.name,
             kindLabel = planet.kind.label,
-            orbitFraction = consoleNavOrbitFraction(planet.semiMajorAxisAu, outermost),
+            orbitFraction = layout?.fraction(planet.name) ?: consoleNavOrbitFraction(planet.semiMajorAxisAu, outermost),
+            bodyFraction = layout?.bodyFraction ?: 1f,
             angleRadians = atan2(center.z, center.x).toFloat(),
             selected = planet.name == selectedId,
         )

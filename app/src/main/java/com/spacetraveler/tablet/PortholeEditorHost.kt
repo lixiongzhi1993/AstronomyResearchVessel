@@ -191,7 +191,6 @@ import com.spacetraveler.navigation.LocationChain
 import com.spacetraveler.navigation.adapter.SkyFlightRig
 import com.spacetraveler.navigation.adapter.initialModelAttitude
 import com.spacetraveler.navigation.adapter.initialShipAttitude
-import com.spacetraveler.navigation.adapter.shakeRotation
 import com.spacetraveler.navigation.adapter.toSdkQuat
 import com.spacetraveler.navigation.SkyProfile
 import com.spacetraveler.navigation.StarDustRig
@@ -426,6 +425,7 @@ import com.spacetraveler.starmap.ChartPresentation
 import com.spacetraveler.starmap.ChartPresentationPolicy
 import com.spacetraveler.starmap.AuthoredSystemPositions
 import com.spacetraveler.starmap.ChartUniverse
+import com.spacetraveler.starmap.ChartDirection
 import com.spacetraveler.starmap.ChartCatalog
 import com.spacetraveler.starmap.SkySearchIndex
 import com.spacetraveler.starmap.SkyPositions
@@ -1966,38 +1966,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     /** 本宿主是否已拆（后台注册的结果回来时用它挡掉"往死宿主上绑贴图"）。 */
     private var hostReleased: Boolean = false
 
-    /**
-     * 已经**处理过**的那个落点行星系 id（抵达前的门）。
-     *
-     * ## 它是什么
-     *
-     * 跃迁还剩 30 s 以内时，[FlightSession.predictedLanding] 会给出"接下来要落到哪个
-     * 行星系"；本类据此**提前**生成并挂上那套天体。处理完 = 这一行被写上 id
-     * （装好了，或者确认"这套天体画不出来、放行"）。
-     *
-     * ## 为什么它同时是"就绪探针"
-     *
-     * `FlightSession` 的 `arrivalReadiness` 读的就是这个字段（`== landing.system.id`）。
-     * 用字段而不是回调，是为了让"好了没有"只有**一个**可读事实：
-     * 处理落点的地方写它，判就绪的地方读它，中间没有第二个状态机。
-     *
-     * ## 为什么"画不出来"也算处理过
-     *
-     * 如果生成失败还坚持不开门，倒计时永远不出现、飞船会悬在"剩余 0 s"上，
-     * 看起来像卡死。宁可窗外没有天体（`showArrivalOf` 会写"结构里没有可落的天体"），
-     * 也不要让玩家动不了。
-     *
-     * 抵达 / 空中退出时会被改掉：抵达后它就是刚落到的那个系统；空中退出清 `null`
-     * （虚空里没有加载好的天体，下一次跃迁要重新预加载）。
-     */
-    private var preloadedSystemId: String? = null
-
-    /**
-     * 落点天体后台预加载（门 1）。
-     *
-     * Ready/Failed 后写 [preloadedSystemId]；主线程只 bind，不在飞行帧里同步生成。
-     */
-    private val arrivalBodyPreload = ArrivalBodyPreload()
+    /** 只认本次进场已绑定的 Ready 或已处理的 Failed。相同 ID 的反向进场也要重绑。 */
+    private var boundPreload: ArrivalBodyPreload.State? = null
+    private val arrivalBodyPreload = ArrivalBodyPreload(project = ArrivalApproach::preload)
 
     /**
      * 渲染分级泵（方案 `docs/design/render-target-tiers-and-leg-pacing.md` §10 第 6 步）。
@@ -2762,7 +2733,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 曲壳带边界就接管，而 `A` 要到摆平段才写成天体固定系，中间"超巡接近"那一段旧判据
      * 会漏判成地形态，接近走廊把 closingCosine 算负、船满速穿过地球（BUG-0375 复现第 2 次）。
      */
-    private val headingFrame = SurfaceHeadingFrameHost { cruiseStarDirection ?: Vec3.FORWARD }
+    private val headingFrame = SurfaceHeadingFrameHost(
+        appliedRotation = { space?.appliedSkyRotation() },
+        observedCenter = { arrivedBodies.firstOrNull()?.direction },
+        starDirection = { cruiseStarDirection },
+    )
 
     /**
      * 当前航线执行器；`null` = 没有在跑航线。
@@ -3675,7 +3650,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             question.resolve(buildLocationChain(session.location), currentViewerPose().forward) {
                 val system = arrivedSystem ?: return@resolve emptyList()
                 val ship = systemCruise?.positionAuDouble() ?: return@resolve emptyList()
-                val rotation = session.state.value.skyRotation
+                val rotation = headingFrame.visibleSkyRotation(session.state.value)
                 session.systemBodyList().mapNotNull { target ->
                     if (target.parentId != system.id) return@mapNotNull null
                     // 行星、卫星的 distanceLightYears 是轨道半径，不能当船距。
@@ -5621,7 +5596,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     skyOrientation = TelescopeSkyOrientation { direction ->
                         // 天球 → 舱室是 `skyRotation`，这里要的是它的逆；每帧读，
                         // 船在转身时星图跟着转，望远镜的像面也必须跟着转（同一份姿态）。
-                        flight?.state?.value?.skyRotation?.conjugate()?.rotate(direction) ?: direction
+                        flight?.state?.value?.let(headingFrame::visibleSkyRotation)?.conjugate()?.rotate(direction) ?: direction
                     },
                     // 支架屏准星旁的名字条：中文只能用字体光栅化成贴图（平台没有 3D 文字），
                     // 贴图必须异步建（模拟器单次 0.8–0.9 s），所以复用 HUD 那条线程与字体。
@@ -5923,7 +5898,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val body =
             arrivedBodies.getOrNull(bodyIndex)
                 ?: return "telescope：天体下标 $bodyIndex 越界（当前 ${arrivedBodies.size} 颗，0 = 中心天体）"
-        val rotation = flight?.state?.value?.skyRotation
+        val rotation = flight?.state?.value?.let(headingFrame::visibleSkyRotation)
         val stage = rotation?.rotate(body.direction) ?: body.direction
         return rig.debugAimDirectionStage(stage)
     }
@@ -5956,7 +5931,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             val skipped = rig.skippedLockSpots()
             val skipNote = if (skipped.isEmpty()) "" else " · 跳过不可锁定光点 ${skipped.joinToString("、")}"
             val aim = rig.aimAtDirectionStage(
-                flight?.state?.value?.skyRotation?.rotate(target.direction) ?: target.direction,
+                flight?.state?.value?.let(headingFrame::visibleSkyRotation)?.rotate(target.direction) ?: target.direction,
             )
             return "${lockTelescopeTargetWith(rig, session, target)}$skipNote · $aim"
         }
@@ -6017,7 +5992,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val aim =
             if (aimTube) {
                 rig.aimAtDirectionStage(
-                    flight?.state?.value?.skyRotation?.rotate(lock.target.direction) ?: lock.target.direction,
+                    flight?.state?.value?.let(headingFrame::visibleSkyRotation)?.rotate(lock.target.direction) ?: lock.target.direction,
                 )
             } else {
                 ""
@@ -7198,10 +7173,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      */
     private fun refreshReturnTargetsAfterTargetingBuild() {
         val session = flight ?: return
-        val chart = starMapHost.shipChartPositionOf(session.location) ?: return
+        val position = chartPositionLyOf(session) ?: session.intergalacticPositionLy() ?: return
         updateHomeReturnTargets(
             session,
-            UniversalPosition.ofMegaparsecs(chart.x, chart.y, chart.z),
+            position,
             force = true,
         )
     }
@@ -9156,7 +9131,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      */
     private fun targetAngleLine(query: String?): String {
         val session = flight ?: return "失败：飞行会话还没建好（场景未就绪）"
-        val target =
+        val requested =
             if (query.isNullOrBlank()) {
                 session.warpTarget() ?: return "失败：当前没有锁定的目标（给个名称 / id，或先 `target lock <名称|id>`）"
             } else {
@@ -9171,6 +9146,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     matches.first().target
                 }
             }
+        val target = session.warpTarget()?.takeIf { it.id == requested.id } ?: session.legTo(requested)
         val attitude = headingFrame.inSky(session.state.value).shipAttitude
         val forwardSky = attitude.rotate(Vec3.FORWARD)
         val towardTargetSky = target.direction.normalized()
@@ -9221,8 +9197,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private fun geometricDistanceText(target: WarpTarget): String? {
         val system = cruiseSystem ?: return null
         val live = systemCruise ?: return null
-        val body = arrivedBodies.firstOrNull { it.label == target.name } ?: return null
-        val geometry = surfaceBands.geometryOf(body, live, system) ?: return null
+        val geometry = surfaceBands.targetGeometry(arrivedBodies, target, system, live) ?: return null
         val distanceKm = geometry.distanceAu * SurfaceProximity.KM_PER_AU
         val aboveSurfaceM = (geometry.distanceAu - geometry.radiusAu) * METERS_PER_AU
         // 「离地」= 离平均球面 − 该点**接触面高**（与 `surface where` / T3-DIAG 同口径）。
@@ -10056,7 +10031,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         var targetLabel: String? = null
         val direction =
             when (target) {
-                FaceTarget.CENTER_BODY -> cruiseStarDirection ?: Vec3.FORWARD
+                FaceTarget.CENTER_BODY -> headingFrame.currentCenterDirection() ?: Vec3.FORWARD
                 FaceTarget.BODY -> {
                     if (arrivedBodies.isEmpty()) {
                         return "失败：窗外还没有天体（先发 planet / star / arrival）"
@@ -10071,7 +10046,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 FaceTarget.ESCAPE_AXIS -> {
                     // 与画出来的圈同源；没有圈时（不在干扰范围）退化为"背对主星"
                     lastEscapeAxisStageDirection
-                        ?: cruiseStarDirection?.let { star -> Vec3(-star.x, -star.y, -star.z) }
+                        ?: headingFrame.currentCenterDirection()?.let { -it }
                         ?: Vec3.FORWARD
                 }
             }
@@ -10109,7 +10084,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val state = session.state.value
         // 天球姿态必须读**舷窗实际生效**的那一份：`state.skyRotation` 少了地面天空覆盖与抖动，
         // 用它解出的姿态会偏几十度（实测 31°：圆面只在窗角露一条边）。
-        val appliedRotation = space?.appliedSkyRotation() ?: state.skyRotation
+        val appliedRotation = headingFrame.visibleSkyRotation(state)
         val skyDirection = direction.normalized()
         val bodyStage = appliedRotation.rotate(skyDirection).normalized()
         val alignWindow = FlightQuat.aligning(bodyStage, outward)
@@ -10269,7 +10244,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
 
     private fun debugStatusLine(): String {
         val session = flight ?: return "飞行会话还没建好（场景未就绪）"
-        val state = session.state.value
+        val state = headingFrame.inSky(session.state.value)
         val cruise = systemCruise
         val ship =
             if (cruise == null) {
@@ -11595,15 +11570,18 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 // 存档 / 返航目标全靠会话里的越界锚点 + 盘外位移。
                 // 传 lambda 而不是方法引用：`chartPositionLyOf` 有两个重载；且这里要走
                 // `voidAnchorOf`（补盘外半径 + 航向兜底，母星系的星图坐标是原点）。
+                inSky = headingFrame::inSky,
+                chartAxis = ChartDirection::chartAxis,
+                bearingsAt = starMapHost.newFlightLegs()::at,
                 chartPositionLyOf = { location ->
                     voidAnchorOf(
                         location,
-                        flight?.state?.value?.headingDirection() ?: Vec3.ZERO,
+                        flight?.state?.value?.let { headingFrame.inSky(it).headingDirection() } ?: Vec3.ZERO,
                     )
                 },
                 // 两道门都等空间线程消费本次预取。失败/超时沿用原来的放行规则。
                 arrivalReadiness = { landing ->
-                    preloadedSystemId == landing.system.id && arrivalBodyPreload.isReadyForGate(landing)
+                    arrivalBodyPreload.isBoundForGate(landing, boundPreload)
                 },
                 // 停靠输入闸（A1b）：判据唯一来源 = `surfaceApproach`，不接受第二份 `docked`。
                 // 闸放在输入装饰链上，于是杆位 / 姿态 / 档位速度通道都过同一道门。
@@ -11647,7 +11625,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                         // 或者在出发系统的某颗已经画好的天体会被当成"目的地已就位"（提前开门）。
                         // 泵的就位事件服务的是**装配窗口**（抵达表演期间按天体热替换），
                         // 不是这一问。见 `renderTierPump` 字段的 KDoc。
-                        preloadedSystemId == landing.system.id && arrivalBodyPreload.isReadyForGate(landing)
+                        arrivalBodyPreload.isBoundForGate(landing, boundPreload)
                     }
                 }
                 LegLoadStage.CLUSTER_TO_GALAXY, LegLoadStage.GALAXY_TO_SYSTEM -> true
@@ -14434,15 +14412,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private fun levelShipTowardLocalHorizon(upUnit: DoubleVec3, deltaSeconds: Float) {
         val session = flight ?: return
         if (!(deltaSeconds > 0f)) return
-        val target = GroundSkyOrientation.leveledShipAttitude(upUnit)
-        // 首帧先等价换基，再插值；不能在天球姿态与体固姿态之间直接 slerp。
+        // 先把完整姿态换到体固系，保留水平航向，只收回俯仰和翻滚。
         val current = headingFrame.inBody(session.state.value).shipAttitude
         val fraction =
             (1.0 - exp(-deltaSeconds.toDouble() / LEVEL_ATTITUDE_TAU_SECONDS)).toFloat()
         if (fraction <= 0f) return
-        // 摆平目标 `leveledShipAttitude` 是船体 → 天体固定系；从摆平段开始 `A` 的口径就切到 BODY，
-        // 与 `A` 同一次原子更新（不是等"转完"才切 —— 转的过程中位移/走廊已经按 BODY 口径用）。
-        session.resetShipAttitude(FlightQuat.slerp(current, target, fraction), frame = AttitudeFrame.BODY)
+        session.resetShipAttitude(SurfaceAttitude.levelStep(current, upUnit, fraction), frame = AttitudeFrame.BODY)
     }
 
     /**
@@ -14756,7 +14731,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             planetCount = system?.planets?.count { it.kind != PlanetKind.DWARF_PLANET },
             dwarfPlanetCount = system?.planets?.count { it.kind == PlanetKind.DWARF_PLANET } ?: 0,
             moonCount = system?.moons?.size ?: 0,
-            lockedOrbitText = target?.orbitalRadiusAu?.let { texts.targetDistance(orbitDistanceOf(it)) },
+            lockedOrbitText = target?.orbitalRadiusAu?.let { texts.targetDistance(orbitDistanceOf(it, target.kind)) },
             systemLabel = system?.let { texts.hudSystemCenterLabel(it) },
             planetRows = planetRows,
             azimuthDegrees = hudDeckAzimuthDegrees,
@@ -15185,7 +15160,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      */
     private fun navStatusLine(): String {
         val modelEuler = NavSphereGeometry.shipEulerDegrees(navAnchorAttitude)
-        val state = flight?.state?.value
+        val state = flight?.state?.value?.let(headingFrame::inSky)
         val shipEulerText =
             state?.let { NavSphereGeometry.shipEulerDegrees(it.shipAttitude) }
         val shipText =
@@ -15286,7 +15261,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 用绝对值是因为 `q` 与 `−q` 是同一个姿态，不做这一步会出现"转了 360°"的假读数。
      */
     private fun skyRotationTurnDegrees(rotation: FlightQuat): Float {
-        val radians = 2f * kotlin.math.acos(rotation.w.coerceIn(-1f, 1f))
+        val radians = 2f * kotlin.math.acos(kotlin.math.abs(rotation.w).coerceIn(0f, 1f))
         return (radians * 180.0 / Math.PI).toFloat()
     }
 
@@ -18958,16 +18933,13 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     tier = session.tier(),
                     forwardSpeedKmPerSecond = kotlin.math.abs(state.velocity.forwardKmPerSecond).toDouble(),
                     systemId = session.location.systemId,
-                    starDirection = cruiseStarDirection,
+                    eyePositionM = if (sound.opening.active) currentEyePositionM() else eyePositionM,
+                    skyToRoom = headingFrame.visibleSkyRotation(session.state.value),
+                    starDirection = headingFrame.currentCenterDirection(),
                     system = cruiseSystem,
                     ship = systemCruise,
-                    earthPositionM = if (sound.opening.active && session.location.systemId == SolarSystem.ID) {
-                        arrivedBodies.getOrNull(SolarSystem.EARTH_INDEX + 1)?.let { earth ->
-                            sound.opening.emitterPosition(
-                                currentEyePositionM(),
-                                headingFrame.inSky(session.state.value).skyRotation.rotate(earth.direction),
-                            )
-                        }
+                    earthDirection = if (sound.opening.active && session.location.systemId == SolarSystem.ID) {
+                        arrivedBodies.getOrNull(SolarSystem.EARTH_INDEX + 1)?.direction
                     } else null,
                     // 需求 2026-12-10 第 5 条：唱片机在响 ⇒ 抵达背景音立刻减半并 30 s 内消失
                     musicBoxPlaying = musicBox?.isRecordPlaying == true,
@@ -19213,15 +19185,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             if (target.kind.isCelestialBody) {
                 val live = systemCruise
                 val system = cruiseSystem
-                val body = arrivedBodies.firstOrNull { it.bodyId == target.id || it.label == target.name }
-                if (live == null || system == null || body == null) null else {
-                    val companion = system.companions.indexOfFirst { it.name == target.id }
-                    val distance = if (companion >= 0) {
-                        SystemSkyFromCruise.companionCentersLocalAuDouble(system).getOrNull(companion)
-                            ?.distanceTo(live.positionAuDouble())
-                    } else surfaceBands.geometryOf(body, live, system)?.distanceAu
-                    distance?.let(::remainingAuText)
-                }
+                if (live == null || system == null) null
+                else surfaceBands.targetGeometry(arrivedBodies, target, system, live)?.distanceAu?.let(::remainingAuText)
             } else {
                 val leg = session.warpTarget()?.takeIf { lockedAim != null } ?: target
                 val flown = if (lockedAim != null) session.warpTravelledLightYears else 0.0
@@ -19530,7 +19495,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 抵达前**后台**预加载落点天体，主线程只 bind（2026-11-03）。
      *
      * 请求去 [ArrivalBodyPreload]；Ready 后挂网格但**隐藏**真天体，窗口期走信标。
-     * Failed 也写 [preloadedSystemId] 放行门 1。
+     * Failed 也写 [boundPreload] 放行门 1。
      *
      * @param session 飞行会话（只读 [FlightSession.predictedLanding]）
      */
@@ -19561,7 +19526,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         arrivalBodyPreload.request(landing)
         when (val state = arrivalBodyPreload.stateOf()) {
             is ArrivalBodyPreload.State.Ready -> {
-                if (preloadedSystemId == state.systemId) {
+                if (boundPreload === state) {
                     // 已 bind 过：窗口期内只更新信标
                     updateWarpExitBeacon(session, state.centerDirection)
                     return
@@ -19585,8 +19550,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 updateWarpExitBeacon(session, state.centerDirection)
             }
             is ArrivalBodyPreload.State.Failed -> {
-                if (preloadedSystemId != state.systemId) {
-                    preloadedSystemId = state.systemId
+                if (boundPreload !== state) {
+                    boundPreload = state
                     // 失败也要收口，否则那条计时永远开着，下一次装载的实测会被拉长
                     session.noteLoadFinished(
                         LegLoadStage.SYSTEM_TO_ARRIVAL,
@@ -19708,7 +19673,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             drainRenderTierLogs()
             return
         }
-        val skyToStage = space?.appliedSkyRotation() ?: state.skyRotation
+        val skyToStage = headingFrame.visibleSkyRotation(state)
         // 排除"画面由 T3 地形接管"的那颗天体：它的球心方向就是脚下的地面，
         // 恒在视野内、角径又最大，会**一直**抢 `SALIENT` 角色（上限 `PROXY`），
         // 而它真正的画法是地形 —— 于是每 30 s 在 `BLOB ↔ PROXY` 之间翻一次档
@@ -19857,7 +19822,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         flight?.setSystemBodies(
             systemBodyTargetsOf(ready.system, ready.bodies, ready.observerDistanceAu),
         )
-        preloadedSystemId = ready.systemId
+        boundPreload = ready
         flowStage(
             FlowStage.ARRIVAL_BODIES,
             "PRELOAD_READY",
@@ -19930,7 +19895,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 nearDistanceAu = arrivalApproachNearAu,
                 progress = progress,
             )
-        val renderCruise = ArrivalApproach.cruiseAt(distanceAu)
+        val docked = systemCruise ?: return
+        val renderCruise = ArrivalApproach.alongArrival(docked, distanceAu)
         val bodies =
             perfTrace("ST/approachBodies") {
                 SystemSkyFromCruise.bodiesOf(system, renderCruise, starDir)
@@ -19962,7 +19928,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         }
         if (progress >= 1f) {
             // 终态：锁定候选与换墙重建用的那份必须是**到站**排布，不是最后一帧的插值
-            val docked = ArrivalApproach.cruiseAt(arrivalApproachNearAu)
             val finalBodies = SystemSkyFromCruise.bodiesOf(system, docked, starDir)
             arrivedBodies = finalBodies
             flight?.setSystemBodies(
@@ -23736,7 +23701,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val transit = session.warp.isInTransit && session.tier().isJump
         val flying = transit && !session.warp.isWithinCaptureWindow
         space?.skyLens?.advanceFlight(
-            headingFrame.inSky(session.state.value).headingDirection(),
+            headingFrame.inSky(session.state.value),
             // 过站会短时清零速度，但仍在跃迁。只有退出 TRANSIT 才收回星空拉伸。
             transit,
             exteriorTier, deltaSeconds,
@@ -24193,7 +24158,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val anchor =
             chartPositionLyOf(session)?.let { base ->
                 // 母星系的星图坐标就是原点 → 由船头方向补"从盘心走了边界半径"（见 IntergalacticAnchor）
-                IntergalacticAnchor.of(base, radiusKpc, session.state.value.headingDirection())
+                IntergalacticAnchor.of(base, radiusKpc, ChartDirection.chartAxis(heading))
             }
         if (!session.crossGalaxyBoundary(anchor)) return
         skyFollow.leave()
@@ -24462,7 +24427,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 ?: return "GALAXY-BOUNDARY: 本来就不在星系内（层级=${session.location.describe()}），无事可做"
             val crossed =
                 session.crossGalaxyBoundary(
-                    voidAnchorOf(session.location, session.state.value.headingDirection()),
+                    voidAnchorOf(session.location, headingFrame.inSky(session.state.value).headingDirection()),
                 )
             if (!crossed) return "GALAXY-BOUNDARY: 清层级失败（星系=$before 层级=${session.location.describe()}）"
             Log.i(
@@ -24506,7 +24471,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             } else {
                 GalaxyModelRecipe.of(galaxyId).diskRadiusKpc * GalacticOdometry.MAX_RADIUS_FRACTION
             }
-        return IntergalacticAnchor.of(base, radiusKpc, heading)
+        return IntergalacticAnchor.of(base, radiusKpc, ChartDirection.chartAxis(heading))
     }
 
     /**
@@ -25327,7 +25292,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         arrivedSystem = null
         arrivedBodies = emptyList()
         // 虚空里没有任何"已加载好的天体"：下一次跃迁要从头预加载
-        preloadedSystemId = null
+        boundPreload = null
         arrivalBodyPreload.clearActive()
         space?.arrivalRing?.clear()
         systemCruise = null
@@ -25453,7 +25418,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         arrivedBodies = bodies
         arrivalHeadline = headline
         // 预加载门已经不需要了：这条路径摆好时天体已经在这里，不存在"到了但还没生成完"
-        preloadedSystemId = system.id
+        boundPreload = null
         space?.showSkyBodies(bodies)
         space?.setCenterBodyVisible(true)
         flight?.setSystemBodies(systemBodyTargetsOf(system, bodies, arrivalAu))
@@ -26256,7 +26221,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      */
     private fun advanceDockedRadialTravel(deltaSeconds: Float) {
         val target = dockedStructureTarget ?: return
-        val state = flight?.state?.value ?: return
+        val state = flight?.state?.value?.let(headingFrame::inSky) ?: return
         val toStructure = target.direction.normalized()
         val velocity = state.velocity
         // 三个方向都在**天球**系（与 `WarpTarget.direction` 同系），所以能直接点积
@@ -26347,7 +26312,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 val stageDirection =
                     WarpModelPlacement.approachStageDirection(
                         skyDirection = target.direction,
-                        skyToStage = flight?.state?.value?.skyRotation ?: FlightQuat.IDENTITY,
+                        skyToStage = flight?.state?.value?.let(headingFrame::visibleSkyRotation) ?: FlightQuat.IDENTITY,
                     )
                 val held =
                     ensureWarpApproachRig()?.holdDocked(
@@ -26470,7 +26435,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         }
         val blocked =
             StructureApproachGate.blocks(
-                headingDirection = session.state.value.headingDirection(),
+                headingDirection = headingFrame.inSky(session.state.value).headingDirection(),
                 structureDirection = target.direction,
                 latched = structureApproachBlockedLatched,
                 hasLockedTarget = session.warpTarget() != null,
@@ -26528,6 +26493,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         clearStructureDock("落到行星系 ${system.id}")
         // 船头对着的是**落点中心天体**的方向（不是锁定目标的方向）
         val centerDirection = landing?.centerDirection ?: target.direction
+        val frameForward = ArrivalApproach.frameOf(system.id, systemTarget.direction)
         // 抵达距离按恒星半径反算（固定 0.05–0.3 AU 会让红矮星过小、红超巨星落到星体内部）。
         // 这个值同时用于窗外角径、星体锁定候选与 HUD 的"落点距"，三处必须是同一个数。
         val observerDistanceAu = SystemSkyLayout.arrivalDistanceAu(system)
@@ -26538,8 +26504,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // `ArrivalApproach.cruiseAt(farAu)`，之后 5 s 里观测距一路收到落点距。
         // 三样东西同源 ⇒ 恒星永远在环心，行星永远连在自己的轨道线上。
         val farAu = ArrivalApproach.farDistanceAu(system, observerDistanceAu)
-        val approachCruise = ArrivalApproach.cruiseAt(farAu)
-        val bodies = SystemSkyFromCruise.bodiesOf(system, approachCruise, centerDirection)
+        val ship = ArrivalApproach.approachFrom(frameForward, centerDirection, observerDistanceAu)
+        val approachCruise = ArrivalApproach.alongArrival(ship, farAu)
+        val bodies = SystemSkyFromCruise.bodiesOf(system, approachCruise, frameForward)
         if (bodies.isEmpty()) {
             // 理论上不会发生（生成器下限保证至少 1 个），留下日志而不是静默画空网格
             arrivedSystem = null
@@ -26561,7 +26528,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         flight?.setSystemBodies(systemBodyTargetsOf(system, bodies, farAu))
         // 真正到站 = 这一套天体确实装好了。预加载那条路径已经写过同一个 id，
         // 这里再写一次是为了覆盖"没有预加载、直接到站"（测试钻取 / 帧太长）的情况
-        preloadedSystemId = system.id
+        boundPreload = null
         flightSound?.onWarpArrival(system.id)
         arrivalHeadline = landingHeadlineOf(record, system)
         arrivedBodies = bodies
@@ -26588,8 +26555,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val endBodies =
             SystemSkyFromCruise.bodiesOf(
                 system,
-                ArrivalApproach.cruiseAt(observerDistanceAu),
-                centerDirection,
+                ship,
+                frameForward,
             )
         // 终态角色：用**同一套分类器**在终点排布上算一遍。定档值必须与终态分类一致，
         // 否则解档那一帧会硬切（实测 `chart:group/186/g0/s1` 的伴星 `b` 终态在视野外，
@@ -26646,9 +26613,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         arrivalApproachRingStep = -1
         // 系内超巡船位：**语义**上已经在落点（HUD / 引力井 / 锁定都用这个数），
         // 扑面只是渲染侧的观测距在收 —— 两者不要混成一个量。
-        val ship = SystemCruiseState.dockedAt(observerDistanceAu)
         systemCruise = ship
-        cruiseStarDirection = centerDirection
+        cruiseStarDirection = frameForward
         cruiseSystem = system
         cruiseArrivalDistanceAu = observerDistanceAu
         orbitRingRefresh.reset()
@@ -26656,7 +26622,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         refreshOrbitRings(
             system = system,
             cruise = approachCruise,
-            starStageDirection = centerDirection,
+            starStageDirection = frameForward,
             lockedPlanetName = null,
             force = true,
         )

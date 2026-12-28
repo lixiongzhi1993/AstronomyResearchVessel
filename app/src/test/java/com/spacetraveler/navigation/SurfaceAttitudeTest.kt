@@ -1,6 +1,8 @@
 package com.spacetraveler.navigation
 
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.FlightQuat
+import com.spacetraveler.math.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,6 +20,38 @@ import kotlin.math.sin
  *    解出来的姿态再读一遍必须回到指令值，否则测试者会看到"我让它朝东它朝西"）。
  */
 class SurfaceAttitudeTest {
+    private fun Vec3.asDouble() = DoubleVec3(x.toDouble(), y.toDouble(), z.toDouble())
+
+    @Test fun automaticLevelKeepsTheHorizontalBearingAtEveryStep() {
+        for (normal in listOf(DoubleVec3(0.85, 0.38, 0.17), DoubleVec3(0.0, -1.0, 0.0), DoubleVec3(0.02, 0.73, -0.62))) {
+            val site = SurfaceGeo.enuOf(normal)!!
+            for (bearing in listOf(0.0, 109.83, 245.0, 359.98)) {
+                for ((pitch, roll) in listOf(0.0 to 0.0, -17.5 to 25.65, 72.0 to -170.0)) {
+                    var q = SurfaceAttitude.toShipAttitude(SurfaceAttitude.basisOf(bearing, pitch, roll, site))!!
+                    repeat(60) { step ->
+                        q = SurfaceAttitude.levelStep(q, site.up, 0.25f)
+                        val result = SurfaceAttitude.measure(q.rotate(Vec3.FORWARD).asDouble(), q.rotate(Vec3.RIGHT).asDouble(), site)
+                        assertEquals(0.0, Math.IEEEremainder(result.headingDegrees - bearing, 360.0), 0.002)
+                        if (step == 59) {
+                            assertEquals(0.0, result.pitchDegrees, 0.001)
+                            assertEquals(0.0, result.rollDegrees, 0.001)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun verticalApproachUsesTheWingsAsTheReference() {
+        for (nose in listOf(Vec3.UP, -Vec3.UP)) {
+            val q = FlightQuat.facing(nose, Vec3.FORWARD)
+            val leveled = SurfaceAttitude.levelStep(q, Vec3.UP.asDouble(), 1f)
+            assertTrue((leveled.rotate(Vec3.UP) - Vec3.UP).length() < 1e-5f)
+            assertTrue((leveled.rotate(Vec3.RIGHT) - q.rotate(Vec3.RIGHT)).length() < 1e-5f)
+            assertEquals(q, SurfaceAttitude.levelStep(q, DoubleVec3.ZERO, 1f))
+        }
+    }
+
 
     /** 赤道本初子午线：东 = +X、北 = +Y、天顶 = +Z。 */
     private val enu = SurfaceGeo.enuOf(DoubleVec3(0.0, 0.0, 1.0))!!

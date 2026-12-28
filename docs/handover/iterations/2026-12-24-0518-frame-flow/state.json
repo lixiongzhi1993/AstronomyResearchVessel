@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "run_id": "2026-12-24-0518-frame-flow",
+  "goal": "保持画面质量，拆分资源创建上传，提前准备球面，实测区分引擎调度和图形等待",
+  "created_at": "2026-12-24 05:18:05",
+  "updated_at": "2026-12-24 06:38:04",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "复测上一包并采集调度和图形证据",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "A 组跟踪与整机时钟下的窗口、引擎和队列重叠，artifacts/flow-1224/A07.csv",
+      "created_at": "2026-12-24 05:18:05",
+      "updated_at": "2026-12-24 05:39:42"
+    },
+    {
+      "id": "T2",
+      "title": "资源缓存、接管和构建优化与单测",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "默认与双开实验包均通过 apksigner v2 校验，815 套 7381 项单测通过，1 项跳过。artifacts/flow-1224/default-build.log、final-build.log。",
+      "created_at": "2026-12-24 05:18:05",
+      "updated_at": "2026-12-24 06:37:31"
+    },
+    {
+      "id": "T3",
+      "title": "模拟器同机对照及画质验证",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "模拟器已验证，docs/testing/frame-flow-1224/report.md。G/F、P/Q、默认 R 完成，定姿 W/L/U 和首次谷神星 Z 补测。实验平均回调率未过门槛，默认关闭两项提前准备。",
+      "created_at": "2026-12-24 05:18:05",
+      "updated_at": "2026-12-24 06:37:31"
+    },
+    {
+      "id": "T4",
+      "title": "维护索引：Kotlin 类型、函数、文件和测试记录",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "python tools/index/build_index.py --check 通过。相对会话前新增 1 文件、1 类、16 函数、2 常量。",
+      "created_at": "2026-12-24 05:18:05",
+      "updated_at": "2026-12-24 06:37:31"
+    }
+  ],
+  "blockers": [],
+  "research": [
+    {
+      "id": "R1",
+      "file": "research-1-topic.md",
+      "topic": "帧调度与后台接管",
+      "task": "T1",
+      "created_at": "2026-12-24 06:01:51"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "file": "ctx-01.md",
+      "title": "启动资源分离与系统跟踪",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-24 05:39:42"
+    },
+    {
+      "id": "C2",
+      "file": "ctx-02.md",
+      "title": "终版装机和调度拆解",
+      "reason": "budget",
+      "tokens_est": null,
+      "created_at": "2026-12-24 06:01:29"
+    },
+    {
+      "id": "C3",
+      "file": "ctx-03.md",
+      "title": "帧率门槛与默认版",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-24 06:26:05"
+    },
+    {
+      "id": "C4",
+      "file": "ctx-04.md",
+      "title": "同机对照、默认包与画面复核",
+      "reason": "pre-final",
+      "tokens_est": null,
+      "created_at": "2026-12-24 06:38:04"
+    }
+  ]
+}

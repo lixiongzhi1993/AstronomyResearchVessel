@@ -37,6 +37,7 @@ import com.spacetraveler.navsphere.navTargetArrowRibbons
 import com.spacetraveler.navsphere.navDetourRibbons
 import com.spacetraveler.navsphere.navDotBakeQuantumDegrees
 import com.spacetraveler.navsphere.navLinkTargetOf
+import com.spacetraveler.navsphere.matchesSky
 import com.spacetraveler.navsphere.navTargetDotBake
 import com.spacetraveler.navsphere.NavTargetDotBake
 import com.spacetraveler.navsphere.navTargetDotRibbonRefresh
@@ -500,12 +501,7 @@ class NavSphereRig private constructor(
         val markers = state.targetMarkers
         val detour = state.detourWaypoint
         val dotQuantum = navDotBakeQuantumDegrees(updateDotDriftRate(markers))
-        fun sameDots(key: NavTargetDotBake): Boolean {
-            if (key.markers.size != markers.size) return false
-            return markers.indices.all { i ->
-                key.markers[i].id == markers[i].id && key.markers[i].role == markers[i].role
-            } && (key.detourDirectionSky != null) == (detour != null && detour.directionSky.normalized().lengthSquared() > 0.5f)
-        }
+        fun sameDots(key: NavTargetDotBake): Boolean = key.matchesSky(markers, detour)
         when (navTargetDotRibbonRefresh(dotBaked, markers, detour, dotQuantum)) {
             RibbonRefresh.KEEP -> dotGeometry.cancel()
             RibbonRefresh.HIDE -> {

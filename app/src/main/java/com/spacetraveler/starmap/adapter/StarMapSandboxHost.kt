@@ -30,6 +30,7 @@ import com.spacetraveler.platform.toVector3
 import com.spacetraveler.readout.ReadoutTexts
 import com.spacetraveler.readout.StarMapMessage
 import com.spacetraveler.starmap.ChartCatalog
+import com.spacetraveler.starmap.ChartLegs
 import com.spacetraveler.starmap.ChartVector
 import com.spacetraveler.starmap.ShipMarkerStyle
 import com.spacetraveler.starmap.StarMapControls
@@ -148,6 +149,9 @@ class StarMapSandboxHost(
      */
     var catalog: ChartCatalog? = null
         private set
+
+    /** 航段缓存随飞行会话创建。异步载入星表后自动使用当前目录。 */
+    fun newFlightLegs(): ChartLegs = ChartLegs { catalog }
 
     /** 场景内容容器；`attachContent` 之后才有。 */
     private var content: SpatialViewContent? = null

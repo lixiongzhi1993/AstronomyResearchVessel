@@ -261,6 +261,13 @@
 | 行星接近或疾驰升档时卡住，skyProxy、warpShear 耗时长，主线程等待 SDK | [BUG-0428](BUG-0428-flight-resource-stalls.md) |
 | 暂停或片尾点击控制条无变化，改音量才出现播放按钮 | [BUG-0429](BUG-0429-media-bar-ended.md) |
 | 首窗装配卡在 MeshResource.load，权限回退报告 FocusEvent 超时 | [BUG-0430](BUG-0430-window-upload-focus-timeout.md) |
+| 自动降落自己掉头，火星停靠少报一米 | [BUG-0433](BUG-0433-landing-heading-and-height.md) |
+| 全停后留在跃迁档，搜不到银河系 | [BUG-0437](BUG-0437-idle-jump-stop.md) |
+| 中子星、白矮星距离与主星相同 | [BUG-0436](BUG-0436-companion-geometry.md) |
+| 卫星轨道越过相邻行星轨道 | [BUG-0435](BUG-0435-orbit-spacing.md) |
+| 跨团后航程多千倍，近轨行星标为绕母行星 | [BUG-0434](BUG-0434-distance-labels.md) |
+| 飞到另一颗恒星后，距离与指向仍相对太阳系，进场方向和星名漂移 | [BUG-0432](BUG-0432-chart-leg-and-arrival.md) |
+| 准星不动而星空转动，程序星点拖尾不沿星尘方向 | [BUG-0431](BUG-0431-warp-trail-axis.md) |
 | 动态天空停船后滞留，折返时旧图反而换上 | [BUG-0421](BUG-0421-sky-follow-late-bind.md) |
 | 重新戴上头显 / Home 重置视野 / 全部物体偏移 / 舷窗吸到别的墙 / 房间校准 / ROOM-CAL | [BUG-0413](BUG-0413-room-relocalization.md) |
 | 重启后航线首站被旧锁定目标顶掉 / 航线草稿不再保留 / `SAVE: 星表就绪，补锁` / `pendingLockRestoreId` / `routeWithAim` | [BUG-0412](BUG-0412-route-draft-overwritten-by-restored-lock.md) |
@@ -963,6 +970,13 @@ python tools/index/build_index.py --check
 | [BUG-0428](BUG-0428-flight-resource-stalls.md) | 行星圆面、光晕与疾驰首建长帧 | 帧内同步创建、替换网格和加载材质 | 多轮 | 诊断包同场复验，长帧继续观察 | T22 至 T30、PendingResourceTest、PlanetLimbHaloTest | 2026-12-26 |
 | [BUG-0429](BUG-0429-media-bar-ended.md) | 片尾点控制条不展开 | 显隐未通知 Compose | 1 | 已修复 · 待真机 | MediaBarStateTest、片尾定位后续播 | 2026-12-26 |
 | [BUG-0430](BUG-0430-window-upload-focus-timeout.md) | 首窗网格创建与权限焦点超时 | 空间线程同步等候网格 | 1 | 6.2.1 和 6.3 新档复验通过 | InitialWindowMeshesTest、R34、R38 | 2026-12-26 |
+| [BUG-0433](BUG-0433-landing-heading-and-height.md) | 调平改航向，停靠 5 m 显示 4 m | 调平套用固定方向，米数截断 | 1 | 诊断包两次降落起飞通过 | SurfaceAttitudeTest、ReadoutTextsTest | 2026-12-27 |
+| [BUG-0437](BUG-0437-idle-jump-stop.md) | 全停后越界无法返航 | 航段空闲时遗漏跃迁档 | 3 | 已修复，模拟器通过 | FlightSessionTierTest、FlightSessionIntergalacticVoidTest | 2026-12-28 |
+| [BUG-0436](BUG-0436-companion-geometry.md) | 伴星与主星距离相同 | 伴星误用系中心几何 | 2 | 已修复，模拟器通过 | SurfaceBandCenterBodyTest | 2026-12-28 |
+| [BUG-0435](BUG-0435-orbit-spacing.md) | 卫星圈跨主轨 | 行星间距与局部放大独立计算 | 1 | 已修正，按 ORB / SAT 验证 | OrbitDiagramTest、MoonViewsTest | 2026-12-27 |
+| [BUG-0434](BUG-0434-distance-labels.md) | 航程多千倍、近距显示零、行星标卫星 | 米除以每光年公里数，按距离推断类型 | 1 | 已修正，按 GEO-R4 回归 | SpeedReadingTest、ReadoutTextsTest、MoonBodyTest | 2026-12-27 |
+| [BUG-0432](BUG-0432-chart-leg-and-arrival.md) | 远端航段里程方向有误，斜向抵达指错主星 | 使用日心绝对位置，系统基和视线混用 | 1 | 诊断包往返和读档通过 | ChartLegsTest、ArrivalBodyPreloadTest | 2026-12-27 |
+| [BUG-0431](BUG-0431-warp-trail-axis.md) | 直飞星线横拉、整片星空旋转 | 网格局部基未转回，远星跟随盘内方位 | 1 | 同机位实飞复验通过 | WarpSceneryTest、GalaxyFlightTrackTest | 2026-12-27 |
 | [BUG-0421](BUG-0421-sky-follow-late-bind.md) | 天球迟到吞掉位移，折返误绑 | 异步交接以当前状态覆盖采样点 | 1 | 停船追赶模拟器已验证 | SkyFollowTest、GalaxyFlightTrackTest、SkyBakeQualityTest | 2026-12-23 |
 | [BUG-0413](BUG-0413-room-relocalization.md) | 重戴或 Home 后舷窗和舱内物体偏移 | 缺少物理空间基准，回正会收起并重吸墙 | 1 | 已修复代码，真机待验 | `RoomCalibrationTest`、模拟器校准与休眠恢复 | 2026-12-19 |
 | [BUG-0412](BUG-0412-route-draft-overwritten-by-restored-lock.md) | 重启后航线首站被旧锁定目标顶掉 | 飞行存档旧锁定与同步写盘的航线草稿首站冲突；读档补锁按旧锁定恢复，`displayedRoute` 用锁定顶掉草稿首站；锁定变更未即时写盘 | 1 | 已修复（JVM 回归锁，待模拟器复测） | `FlightRouteTest.restoredLockPrefersRouteDraftFirstStopOverStaleFlightSave`；模拟器 `N0..N1` 已复现 | 2026-12-18 |

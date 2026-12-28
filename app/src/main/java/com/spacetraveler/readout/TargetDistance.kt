@@ -3,6 +3,8 @@ package com.spacetraveler.readout
 import com.spacetraveler.flight.formatLightYearDistance
 import com.spacetraveler.universe.LIGHT_YEARS_PER_AU
 import com.spacetraveler.universe.WarpTarget
+import com.spacetraveler.universe.WarpTargetKind
+import com.spacetraveler.math.AstronomicalUnit
 
 /**
  * 一个目标在 HUD / 驾驶台上那一格"距离"的**结构化读数**。
@@ -17,17 +19,15 @@ import com.spacetraveler.universe.WarpTarget
  * ## 星体两个层级为什么用不同的词
  *
  * - **行星 / 卫星**：显示的是它自己的**轨道半径**（到母天体的距离），不是"到飞船的距离"。
- *   系统内没有真实轨道相位与飞船位置（见 `SystemSkyLayout` 的类注释），
- *   把半长轴写成"距离"就是在编一个假数，所以单独一档 [Orbit]。
- * - **行星系中心天体**（恒星 / 黑洞 / 中子星）：显示的是飞船到它的距离，
- *   跃迁落点有真实值（0.05–0.3 AU，见 `WarpLanding.landingDistanceAu`），所以是 [Observed]。
+ *   用 [Orbit] 或 [MoonOrbit] 标记轨道归属，数值大小只影响显示单位。
+ * - **行星系中心天体**（恒星、黑洞、中子星）用 [Observed] 标明飞船到球心的观测距离。
  */
 sealed interface TargetDistance {
 
     /** 观测距离（AU，飞船到中心天体）。 */
     data class Observed(val au: Double) : TargetDistance
 
-    /** 轨道半径（AU，天体到母天体中心；距离大于 [SMALL_ORBIT_AU]）。 */
+    /** 行星轨道半径（AU）。 */
     data class Orbit(val au: Double) : TargetDistance
 
     /** 卫星轨道半径（千 km）：0.00257 AU 写成 `0.00 AU` 会被读成零，所以换单位。 */
@@ -46,35 +46,17 @@ sealed interface TargetDistance {
 fun targetDistanceOf(target: WarpTarget): TargetDistance =
     when {
         target.kind.isSystemCenter -> TargetDistance.Observed(target.distanceLightYears / LIGHT_YEARS_PER_AU)
-        target.orbitalRadiusAu != null -> orbitDistanceOf(target.orbitalRadiusAu)
+        target.orbitalRadiusAu != null -> orbitDistanceOf(target.orbitalRadiusAu, target.kind)
         else -> TargetDistance.LightYears(target.distanceLightYears)
     }
 
-/**
- * 轨道半径 → 距离读数。
- *
- * 判据用 0.01 AU 而不是按类型：将来若给某颗矮行星加一颗很远的大卫星
- * （0.02 AU），AU 读数仍然可用，不必改代码。
- *
- * @param orbitRadiusAu 轨道半径（AU，到母天体中心）
- */
-fun orbitDistanceOf(orbitRadiusAu: Double): TargetDistance =
-    if (orbitRadiusAu >= SMALL_ORBIT_AU) {
-        TargetDistance.Orbit(orbitRadiusAu)
+/** 近轨行星和远轨卫星都存在，轨道半径不能决定天体类型。 */
+fun orbitDistanceOf(orbitRadiusAu: Double, kind: WarpTargetKind): TargetDistance =
+    if (kind == WarpTargetKind.MOON) {
+        TargetDistance.MoonOrbit(orbitRadiusAu * AstronomicalUnit.KM_PER_AU / 1_000.0)
     } else {
-        TargetDistance.MoonOrbit(orbitRadiusAu * KM_PER_AU / 1_000.0)
+        TargetDistance.Orbit(orbitRadiusAu)
     }
-
-/** 轨道半径小于这个值（AU）就改用"千 km"读数。0.01 AU ≈ 150 万 km。 */
-private const val SMALL_ORBIT_AU = 0.01
-
-/**
- * 1 AU 的公里数，只用于显示换算。
- *
- * 别名到 [com.spacetraveler.math.AstronomicalUnit.KM_PER_AU]：这里曾自己写一份 `149_597_870.7`，
- * 与真值恰好相同，但"两处各写一次"就是下一次漂移的入口（缺口 #33）。
- */
-private const val KM_PER_AU = com.spacetraveler.math.AstronomicalUnit.KM_PER_AU
 
 /**
  * 目标距离的**中文**读数（日志、HUD、导航列表沿用旧口径）。
@@ -94,8 +76,8 @@ fun targetDistanceTextOf(target: WarpTarget): String =
  *
  * @param orbitRadiusAu 轨道半径（AU，到母天体中心）
  */
-fun orbitRadiusTextOf(orbitRadiusAu: Double): String =
-    ReadoutTexts.Chinese.targetDistance(orbitDistanceOf(orbitRadiusAu))
+fun orbitRadiusTextOf(orbitRadiusAu: Double, kind: WarpTargetKind = WarpTargetKind.PLANET): String =
+    ReadoutTexts.Chinese.targetDistance(orbitDistanceOf(orbitRadiusAu, kind))
 
 /**
  * 光年距离的中文文本：`1.2 千 ly` / `3.4 百万 ly` / `1.1 亿 ly`。

@@ -1,0 +1,6 @@
+PS1|火星接管前先回到太阳系并确认处于本系|cabin hand off;tablet stop;route clear;tier auto;planet 24 2;lever 0.50;tablet stop;2;target find 火星;status;cockpit status;hud status
+PS2|确认未展开后放出驾驶组件|hud item cockpit_gear;3;cockpit status
+PS3|火星航线的摇杆即时接管|route clear;route add 火星;route start;1;route status;route remove 1;cockpit grab joystick.lever;cockpit move 0.04 0 0;1;route status;cockpit status;cockpit release;tablet stop
+PS4|火星航线的推杆接管|route start;1;route status;cockpit lever 0.61;1;route status;status;cockpit status;tablet stop;2;status;route clear;hud item cockpit_gear;tablet stop;status
+PS5|显示平板后使用花蜜，实际见花并使用收藏卡|tablet show;tablet store;2;tablet status;store take pet_hummingbird;bird summon;5;bird hunger 30;bird say 啾啾，过来;bird status;store buy star_nectar;store use star_nectar;8;bird status;bird bloom on;bird say 啾啾，来吃饭;9;bird status;bird off;store put pet_hummingbird;store buy celestial_card;store collect planet:2;store status;music bodies;tablet hide;status
+PS6|地球同一落点的停靠事件和连续高度|tablet stop;land 100 2 23 10;3;surface where;landing start;dock;landing status;surface where;1;landing status;surface where;2;landing status;surface where;5;landing status;surface where;10;landing status;surface where;landing takeoff;26;landing status;surface where

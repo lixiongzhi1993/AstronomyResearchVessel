@@ -1,0 +1,8 @@
+AV0|准备主窗、自动停车|cabin hand off;tablet stop;tablet hide;hud hide;route clear;porthole attach 1 front;porthole force room;tier auto;sun phase auto;nav face window;porthole list;status
+AV1|先偏向太阳再对准地球，原姿重复|planet 8 2;lever 0.5;tier sublight;tablet stop;3;nav face window;face window star;3;status;face window body 3;4;status;face window body 3;4;status;porthole side;shot
+AV2|先偏向太阳再对准木星，原姿重复|planet 8 5;lever 0.5;tier sublight;tablet stop;3;nav face window;face window star;3;status;face window body 6;4;status;face window body 6;4;status;porthole side;shot
+AV3|先偏向太阳再对准土星，原姿重复|planet 10 6;lever 0.5;tier sublight;tablet stop;3;nav face window;face window star;3;status;face window body 7;4;status;face window body 7;4;status;porthole side;shot
+AV4|还原地球和自动控制|planet 24 2;tablet stop;lever 0.5;tier auto;porthole force auto;2;status
+AV5|固定地球白昼，消除先前杆位|tablet stop;tablet hide;hud hide;porthole force room;tier sublight;lever 0.5;land 38000000 2 20 110;tablet stop;lever 0.5;sun phase 60;nav face window;5;face window body 3;6;surface where;status;shot
+AV6|原姿态切换到晨昏线|sun phase 0;8;surface where;status;shot
+AV7|恢复太阳和自动控制|sun phase auto;porthole force auto;tier auto;planet 24 2;tablet stop;3;status

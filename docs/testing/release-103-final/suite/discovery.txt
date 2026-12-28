@@ -1,0 +1,6 @@
+DT01|关闭 HUD 提示在独立面板显示，同局不重复|restart;panel hide;tablet hide;hud show;2;bird tutorial status;hud hide;3;bird tutorial status;bird tutorial skip;hud show;hud hide;2;bird tutorial status;hud show
+DT02|平板取出和舷窗新建按实际入口触发|hud collapse;hud item tablet;3;bird tutorial status;bird tutorial skip;tablet home;tablet porthole;3;bird tutorial status;bird tutorial next;2;bird tutorial status;bird tutorial skip;tablet home;tablet hide
+DT03|进入星图及行星系展示，卫星课只讲一次|hud show;hud collapse;hud item star_map;7;bird tutorial status;bird tutorial skip;chart locate;5;chart list;bird tutorial status;bird tutorial skip;chart reset;chart locate;4;bird tutorial status;hud item star_map
+DT04|取出驾驶组件后讲三个部件且可跳过|hud item cockpit_gear;4;cockpit status;bird tutorial status;bird tutorial next;2;bird tutorial status;bird tutorial skip;hud item cockpit_gear
+DT05|唱片机问答插播，恢复原句，重听快进跳过|music dismiss;2;music summon;2;bird tutorial status;bird tutorial repeat;1;bird tutorial status;bird tutorial next;1;bird tutorial status;bird say 啾啾，怎么收起天体唱片;2;bird tutorial status;bird tutorial skip;2;bird tutorial status;bird tutorial skip;music dismiss;2;music summon;3;bird tutorial status;music dismiss
+DT06|未看到的放置提示不写首用，检查本次和存档集合|bird tutorial status;room status;status

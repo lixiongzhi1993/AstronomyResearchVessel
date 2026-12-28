@@ -161,7 +161,7 @@ class HudCelestialModelRig private constructor(
         append(page.mode).append('|')
         if (page.mode == HudCelestialMode.SYSTEM) {
             page.bodies.forEach { body ->
-                append(body.isCenter).append(',').append(body.orbitFraction).append(',')
+                append(body.isCenter).append(',').append(body.orbitFraction).append(',').append(body.bodyFraction).append(',')
                 append(body.azimuthDegrees).append(',').append(body.tintArgb).append(',').append(body.moon).append(';')
             }
         } else {
@@ -275,7 +275,8 @@ class HudCelestialModelRig private constructor(
         page.bodies.forEachIndexed { index, body ->
             val origin = HudSystemDiagramLayout.originOf(body)
             val point = HudSystemDiagramLayout.pointOf(body)
-            val size = if (body.moon == null) 1f else MoonDiagram.RADIUS_RATIO
+            val size = minOf(1f, HudSystemDiagramLayout.bodyRadiusOf(body) / BODY_RADIUS_UNITS) *
+                if (body.moon == null) 1f else MoonDiagram.RADIUS_RATIO
             if (!markersOnly && !body.isCenter) soup.ring(
                 center = Vector3(
                     origin.u - HudSystemDiagramLayout.CENTER_U,

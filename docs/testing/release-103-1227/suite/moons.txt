@@ -1,0 +1,8 @@
+SAT01|太阳系与近木卫一，按身份锁定不串号|restart;panel hide;tablet hide;hud hide;tablet stop;moon 10 3;3;status;nav lock 17;face body 17;4;status;target angle;shot
+SAT02|定位星图列出主星、13 母星与 33 颗卫星|hud show;hud collapse;hud item star_map;7;chart locate;5;chart hud off;chart pan 0 -0.25 0;2;chart list;chart status;shot
+SAT03|点选木卫一并检查母子半径为一比二|chart select 17;2;chart status;chart list;shot;chart cancel;hud item star_map;3
+SAT04|驾驶台定位图点击土卫六，目标身份为卫星|hud item cockpit_gear;4;cockpit screen points;cockpit screen tap 0.5 0.085;2;cockpit screen tap 0.222 0.616;cockpit screen status;target angle;status;shot;hud item cockpit_gear
+SAT05|收藏土卫六后检查是否真的入库及卡片计数|store status;store buy celestial_card;store status;store collect moon:土卫六;store status;music bodies
+SAT06|木星局部轨道圈与同色高亮|tablet hide;hud hide;planet 1.4 5;tablet stop;face body 6;turn 0 85;tier hold super;lever 0.61;3;tablet stop;face body 6;target lock 木卫二;status;3;shot;tier auto;lever 0.5
+SAT07|卫星表面读数与跨启动锁定复核|moon 45 0;tablet stop;target lock 月球;face body 14;4;surface where;status;route clear;route add 月球;route draft;restart;route draft;status;target find 月球;route clear
+SAT08|进入水星和金星的图示，空表无虚构卫星|tablet stop;planet 24 0;hud show;hud collapse;hud item star_map;6;chart locate;6;chart list;chart select 1;chart status;chart select 2;chart status;chart cancel;hud item star_map;tablet hide

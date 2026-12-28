@@ -1,0 +1,58 @@
+// Temporary test-only D8 workaround for v1.0.3. Run only :app:assemblePerf,
+// with -Darv.qa.dir=<absolute path under artifacts> and -Darv.qa.kind=perf|probe.
+// Probe expects a fresh tools/perf/qa_frame_probe.py mirror under <dir>/probe-mirror.
+// Never changes the application sources or the standard Gradle output directory.
+def kind0 = System.getProperty('arv.qa.kind')
+def out0 = System.getProperty('arv.qa.dir')
+if (!out0 || !(kind0 in ['perf','probe']) || gradle.startParameter.taskNames != [':app:assemblePerf']) {
+    throw new GradleException('For the isolated Perf and Probe builds only')
+}
+gradle.beforeProject { p ->
+    if (p.path != ':app') return
+    def archive = new File(out0).canonicalFile
+    def safe = p.rootProject.file('artifacts').canonicalFile.toPath()
+    if (!archive.toPath().startsWith(safe) || archive.toPath() == safe) {
+        throw new GradleException('Specify a separate directory under artifacts')
+    }
+    def trial = new File(archive, 'd8-aux')
+    def system = new File(trial,'build-' + kind0)
+    def evidence = new File(trial,kind0)
+    p.layout.buildDirectory.set(system)
+    p.pluginManager.withPlugin('com.android.application') {
+        if (kind0 == 'probe') {
+            def mirror = new File(archive,'probe-mirror/java')
+            if (!new File(mirror,'com/spacetraveler/content/UniverseStage.kt').isFile()) {
+                throw new GradleException('Missing isolated probe source tree')
+            }
+            p.androidComponents.finalizeDsl { ext ->
+                ext.sourceSets.main.java.setSrcDirs([mirror.absolutePath])
+            }
+        }
+        p.tasks.configureEach { task ->
+            if (task.name == 'dexBuilderPerf') {
+                task.doLast {
+                    def path = 'com/spacetraveler/universe/MoonModel'
+                    def jvm = new File(system,'tmp/kotlin-classes/perf/' + path + '.class')
+                    def produced = new File(system,'intermediates/project_dex_archive/perf/dexBuilderPerf/out/' + path + '.dex')
+                    if (!(jvm.isFile() && produced.isFile())) throw new GradleException('Unexpected AGP outputs')
+                    def base = new File(gradle.gradleUserHomeDir,'caches/modules-2/files-2.1/com.android.tools.build/builder/8.13.2')
+                    def builder = p.fileTree(base) { include '**/builder-8.13.2.jar' }.singleFile
+                    def folder = new File(evidence, 'one-class')
+                    folder.mkdirs()
+                    def javaTool = new File(System.getProperty('java.home'),'bin/java')
+                    def command = [javaTool.absolutePath,'-cp',builder.absolutePath,'com.android.tools.r8.D8',
+                                   '--debug','--intermediate','--min-api','35','--output',folder.absolutePath,jvm.absolutePath]
+                    def logFile = new File(evidence, 'compiler.log')
+                    def pass = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(logFile).start()
+                    if (pass.waitFor() != 0) throw new GradleException('D8 failed, see ' + logFile)
+                    def fresh = new File(folder,'classes.dex')
+                    if (!fresh.isFile() || new File(folder,'classes2.dex').exists()) throw new GradleException('Expected exactly one DEX')
+                    def saved = new File(evidence,'default-MoonModel.dex')
+                    if (!saved.exists()) java.nio.file.Files.copy(produced.toPath(),saved.toPath())
+                    java.nio.file.Files.copy(fresh.toPath(),produced.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                    println('QA ONLY: D8 --debug for MoonModel, same Kotlin class. Output ' + produced)
+                }
+            }
+        }
+    }
+}

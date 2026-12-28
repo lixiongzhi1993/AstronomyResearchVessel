@@ -352,6 +352,40 @@ class FlightSessionTierTest {
     }
 
     @Test
+    fun `跃迁档但航段已经空闲时全停也能退出并保持零速`() {
+        for (tier in ThrottleTier.entries.filter { it.isJump }) {
+            val session = FlightSession()
+            session.setTier(tier)
+            session.setThrottle(0.8f)
+            session.setThrottleLever(0.6f)
+            session.advanceBy(frame)
+            assertEquals(WarpPhase.IDLE, session.warp.phase)
+            assertEquals(tier, session.tier())
+            session.press(FlightOperation.STOP)
+            session.advanceBy(0f)
+            assertEquals(tier, session.tier())
+            session.advanceBy(frame)
+            assertEquals(tier.name, ThrottleTier.SUBLIGHT, session.tier())
+            assertEquals(ThrottleLever.ZERO_SPEED_POSITION, session.throttleLever(), 0f)
+            assertEquals(0.8f, session.inputSnapshot().throttle, 0f)
+            repeat(120) { session.advanceBy(frame) }
+            assertEquals(tier.name, 0.0, session.state.value.velocity.forwardKmPerSecond, 0.0)
+        }
+    }
+
+    @Test
+    fun `空闲跃迁档全停后新推杆指令不被重置`() {
+        val session = FlightSession()
+        session.setTier(ThrottleTier.JUMP_STELLAR)
+        session.press(FlightOperation.STOP)
+        session.setThrottleLever(0.7f)
+        session.advanceBy(frame)
+        assertEquals(ThrottleTier.SUBLIGHT, session.tier())
+        assertEquals(0.7f, session.throttleLever(), 0f)
+        assertTrue(session.state.value.velocity.forwardKmPerSecond > 0f)
+    }
+
+    @Test
     fun `普通超巡全停退出最低速而不丢失倍率与目标`() {
         val session = FlightSession()
         val target = WarpTarget("next", "目标", WarpTargetKind.PLANETARY_SYSTEM, Vec3.FORWARD, 50.0)

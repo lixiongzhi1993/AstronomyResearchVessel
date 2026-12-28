@@ -11,6 +11,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BodyMusicTest {
+    @Test fun offCenterObserverHearsTheCentralBodyAlongTheVisibleRay() {
+        val eye = Vec3(-1.6f, 1.23f, 3.5f)
+        val sky = Vec3(0.2f, 0.96f, 0.2f).normalized()
+        val room = com.spacetraveler.math.FlightQuat.fromLocalEuler(0.42f, -1.14f, 0.7f).rotate(sky)
+        val observed = BodyMusicDistance.emitter(eye, room * 4.1f)!! - eye
+        assertEquals(2f, observed.length(), 1e-5f)
+        assertTrue((observed.normalized() - room).length() < 1e-5f)
+        assertNull(BodyMusicDistance.emitter(eye, Vec3.ZERO))
+        assertNull(BodyMusicDistance.emitter(eye, Vec3(Float.NaN, 1f, 0f)))
+    }
+
     @Test fun earthEmitterFollowsDirectionAtTwoMetersRegardlessOfSkyRadius() {
         val music = EarthOpeningMusic()
         val eye = Vec3(3f, 1.65f, -2f)

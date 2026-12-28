@@ -361,7 +361,7 @@ object SystemSkyLayout {
                     green = tint.green * brightness,
                     blue = tint.blue * brightness,
                     kind = SkyBodyKind.PLANET,
-                    label = VirtualDesignation.planetNameOf(system, planet, index, direction),
+                    label = VirtualDesignation.planetNameOf(system, planet, index, forward),
                     bodyId = planet.name,
                     // 圆面槽位与巡航快照同源（`BodyDiscSkinRules`）：真实地球 → EARTH，
                     // 气巨 / 冰巨 → 条带槽，干旱岩质 → 荒漠槽，温带 → 通用槽

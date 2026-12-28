@@ -1,0 +1,3 @@
+SKY01|同星系起点恢复与太阳附近背景|restart;16;tablet hide;sky follow status;galaxy boundary status;res;perf on;perf reset
+SKY02|银河系内高速位移及停船|tier lock jump_galactic;lever 0.92;2.5;lever 0.50;tier lock sublight;status;galaxy boundary status;sky follow status
+SKY03|后台烘焙和停船追赶|8;sky follow status;res;perf report;12;sky follow status;res;perf report;15;sky follow status;res;15;sky follow status;perf report;res;sky follow status;galaxy boundary status;perf off;tier auto

@@ -105,7 +105,9 @@ SystemRecipe(pgc, ordinal, seed)
 
 2026-12-27，已实现。实景在母行星中心叠加卫星自己的轨道半径与相位。轨道线使用同一中心，沿用行星的普通色、锁定色和一半线宽。小到无法分辨的轨道渐隐。数值依据见[轨道投影](../../app/src/main/java/com/spacetraveler/navigation/SystemOrbitRings.kt)。
 
-[示意布局](../../app/src/main/java/com/spacetraveler/universe/MoonDiagram.kt)按真实轨道半径从内向外排序，用母星身份派生第一颗的示意方位，其余在整圈内均分。小图轨道从 2.35 个母星图标半径开始，后续总跨度上限为 2.15 个，大图上限为 5.2 个。卫星半径为母星图标的 1/2，轨道颜色为 `#FF9999`，宽度为主轨道的 1/2。用显示坐标点选，再用天体身份取物理目标。单独放大观察时允许改变尺寸。
+[局部轨道](../../app/src/main/java/com/spacetraveler/universe/MoonDiagram.kt)按真实轨道半径排序，同半径按稳定标识排序。第一颗的方位由母星身份派生，其余卫星在整圈内均分。小面板和立体图共用母星图标半径作为单位。首圈半径 1.90。有多圈时，圈距取 0.46 与 1.65 除以圈间段数中的较小值，最外圈不超过 3.55。基础视图中卫星半径和轨道线宽均取母星对应值的 1/2，轨道为 `#FF9999`。单独放大观察时允许改变尺寸。
+
+[相邻主轨分配](../../app/src/main/java/com/spacetraveler/universe/OrbitDiagram.kt)先按半长轴排列行星和伴星。每侧预留到最外圈卫星球缘的空间。相邻两侧的预留半径分别为 a、b 时，主轨中心间距至少为 `max(a + b, 1.72 × max(a, b)) + 0.85` 个图标半径，首尾也留边。真实对数距离有差异时，径向空间的 10% 用于保留这种差异。无卫星时沿用原布局。点选使用显示坐标，航行使用天体身份和物理坐标。斜视时仍可能发生投影遮挡。见[图示净距实测](../testing/release-103-rc4/orbits.html)及 [BUG-0435](../bugs/BUG-0435-orbit-spacing.md)。
 
 ### 5.2 为什么不做时间演化（而不是"做不出来"）
 
@@ -150,3 +152,13 @@ SystemRecipe(pgc, ordinal, seed)
 | JVM | `SystemSkyFromCruiseTest.同一系统同一船位两次生成的窗外天体逐位一致（相位恒定）` | 未验证（JVM）→ 通过 |
 | 模拟器 | 同一落点间隔 60 s 读两次 `target angle`，夹角 / 方位 / 俯仰 / 距离逐位相同 | `模拟器已验证` |
 
+
+### 轨道类型与单位
+
+在导航列表、驾驶台和 HUD 中按 WarpTargetKind 确定轨道归属。近轨岩石行星可用千米表示半径，仍绕中心天体。大半径卫星在使用 AU 时仍有母行星标记。参考[飞行读数](flight-controls.md#航程与近距离读数2026-12-27)。
+
+### 伴星位置与距心读数
+
+窗面和诊断查询都通过 [targetGeometry](../../app/src/main/java/com/spacetraveler/tablet/surface/SurfaceBandAssembly.kt) 查找目标。先匹配稳定标识，只有缺少 `bodyId` 的旧对象才可按名称匹配。已带标识的恒星类对象若既不匹配伴星也不匹配主星，本帧没有可用几何，不能拿主星读数补位。
+
+主星在系内原点。伴星取 [SystemSkyFromCruise](../../app/src/main/java/com/spacetraveler/navigation/SystemSkyFromCruise.kt) 给出的双精度球心。船位减该球心得到向外的向量，其长度是观测距心距离，单位向量是表面外法线。离地高度再减该天体自己的接触半径。转动船头不改变同一船位的距离。示意图上的留白不参与运算。近表面几何可计算与允许玩家着陆是两项独立条件。见 [BUG-0436](../bugs/BUG-0436-companion-geometry.md)。

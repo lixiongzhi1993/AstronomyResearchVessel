@@ -58,6 +58,8 @@ data class ConsoleNavBody(
     val isCenter: Boolean = false,
     /** 母行星图标旁的卫星槽位。 */
     val moon: MoonDiagram? = null,
+    /** 行星半径占可用径向区间的上限，卫星继承母行星的尺寸基准。 */
+    val bodyFraction: Float = 1f,
 )
 
 /**

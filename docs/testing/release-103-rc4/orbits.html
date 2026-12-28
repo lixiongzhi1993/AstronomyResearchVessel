@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>行星与卫星的轨道间距 · v1.0.3</title>
+<style>
+:root{color-scheme:dark;--bg:#081422;--panel:#102237;--txt:#eef5ff;--quiet:#a5bfd4;--muted:#27415d;--main:#68cafa;--moon:#ff9999;--ok:#79dfca}
+*{box-sizing:border-box}body{margin:auto;padding:28px 4vw 56px;max-width:1470px;color:var(--txt);font:15px/1.6 "Microsoft Yahei UI",system-ui,sans-serif;background:var(--bg);font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(1.6rem,3vw,2.4rem);letter-spacing:-.03em}h2{font-size:1.18rem}p,small{color:var(--quiet)}a{color:var(--main);text-decoration-thickness:1px;text-underline-offset:4px}
+section,main,header,footer{margin:1.1rem 0}nav,.flex{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.left{justify-content:flex-start}
+.card,aside,figure{background:var(--panel);border:1px solid var(--muted);border-radius:16px;margin:0;padding:18px;min-width:0}
+main{display:grid;grid-template-columns:1.29fr 1fr;gap:16px}aside{align-self:start}button,select,input{font:inherit;accent-color:var(--ok)}button,select{color:inherit;border-radius:8px;border:1px solid #3d5977;background:#0a1b2f;padding:6px 12px;max-width:100%;cursor:pointer}
+button:hover,button[aria-pressed=true]{color:#021523;background:var(--ok);border-color:var(--ok)}
+input[type=range]{width:110px;vertical-align:middle}.good{color:var(--ok)}svg{width:100%;display:block;touch-action:pan-y}svg [role=button]{cursor:pointer;outline:none}svg [role=button]:focus-visible>circle{stroke:var(--ok);stroke-width:2.4px}
+.moon{color:var(--moon)}.main{color:var(--main)}.key{font-size:13px}
+#stat{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+#stat b{font-weight:600;font-size:1.46rem;display:block;white-space:nowrap}
+#stat span{display:block;color:var(--quiet)}#mini{max-height:355px}#full{background:#091929;border-radius:12px;margin:11px 0}
+#families{gap:7px;margin:12px 0}#families button{font-size:14px;padding:4px 10px}
+.labels{font-size:14px}.scroll{overflow:auto}table{border-collapse:collapse;white-space:nowrap;width:100%;min-width:420px;font-size:14px}
+td,th{text-align:right;border-bottom:1px solid var(--muted);padding:8px}td:first-child,th:first-child{text-align:left}
+th{font-weight:400;color:var(--quiet)}.highlight{background:#19344a}caption{text-align:left;color:var(--quiet)}
+footer p,.hint{margin-top:10px}summary{cursor:pointer}
+@media(max-width:920px){main{grid-template-columns:1fr}#stat{grid-template-columns:repeat(2,1fr)}.card,aside,figure{padding:12px}body{padding:16px 3.5vw 32px}#stat b{font-size:1.17rem}button,select{font-size:14px}}
+</style></head><body>
+<nav><a href="compare.html">← 回到测试对照</a><span>1.0.3（15）　·　PICO 模拟器　·　Perf</span></nav>
+<header>
+<h1>行星之间，给卫星留了多少空间？</h1>
+<p>选一个行星系，查看主轨间距、母星周围的卫星圈，以及相邻两组天体之间的留白。数据取自模拟器返回的三维位置，长度为星图中的毫米。中心和半径只保留到 0.1 毫米，6.5 和 3.3 毫米的实测值对应设计比例 1/2。</p>
+</header>
+<section class="flex">
+<div class="flex left"><label for="system">行星系</label><select id="system"></select><button id="prev">上一个</button><button id="next">下一个</button></div>
+<div class="flex left"><label for="phase">轨道示意角</label><input type="range" id="phase" min="0" max="360" value="0"><output for="phase" id="angle">0°</output><button id="reset">复位</button></div>
+</section>
+<section id="stat"></section>
+<main>
+<figure>
+<div class="flex"><h2 id="name">俯视全图</h2><div class="key"><span class="main">━ 行星轨道</span>　<span class="moon">─ 卫星轨道</span></div></div>
+<svg viewBox="-450 -450 900 900" id="full" aria-label="可选择行星的完整平面星图"></svg>
+<figcaption><p id="overview"></p><p class="hint labels">拖动示意角只改变卫星在轨道上的相位，用来观察最靠近邻轨时的关系。图的初始方向取自三维中心并消除轨道面的倾角。小球会沿视线互相遮挡。</p></figcaption>
+</figure>
+<aside>
+<h2 id="focusLabel">选择行星</h2>
+<div class="flex left" id="families"></div>
+<svg id="mini" viewBox="-225 -170 450 340" role="img" aria-label="所选行星与卫星局部"></svg>
+<p id="local"></p>
+<div class="scroll"><table id="moons"></table></div>
+</aside>
+</main>
+<section class="card"><h2>相邻主轨之间的距离</h2>
+<p>每组的最外缘取最远的卫星轨道半径加卫星图标半径。没有卫星时使用行星图标半径。主轨的中心间距减去两组的最外缘，得到最保守的留白。</p>
+<div class="scroll"><table id="gap"></table></div>
+</section>
+<footer>
+<p>图示按实测间距等比绘制，局部单独放大。星图为了可读性压缩了天文尺度。这里的长度不代表实际天体间的公里数，图示角也不代表公转时间。程序生成的星系样本使用内部编号，PGC 1014 的每个行星系单独列出。</p>
+<p><a href="../../../artifacts/release-103-rc4/lessons/perf/orbit-diagrams.json">实测坐标</a>　<a href="../../../artifacts/release-103-rc4/lessons/perf/moon-clearance.csv">卫星明细</a>　<a href="../../../artifacts/release-103-rc4/lessons/perf/system-clearance.csv">系统汇总</a>　<a id="capture" hidden>查看模拟器截图</a></p>
+</footer>
+<script type="application/json" id="sample">{"views":{"Sol":[{"id":"太阳","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"水星","parent":null,"xyz":[64.6,-0.6,1.6],"r":6.5,"orbit":64.6226},{"id":"金星","parent":null,"xyz":[80.8,-15.0,36.3],"r":6.5,"orbit":89.8406},{"id":"地球","parent":null,"xyz":[68.5,-40.4,97.7],"r":6.5,"orbit":125.975},{"id":"火星","parent":null,"xyz":[17.4,-65.0,157.0],"r":6.5,"orbit":170.8121},{"id":"谷神星","parent":null,"xyz":[-64.5,-78.7,190.1],"r":6.5,"orbit":215.6199},{"id":"木星","parent":null,"xyz":[-191.8,-73.4,177.3],"r":6.5,"orbit":271.3118},{"id":"土星","parent":null,"xyz":[-325.8,-30.7,74.3],"r":6.5,"orbit":335.5721},{"id":"天王星","parent":null,"xyz":[-392.0,35.4,-85.3],"r":6.5,"orbit":402.7322},{"id":"海王星","parent":null,"xyz":[-347.5,116.6,-281.3],"r":6.5,"orbit":462.0406},{"id":"冥王星","parent":null,"xyz":[-190.9,184.8,-446.0],"r":6.5,"orbit":519.1434},{"id":"妊神星","parent":null,"xyz":[98.8,215.4,-519.9],"r":6.5,"orbit":571.3621},{"id":"鸟神星","parent":null,"xyz":[328.1,197.7,-477.3],"r":6.5,"orbit":612.0051},{"id":"阋神星","parent":null,"xyz":[587.8,109.6,-264.5],"r":6.5,"orbit":653.8205},{"id":"月球","parent":"地球","xyz":[78.3,-37.5,90.6],"r":3.3,"orbit":12.4443},{"id":"火卫一","parent":"火星","xyz":[19.5,-69.7,168.2],"r":3.3,"orbit":12.3264},{"id":"火卫二","parent":"火星","xyz":[14.7,-59.2,142.9],"r":3.3,"orbit":15.4835},{"id":"木卫一","parent":"木星","xyz":[-204.0,-72.5,175.1],"r":3.3,"orbit":12.4294},{"id":"木卫二","parent":"木星","xyz":[-194.8,-79.2,191.3],"r":3.3,"orbit":15.448},{"id":"木卫三","parent":"木星","xyz":[-173.8,-74.8,180.6],"r":3.3,"orbit":18.3535},{"id":"木卫四","parent":"木星","xyz":[-187.7,-65.4,157.9],"r":3.3,"orbit":21.3815},{"id":"土卫一","parent":"土星","xyz":[-316.1,-27.8,67.2],"r":3.3,"orbit":12.3657},{"id":"土卫二","parent":"土星","xyz":[-323.0,-25.6,61.8],"r":3.3,"orbit":13.7877},{"id":"土卫三","parent":"土星","xyz":[-332.9,-25.6,61.9],"r":3.3,"orbit":15.1717},{"id":"土卫四","parent":"土星","xyz":[-341.1,-28.4,68.6],"r":3.3,"orbit":16.4885},{"id":"土卫五","parent":"土星","xyz":[-342.8,-32.8,79.3],"r":3.3,"orbit":17.844},{"id":"土卫六","parent":"土星","xyz":[-336.0,-36.9,89.3],"r":3.3,"orbit":19.1698},{"id":"土卫七","parent":"土星","xyz":[-323.0,-38.5,93.0],"r":3.3,"orbit":20.4541},{"id":"土卫八","parent":"土星","xyz":[-309.6,-36.3,87.8],"r":3.3,"orbit":21.8186},{"id":"土卫九","parent":"土星","xyz":[-302.7,-31.0,75.0],"r":3.3,"orbit":23.1126},{"id":"天卫五","parent":"天王星","xyz":[-385.1,31.4,-75.8],"r":3.3,"orbit":12.404},{"id":"天卫一","parent":"天王星","xyz":[-377.5,37.0,-89.2],"r":3.3,"orbit":15.1003},{"id":"天卫二","parent":"天王星","xyz":[-391.4,42.2,-101.7],"r":3.3,"orbit":17.764},{"id":"天卫三","parent":"天王星","xyz":[-411.3,38.0,-91.8],"r":3.3,"orbit":20.5305},{"id":"天卫四","parent":"天王星","xyz":[-406.3,28.4,-68.4],"r":3.3,"orbit":23.2185},{"id":"海卫八","parent":"海王星","xyz":[-348.3,121.3,-292.8],"r":3.3,"orbit":12.4491},{"id":"海卫一","parent":"海王星","xyz":[-360.3,113.3,-273.4],"r":3.3,"orbit":15.3994},{"id":"海卫二","parent":"海王星","xyz":[-331.0,113.4,-273.8],"r":3.3,"orbit":18.4049},{"id":"冥卫一","parent":"冥王星","xyz":[-200.1,181.5,-438.2],"r":3.3,"orbit":12.5048},{"id":"冥卫五","parent":"冥王星","xyz":[-184.6,179.5,-433.3],"r":3.3,"orbit":15.1351},{"id":"冥卫二","parent":"冥王星","xyz":[-173.3,185.6,-447.9],"r":3.3,"orbit":17.7203},{"id":"冥卫四","parent":"冥王星","xyz":[-187.0,192.5,-464.6],"r":3.3,"orbit":20.5051},{"id":"冥卫三","parent":"冥王星","xyz":[-211.2,189.1,-456.5],"r":3.3,"orbit":23.2558},{"id":"妊卫二","parent":"妊神星","xyz":[111.0,214.6,-517.9],"r":3.3,"orbit":12.3887},{"id":"妊卫一","parent":"妊神星","xyz":[83.6,216.3,-522.2],"r":3.3,"orbit":15.3994},{"id":"MK 2","parent":"鸟神星","xyz":[340.4,197.3,-476.4],"r":3.3,"orbit":12.3394},{"id":"阋卫一","parent":"阋神星","xyz":[596.3,106.1,-256.1],"r":3.3,"orbit":12.4523}],"s0":[{"id":"chart:group/1014/g0/s0 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s0 b","parent":null,"xyz":[344.9,44.3,-106.8],"r":12.0,"orbit":363.7647},{"id":"chart:group/1014/g0/s0 b-I","parent":"chart:group/1014/g0/s0 b","xyz":[324.7,48.3,-116.4],"r":6.0,"orbit":22.72},{"id":"chart:group/1014/g0/s0 b-II","parent":"chart:group/1014/g0/s0 b","xyz":[370.1,39.3,-94.7],"r":6.0,"orbit":28.3981}],"s1":[{"id":"chart:group/1014/g0/s1 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s1 b","parent":null,"xyz":[113.5,4.7,-11.3],"r":12.0,"orbit":114.1579},{"id":"chart:group/1014/g0/s1 c","parent":null,"xyz":[-250.5,-104.7,252.8],"r":12.0,"orbit":370.9719},{"id":"chart:group/1014/g0/s1 d","parent":null,"xyz":[-311.4,202.2,-488.3],"r":12.0,"orbit":613.4262},{"id":"chart:group/1014/g0/s1 c-I","parent":"chart:group/1014/g0/s1 c","xyz":[-270.5,-108.9,263.0],"r":6.0,"orbit":22.8403},{"id":"chart:group/1014/g0/s1 c-II","parent":"chart:group/1014/g0/s1 c","xyz":[-226.3,-110.3,266.4],"r":6.0,"orbit":28.3189},{"id":"chart:group/1014/g0/s1 c-III","parent":"chart:group/1014/g0/s1 c","xyz":[-249.9,-91.8,221.6],"r":6.0,"orbit":33.767}],"s2":[{"id":"chart:group/1014/g0/s2 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s2 b","parent":null,"xyz":[344.0,0.0,-114.4],"r":12.0,"orbit":362.5236}],"s3":[{"id":"chart:group/1014/g0/s3 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s3 b","parent":null,"xyz":[101.7,0.0,-16.5],"r":12.0,"orbit":103.0298},{"id":"chart:group/1014/g0/s3 c","parent":null,"xyz":[-221.0,0.0,-75.1],"r":12.0,"orbit":233.4117}],"s4":[{"id":"chart:group/1014/g0/s4 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s4 b","parent":null,"xyz":[15.9,0.0,-2.6],"r":12.0,"orbit":16.1112},{"id":"chart:group/1014/g0/s4 c","parent":null,"xyz":[-77.8,0.0,-26.5],"r":12.0,"orbit":82.1894}],"s5":[{"id":"chart:group/1014/g0/s5 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s5 b","parent":null,"xyz":[62.3,0.0,-10.0],"r":12.0,"orbit":63.0975},{"id":"chart:group/1014/g0/s5 c","parent":null,"xyz":[-77.2,0.0,-26.3],"r":12.0,"orbit":81.5569}],"s6":[{"id":"chart:group/1014/g0/s6 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s6 b","parent":null,"xyz":[208.9,12.8,-30.8],"r":12.0,"orbit":211.546},{"id":"chart:group/1014/g0/s6 c","parent":null,"xyz":[-508.3,64.7,-156.2],"r":12.0,"orbit":535.6803},{"id":"chart:group/1014/g0/s6 b-I","parent":"chart:group/1014/g0/s6 b","xyz":[198.1,5.1,-12.3],"r":6.0,"orbit":22.7636},{"id":"chart:group/1014/g0/s6 b-II","parent":"chart:group/1014/g0/s6 b","xyz":[222.3,22.3,-53.9],"r":6.0,"orbit":28.3447},{"id":"chart:group/1014/g0/s6 c-I","parent":"chart:group/1014/g0/s6 c","xyz":[-519.1,57.0,-137.6],"r":6.0,"orbit":22.8449}],"s7":[{"id":"chart:group/1014/g0/s7 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s7 b","parent":null,"xyz":[345.7,43.3,-104.7],"r":12.0,"orbit":363.7932},{"id":"chart:group/1014/g0/s7 b-I","parent":"chart:group/1014/g0/s7 b","xyz":[349.7,51.9,-125.4],"r":6.0,"orbit":22.7695}],"s8":[{"id":"chart:group/1014/g0/s8 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s8 b","parent":null,"xyz":[42.1,0.0,-13.7],"r":12.0,"orbit":44.273}],"s9":[{"id":"chart:group/1014/g0/s9 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s9 b","parent":null,"xyz":[345.9,43.1,-103.9],"r":12.0,"orbit":363.7302},{"id":"chart:group/1014/g0/s9 b-I","parent":"chart:group/1014/g0/s9 b","xyz":[360.3,49.8,-120.3],"r":6.0,"orbit":22.83}],"s10":[{"id":"chart:group/1014/g0/s10 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s10 b","parent":null,"xyz":[363.0,9.2,-22.2],"r":12.0,"orbit":363.7946},{"id":"chart:group/1014/g0/s10 b-I","parent":"chart:group/1014/g0/s10 b","xyz":[381.4,4.0,-9.7],"r":6.0,"orbit":22.844},{"id":"chart:group/1014/g0/s10 b-II","parent":"chart:group/1014/g0/s10 b","xyz":[366.0,20.0,-48.2],"r":6.0,"orbit":28.3132},{"id":"chart:group/1014/g0/s10 b-III","parent":"chart:group/1014/g0/s10 b","xyz":[332.0,3.9,-9.5],"r":6.0,"orbit":33.9173}],"s11":[{"id":"chart:group/1014/g0/s11 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s11 b","parent":null,"xyz":[38.7,0.0,-0.6],"r":12.0,"orbit":38.7047},{"id":"chart:group/1014/g0/s11 c","parent":null,"xyz":[5.2,0.0,68.7],"r":12.0,"orbit":68.8965},{"id":"chart:group/1014/g0/s11 d","parent":null,"xyz":[-592.7,0.0,120.9],"r":12.0,"orbit":604.905},{"id":"chart:group/1014/g0/s11 e","parent":null,"xyz":[41.8,0.0,-643.6],"r":12.0,"orbit":644.956}],"s12":[{"id":"chart:group/1014/g0/s12 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s12 b","parent":null,"xyz":[643.7,0.0,-41.1],"r":12.0,"orbit":645.0108}],"s13":[{"id":"chart:group/1014/g0/s13 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s13 b","parent":null,"xyz":[103.2,0.6,-1.5],"r":12.0,"orbit":103.2126},{"id":"chart:group/1014/g0/s13 c","parent":null,"xyz":[16.0,-77.1,186.2],"r":12.0,"orbit":202.1654},{"id":"chart:group/1014/g0/s13 d","parent":null,"xyz":[-360.7,-29.2,70.5],"r":12.0,"orbit":368.6833},{"id":"chart:group/1014/g0/s13 e","parent":null,"xyz":[39.7,214.0,-516.6],"r":12.0,"orbit":560.578},{"id":"chart:group/1014/g0/s13 d-I","parent":"chart:group/1014/g0/s13 d","xyz":[-341.2,-24.7,59.6],"r":6.0,"orbit":22.7884},{"id":"chart:group/1014/g0/s13 e-I","parent":"chart:group/1014/g0/s13 e","xyz":[59.2,218.5,-527.5],"r":6.0,"orbit":22.7884},{"id":"chart:group/1014/g0/s13 e-II","parent":"chart:group/1014/g0/s13 e","xyz":[14.9,219.2,-529.2],"r":6.0,"orbit":28.2991},{"id":"chart:group/1014/g0/s13 e-III","parent":"chart:group/1014/g0/s13 e","xyz":[40.4,201.0,-485.3],"r":6.0,"orbit":33.8996}],"s14":[{"id":"chart:group/1014/g0/s14 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s14 b","parent":null,"xyz":[155.3,1.8,-4.4],"r":12.0,"orbit":155.3727},{"id":"chart:group/1014/g0/s14 c","parent":null,"xyz":[-488.1,-29.8,72.0],"r":12.0,"orbit":494.2809},{"id":"chart:group/1014/g0/s14 c-I","parent":"chart:group/1014/g0/s14 c","xyz":[-465.6,-31.2,75.3],"r":6.0,"orbit":22.7838}],"s15":[{"id":"chart:group/1014/g0/s15 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s15 b","parent":null,"xyz":[91.8,0.0,-2.7],"r":12.0,"orbit":91.8397},{"id":"chart:group/1014/g0/s15 c","parent":null,"xyz":[-204.7,0.0,32.5],"r":12.0,"orbit":207.2639}],"s16":[{"id":"chart:group/1014/g0/s16 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s16 b","parent":null,"xyz":[29.8,0.0,-1.8],"r":12.0,"orbit":29.8543}],"s17":[{"id":"chart:group/1014/g0/s17 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s17 b","parent":null,"xyz":[363.2,8.0,-19.2],"r":12.0,"orbit":363.7951},{"id":"chart:group/1014/g0/s17 b-I","parent":"chart:group/1014/g0/s17 b","xyz":[341.5,5.2,-12.5],"r":6.0,"orbit":22.8827}],"s18":[{"id":"chart:group/1014/g0/s18 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s18 b","parent":null,"xyz":[174.7,0.0,-10.0],"r":12.0,"orbit":174.986}],"s19":[{"id":"chart:group/1014/g0/s19 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s19 b","parent":null,"xyz":[91.8,0.0,-2.5],"r":12.0,"orbit":91.834},{"id":"chart:group/1014/g0/s19 c","parent":null,"xyz":[-261.5,0.0,40.9],"r":12.0,"orbit":264.6792}],"s20":[{"id":"chart:group/1014/g0/s20 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s20 b","parent":null,"xyz":[363.6,4.3,-10.3],"r":12.0,"orbit":363.7713},{"id":"chart:group/1014/g0/s20 b-I","parent":"chart:group/1014/g0/s20 b","xyz":[341.0,5.6,-13.4],"r":6.0,"orbit":22.8486},{"id":"chart:group/1014/g0/s20 b-II","parent":"chart:group/1014/g0/s20 b","xyz":[391.6,2.7,-6.5],"r":6.0,"orbit":28.3019}],"s21":[{"id":"chart:group/1014/g0/s21 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s21 b","parent":null,"xyz":[118.2,0.0,-1.8],"r":12.0,"orbit":118.2137},{"id":"chart:group/1014/g0/s21 c","parent":null,"xyz":[-626.6,0.0,153.1],"r":12.0,"orbit":645.0327}],"s22":[{"id":"chart:group/1014/g0/s22 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s22 b","parent":null,"xyz":[104.2,0.3,-0.7],"r":12.0,"orbit":104.2028},{"id":"chart:group/1014/g0/s22 c","parent":null,"xyz":[31.4,-100.2,242.0],"r":12.0,"orbit":263.7992},{"id":"chart:group/1014/g0/s22 d","parent":null,"xyz":[-418.4,-22.5,54.3],"r":12.0,"orbit":422.5083},{"id":"chart:group/1014/g0/s22 e","parent":null,"xyz":[53.2,222.6,-537.4],"r":12.0,"orbit":584.1059},{"id":"chart:group/1014/g0/s22 c-I","parent":"chart:group/1014/g0/s22 c","xyz":[37.4,-91.8,221.7],"r":6.0,"orbit":22.7739},{"id":"chart:group/1014/g0/s22 e-I","parent":"chart:group/1014/g0/s22 e","xyz":[59.3,231.0,-557.7],"r":6.0,"orbit":22.8004}],"s23":[{"id":"chart:group/1014/g0/s23 A","parent":null,"xyz":[0.0,0.0,0.0],"r":20.0,"orbit":0.0},{"id":"chart:group/1014/g0/s23 b","parent":null,"xyz":[114.8,0.4,-1.0],"r":12.0,"orbit":114.8051},{"id":"chart:group/1014/g0/s23 c","parent":null,"xyz":[-108.3,-108.6,262.3],"r":12.0,"orbit":303.8489},{"id":"chart:group/1014/g0/s23 d","parent":null,"xyz":[-358.5,159.7,-385.5],"r":12.0,"orbit":550.1242},{"id":"chart:group/1014/g0/s23 c-I","parent":"chart:group/1014/g0/s23 c","xyz":[-129.9,-105.9,255.5],"r":6.0,"orbit":22.8055},{"id":"chart:group/1014/g0/s23 d-I","parent":"chart:group/1014/g0/s23 d","xyz":[-380.1,162.5,-392.2],"r":6.0,"orbit":22.7879},{"id":"chart:group/1014/g0/s23 d-II","parent":"chart:group/1014/g0/s23 d","xyz":[-331.7,156.2,-377.2],"r":6.0,"orbit":28.2733}]},"images":{"s0":"orbProc0.png","s1":"orbProc1.png","s2":"orbProc2.png","s6":"orbProc6.png","s7":"orbProc7.png","s9":"orbProc9.png","s10":"orbProc10.png","s11":"orbProc11.png","s13":"orbProc13.png","s14":"orbProc14.png","s17":"orbProc17.png","s20":"orbProc20.png","s22":"orbProc22.png","s23":"orbProc23.png","Sol":"moons/SAT02.png"}}</script>
+<script>
+'use strict'
+const $=id=>document.getElementById(id), data=JSON.parse($('sample').textContent), keys=Object.keys(data.views), svgNS='http://www.w3.org/2000/svg'
+let primary='', family=[], star=null, ids=[], system='', angle=0
+const blue='#68cafa', blush='#ff9999', green='#79dfca', amber='#ffd48b'
+function textNode(type,content,cls=''){
+ const e=document.createElement(type);e.textContent=content;e.className=cls;return e
+}
+function el(root,type,props={},s=''){
+ const e=document.createElementNS(svgNS,type)
+ for(const [k,v] of Object.entries(props))e.setAttribute(k,v)
+ if(s)e.textContent=s;root.append(e);return e
+}
+function circle(root,x,y,r,base,stroke='none',sw=0){
+ return el(root,'circle',{cx:x,cy:y,r,fill:base,stroke,'stroke-width':sw})
+}
+const mm=x=>Number.isFinite(x)?x.toFixed(2)+' mm':'—'
+const short=x=>x.split('/').pop().replace(/^s[0-9]+ /,'')
+const name=k=>k==='Sol'?'太阳系':'PGC 1014 · '+k
+function polar(b,rel,scale,rotation=0){
+ const dx=b.xyz[0]-rel.xyz[0],dz=b.xyz[2]-rel.xyz[2]
+ const dy=b.xyz[1]-rel.xyz[1]
+ const a=Math.atan2((Math.sign(dz)||-Math.sign(dy))*Math.hypot(dy,dz),dx)+rotation
+ return [Math.cos(a)*b.orbit*scale,Math.sin(a)*b.orbit*scale]
+}
+function stat(label,val,color){
+ const a=textNode('div','','card')
+ a.append(textNode('span',label),textNode('b',val,color));return a
+}
+function table(el,head,rows,active=[]){
+ const tr=textNode('tr','')
+ head.forEach(x=>tr.append(textNode('th',x)))
+ const h=textNode('thead','');h.append(tr)
+ const b=textNode('tbody','')
+ rows.forEach((cols,i)=>{
+  const row=textNode('tr','',active.includes(i)?'highlight':'')
+  cols.forEach((text,j)=>row.append(textNode('td',text,j===cols.length-1?'good':'')))
+  b.append(row)
+ })
+ el.replaceChildren(h,b);el.hidden=rows.length===0
+}
+function load(focus){
+ system=$('system').value
+ const bodies=data.views[system]
+ star=bodies[0]
+ family=bodies.filter((b,i)=>i&&!b.parent).sort((a,b)=>a.orbit-b.orbit)
+ for(const b of family){
+  b.m=bodies.filter(c=>c.parent===b.id).sort((a,b)=>a.orbit-b.orbit)
+  b.extent=Math.max(b.r,...b.m.map(c=>c.r+c.orbit))
+ }
+ ids=family.map(b=>b.id)
+ primary=ids.includes(focus)?focus:[...family].sort((a,b)=>b.m.length-a.m.length)[0]?.id
+ const pairs=family.slice(1).map((b,i)=>{
+  const a=family[i],g=b.orbit-a.orbit
+  return [a,b,g,g-a.extent-b.extent]
+ })
+ const measured=pairs.filter(([a,b])=>a.m.length||b.m.length).map(v=>v[3])
+ $('stat').replaceChildren(stat('主轨数',family.length,'main'),stat('有卫星的行星',family.filter(b=>b.m.length).length,''),stat('卫星数',bodies.length-family.length-1,'moon'),stat('含卫星的相邻组最小留白',measured.length?mm(Math.min(...measured)):'无相邻组','good'))
+ $('name').textContent=name(system)
+ $('capture').hidden=!data.images[system]
+ if(data.images[system])$('capture').href='../../../artifacts/release-103-rc4/lessons/perf/'+data.images[system]
+ $('families').replaceChildren(...family.map(b=>{
+  const button=textNode('button',short(b.id)+(b.m.length?' · '+b.m.length:''))
+  button.setAttribute('aria-pressed',String(b.id===primary));button.onclick=()=>{load(b.id);$('families').querySelector('[aria-pressed=true]')?.focus({preventScroll:true})};return button
+ }))
+ table($('gap'),['相邻轨道','中心间距','内侧组外缘','外侧组外缘','剩余留白'],pairs.map(([a,b,g,left])=>[short(a.id)+' → '+short(b.id),mm(g),mm(a.extent),mm(b.extent),mm(left)]),pairs.flatMap(([a,b],i)=>a.id===primary||b.id===primary?[i]:[]))
+ $('overview').textContent=family.length>1?'选中星体或下方的行星名称。青绿色虚线标出选中组的最大覆盖范围。':'该星系内没有可对比的相邻主轨。'
+ if(family.length<2)$('gap').replaceChildren(textNode('caption','没有相邻主轨可比较。'))
+ $('gap').hidden=false
+ draw()
+}
+function draw(){
+ const f=$('full'),m=$('mini'),p=family.find(b=>b.id===primary)
+ f.replaceChildren();m.replaceChildren()
+ angle=Number($('phase').value);$('angle').textContent=angle+'°'
+ const phase=angle*Math.PI/180
+ const scale=419/Math.max(star.r*4,...family.map(b=>b.extent+b.orbit))
+ circle(f,0,0,Math.max(3,star.r*scale),amber)
+ for(const b of family){
+  const current=b===p
+  circle(f,0,0,b.orbit*scale,'none',current?'#96deff':'#498cb4',1.6)
+  const [x,y]=polar(b,star,scale),g=el(f,'g',{role:'button',tabindex:0,'aria-label':'选择 '+short(b.id),'aria-pressed':String(current)})
+  el(g,'title',{},short(b.id)+' · '+b.m.length+' 颗卫星')
+  if(current)circle(g,x,y,b.extent*scale+3,'none',green,1.8).setAttribute('stroke-dasharray','6 4')
+  circle(g,x,y,Math.max(2,b.r*scale),current?green:blue)
+  for(const child of b.m){
+   const [dx,dy]=polar(child,b,scale,phase)
+   circle(g,x,y,child.orbit*scale,'none',blush,0.8);circle(g,x+dx,y+dy,child.r*scale,blush)
+  }
+  circle(g,x,y,Math.max(14,b.extent*scale),'transparent')
+  const select=()=>{load(b.id);f.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})}
+  g.onclick=select
+  g.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();select()}}
+ }
+ if(!p){
+  $('focusLabel').textContent='主星';$('local').textContent='此层仅显示恒星。';$('moons').hidden=true;return
+ }
+ $('focusLabel').textContent=short(p.id)+' · '+p.m.length+' 颗卫星'
+ const zoom=146/Math.max(p.extent,p.r*3.6)
+ el(m,'path',{d:'M -224 0 H 224',stroke:blue,'stroke-width':1.8,'stroke-dasharray':'4 6',opacity:.45})
+ circle(m,0,0,p.r*zoom,blue)
+ for(const b of p.m){
+  const [x,y]=polar(b,p,zoom,phase)
+  circle(m,0,0,b.orbit*zoom,'none',blush,.9)
+  circle(m,x,y,b.r*zoom,blush)
+  el(m,'text',{x,y:y+.5,fill:'#4a1a2a','font-size':11,'text-anchor':'middle','dominant-baseline':'middle','font-weight':'bold'},String(1+p.m.indexOf(b)))
+ }
+ const close=Math.min(...family.filter(x=>x!==p).map(x=>Math.abs(x.orbit-p.orbit)))
+ $('local').textContent='母星图标半径 '+mm(p.r)+'，整组外缘 '+mm(p.extent)+'。'+(Number.isFinite(close)?'最近主轨相距 '+mm(close)+'。':'没有相邻主轨。')+(p.m.length?'蓝色虚线指示母星主轨的局部方向。':'该行星未生成卫星。')
+ table($('moons'),['卫星','轨道半径','图标半径','图标半径比'],p.m.map((b,i)=>[(i+1)+' · '+short(b.id),mm(b.orbit),mm(b.r),(b.r/p.r).toFixed(2)]))
+}
+for(const k of keys)$('system').add(new Option(name(k),k))
+$('system').onchange=()=>load()
+$('prev').onclick=()=>{$('system').selectedIndex=($('system').selectedIndex-1+keys.length)%keys.length;load()}
+$('next').onclick=()=>{$('system').selectedIndex=($('system').selectedIndex+1)%keys.length;load()}
+$('phase').oninput=draw
+$('reset').onclick=()=>{$('phase').value=0;$('system').selectedIndex=0;load('土星')}
+$('reset').click()
+</script></body></html>

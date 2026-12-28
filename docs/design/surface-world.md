@@ -1,5 +1,10 @@
 # 地表世界（出舱后的天体表面）：装配方案
 
+## 2026-12-27 高度读数
+
+地表停靠高度是接触面上方 5 m。驾驶台与 HUD 共用米制整数时按最近整米显示，消除 AU 转米浮点误差引起的 4 m 读数。着陆判定、地形采样、物理高度、起飞至 100 m 及存档精度保持原值。
+
+
 - 状态：**方案已定，按 §8 分片实施**
 - 前置：[`egress.md`](egress.md)（出舱流程 / 传送门 / 光柱）、[`landing-and-terrain.md`](landing-and-terrain.md)（地形 / 分带）
 - 相关缺陷：[`docs/review/2026-11-24-landing-to-surface-blockers.md`](../review/2026-11-24-landing-to-surface-blockers.md)（S1–S6 卡点）

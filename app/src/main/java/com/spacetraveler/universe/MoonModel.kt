@@ -83,10 +83,21 @@ internal object MoonModel {
         }
     }
 
-    /** 顺行外界。用真实中心质量，避免把致密天体前身质量带入局部轨道。 */
-    fun outerLimitKm(system: PlanetarySystem, parent: Planet): Double =
-        0.35 * parent.semiMajorAxisAu * KM_PER_AU *
+    /**
+     * 仅用于缺测的程序轨道。取稳定区与相邻日心轨道间距的较小值。
+     * 双方各用间距的 40%，中间还余 20%。有明确轨道或周期的记录直接沿用。
+     */
+    fun outerLimitKm(system: PlanetarySystem, parent: Planet): Double {
+        val stable = 0.35 * parent.semiMajorAxisAu * KM_PER_AU *
             cbrt(parent.massEarth / (3.0 * system.centerMassSolar * PlanetModel.SUN_MASS_IN_EARTH_MASSES))
+        var gap = Double.POSITIVE_INFINITY
+        for (other in system.planets) {
+            if (other.name != parent.name) gap = minOf(gap, kotlin.math.abs(other.semiMajorAxisAu - parent.semiMajorAxisAu))
+        }
+        for (other in system.companions) gap = minOf(gap, kotlin.math.abs(other.semiMajorAxisAu - parent.semiMajorAxisAu))
+        return minOf(stable, 0.40 * gap * KM_PER_AU)
+    }
+
 
     /** 取冰质卫星低密度值 1.4 g/cm³ 保守估算流体洛希半径，最少留 3.2 个母星半径。 */
     fun innerLimitKm(parent: Planet): Double = EARTH_KM *
@@ -125,6 +136,18 @@ internal object MoonModel {
             ?: data?.periodDays?.let { cbrt(gm * (it * 86400.0 / (2 * PI)).pow(2)) }
             ?: innerLimitKm(parent) * 1.9.pow(index) * (1.05 + random.nextDouble() * 0.3)
         val period = data?.periodDays ?: (2 * PI * sqrt(axis.pow(3) / gm) / 86400.0)
+        return withSurface(system, parent, data, name, path, axis, radius, mass, period)
+    }
+
+    /**
+     * 仅组装外观及派生读数，不再取随机数。将多组 Double 的求解与 Moon 构造分开，
+     * 避免非混淆构建的 D8 在长方法末尾为构造参数分配重叠的宽寄存器。
+     */
+    private fun withSurface(
+        system: PlanetarySystem, parent: Planet, data: MoonData?, name: String, path: String,
+        axis: Double, radius: Double, mass: Double, period: Double,
+    ): Moon {
+        val cold = parent.equilibriumTemperatureK < 175.0
         val spectrum = system.star.takeUnless { system.centerKind.isCompact }
         val style = data?.style ?: when {
             parent.equilibriumTemperatureK >= 1350 -> SurfaceStyle.L1

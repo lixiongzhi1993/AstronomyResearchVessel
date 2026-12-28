@@ -1,0 +1,5 @@
+WC0|本进程默认眼位、房间和实际窗面|cabin hand off;tablet stop;tablet hide;hud hide;room status;porthole list;porthole side;render tier;sky follow status;status
+WC1|同窗固定地球白昼|porthole attach 1 front;porthole force room;planet 35 2;tablet stop;lever 0.5;tier sublight;land 38000000 2 20 110;sun phase 60;4;nav face window;face window body 3;6;surface where;status;porthole side;render tier;shot
+WC2|地月同窗，保留真实距离|land 453629000 2 0 127.50163;tablet stop;lever 0.5;sun phase 60;4;nav face window;face window body 3;6;surface where;target find 月球;target lock 月球;target angle;route clear;status;render tiers;porthole side;shot
+WC3|土星高纬斜视|planet 10 6;lever 0.5;tier sublight;land 410000000 6 35 110;sun phase 55;4;nav face window;face window body 7;6;status;porthole side;shot;sun phase auto
+WC4|恢复默认控制|planet 24 2;tablet stop;lever 0.5;tier auto;porthole force auto;status

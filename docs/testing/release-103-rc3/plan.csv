@@ -1,0 +1,330 @@
+﻿ID,组别,构建,前置及预期,操作来源
+HE01,手眼交互评估,Release,未预授权，手和眼分开请求,正常入口与模拟器交互
+HE02,手眼交互评估,Release,撤权冷启、拒绝后进舱,正常入口与模拟器交互
+HE03,手眼交互评估,Release,同进程恢复授权,正常入口与模拟器交互
+HE04,手眼交互评估,Release,实体头显上的双手与真实视线协同、舒适度和误触,正常入口与模拟器交互
+HE08,手眼交互评估,Release,在手眼模式以 26 关节剑指下划呼出 HUD，再注视并捏合唤出平板,正常入口与模拟器交互
+HE09,手眼交互评估,Release,两次长按帮助各触发一次，脱靶捏合不触发帮助,正常入口与模拟器交互
+HE10,手眼交互评估,Release,通过 HUD 放置及收起沉浸星图、驾驶组件,正常入口与模拟器交互
+HE11,手眼交互评估,Release,模拟手接近驾驶杆，握住、移动、回位、松开，核对杆位与抓放日志,正常入口与模拟器交互
+HE12,手眼交互评估,Release,模拟器抬手做手枪指向，核对应用是否识别及对应 UI 行为，与剑指分开,正常入口与模拟器交互
+HE13,手眼交互评估,Release,授权前后及恢复后在同一进程分开记录手、眼模式与头向回退来源,正常入口与模拟器交互
+HE14,手眼交互评估,Release,已授权状态关闭进程，再冷启检查权限保持、手部服务和眼样本,正常入口与模拟器交互
+HE05,手眼交互评估,Perf,眼追命中平板后两次直接捏合，长按不重复,专项脚本与操作
+HE06,手眼交互评估,Perf,眼追脱靶捏合不触发,专项脚本与操作
+HE07,手眼交互评估,Perf,平台 GAZE_PINCH 的按下释放各两次,专项脚本与操作
+R01,签名原包,Release,独立空档安装并校验,正常入口与模拟器交互
+R02,签名原包,Release,默认入口冷启可交互,正常入口与模拟器交互
+R03,签名原包,Release,取消教程再启动,正常入口与模拟器交互
+R04,签名原包,Release,拒绝录音仍可使用座舱,正常入口与模拟器交互
+R05,签名原包,Release,空间扫描与首次建窗,正常入口与模拟器交互
+R06,签名原包,Release,四边形新建并保存,正常入口与模拟器交互
+R07,签名原包,Release,冷启重读本次存档,正常入口与模拟器交互
+R08,签名原包,Release,驾驶台全停,正常入口与模拟器交互
+R09,签名原包,Release,帮助页往返,正常入口与模拟器交互
+R10,签名原包,Release,天体唱片列表与详情,正常入口与模拟器交互
+R11,签名原包,Release,商店查看珍藏品,正常入口与模拟器交互
+R12,签名原包,Release,按需授权读取本地视频,正常入口与模拟器交互
+R13,签名原包,Release,本地平面视频播放到结束并退出,正常入口与模拟器交互
+R14,签名原包,Release,火星锁定并保存，起航后退出再进导航,正常入口与模拟器交互
+R15,签名原包,Release,火星飞越到达并清空运行状态,正常入口与模拟器交互
+R16,签名原包,Release,进入设置重新校准,正常入口与模拟器交互
+R17,签名原包,Release,性能开关开、采集、还原,正常入口与模拟器交互
+R18,签名原包,Release,星图检索 1014、锁定星系群,正常入口与模拟器交互
+R19A,签名原包,Release,正常飞越木卫一后再从同一存档导航至 PGC 1014，检查自动驾驶推进、无反复启停、抵达和跳站数,正常入口与模拟器交互
+R20,签名原包,Release,退出跃迁的语音与实际速度档位一致,正常入口与模拟器交互
+R21,签名原包,Release,全程查主进程、内容子进程与系统退出原因，区分正常重启、ANR、崩溃和内存压力,正常入口与模拟器交互
+R22,签名原包,Release,独立安装 v1.0.2，建双窗保存后覆盖到 v1.0.3（15），版本变更、签名保持，读回双窗,正常入口与模拟器交互
+R23,签名原包,Release,v1.0.2 取消教程，升级 v1.0.3 后仍未勾选,正常入口与模拟器交互
+R24,签名原包,Release,升级后在 v1.0.3 修改开场偏好，冷启再次读回,正常入口与模拟器交互
+R25,签名原包,Release,模拟器 26 关节单独抓放天体唱片并核对上轨,正常入口与模拟器交互
+R26,签名原包,Release,从驾驶台降落、中止、重试，检查停靠 5 米、起飞 100 米，UI 和飞行读数相符,正常入口与模拟器交互
+R27,签名原包,Release,同镜像同机位新鲜创建的 v1.0.2 升级样本与 v1.0.3 画面核对，仅对照画质,正常入口与模拟器交互
+R28,签名原包,Release,真机撤权冷启后实际手眼、麦克风识别、双眼舒适度、显示帧率和热稳定性,正常入口与模拟器交互
+FPS01,性能监测,Release,签名包同视向三次冷启双窗静置各 120 秒，保留全部长间隔,正常入口与模拟器交互
+R29,签名原包,Release,在普通商城买入、取出并收起飞轮蜂鸟,正常入口与模拟器交互
+R30,签名原包,Release,购买天星花蜜并使用，查验库存和模型节点,正常入口与模拟器交互
+R31,签名原包,Release,跨团目的地背景音乐预生成无内存分配失败,正常入口与模拟器交互
+R32,签名原包,Release,自然结束后召唤控制条并立即显示,正常入口与模拟器交互
+R33,签名原包,Release,用公开控件定位到 4.2 秒，核对实际色标画面和续播,正常入口与模拟器交互
+R38,签名原包,Release,6.3 模拟器首装冷启，首窗未阻塞输入焦点,正常入口与模拟器交互
+FPS02,性能监测,Release,签名包同存档三次直飞 PGC 1014，核对路线终点与超时密度,正常入口与模拟器交互
+R34,签名原包,Release,冷启后台创建两个真实网格，正常处理权限焦点并揭幕,正常入口与模拟器交互
+R35,签名原包,Release,升级后验证双窗恢复和跨团航程，分别核对到站和背景音,正常入口与模拟器交互
+R36,签名原包,Release,网页播放器按媒体存在与否提供空间播放,正常入口与模拟器交互
+R37,签名原包,Release,网页接管平面播放器、播片和返回浏览,正常入口与模拟器交互
+TUT01,发现与提问,Release,默认勾选从开始探索进入，五个场景十六段录音和手眼演示顺序正确，最终进舱,正常入口与模拟器交互
+TUT02,发现与提问,Release,启动教学重听、快进、跳过后可以进入可操作座舱,正常入口与模拟器交互
+TUT03,发现与提问,Release,未勾选的新档首次关闭 HUD 仍提示剑指，收起卡片后同局不重复,正常入口与模拟器交互
+TUT04,发现与提问,Release,未勾选同档重启后再关 HUD 不重复，未见的设备仍有首用,正常入口与模拟器交互
+TUT05,发现与提问,Release,同档恢复勾选后重新进入，首次关闭 HUD 再提示，本次只讲一次,正常入口与模拟器交互
+TUT06,发现与提问,Release,首次取出唱片机讲解制作、入轨、选歌及收回，再取不重复,正常入口与模拟器交互
+TUT07,发现与提问,Release,在可见教学卡实际操作重听、快进、跳过，核对音频和下一句,正常入口与模拟器交互
+TUT08,发现与提问,Release,恢复已有布局不虚构设备刚被取出，冷启不自动占用新主题,正常入口与模拟器交互
+TUT09,发现与提问,Release,放置星图时讲放置，确认后讲星图使用，收回后同局再放不重复,正常入口与模拟器交互
+TUT10,发现与提问,Release,驾驶组件放置和使用分两课，握住底座与即时操纵的演示有区别,正常入口与模拟器交互
+TUT11,发现与提问,Release,打开平板和新建舷窗分别讲解，同时验证独立面板不吞掉外部点击,正常入口与模拟器交互
+TUT12,发现与提问,Release,进入行星系触发卫星教学，退出再进不重复,正常入口与模拟器交互
+TUT13,发现与提问,Release,在位置、天体、载具、物品四屏分别注视到阈值，核对独立主题,正常入口与模拟器交互
+ASK01,发现与提问,Release,原包通过语音识别以眼前物件、收回唱片、星图操作提问，检查答复与打断恢复,正常入口与模拟器交互
+SAT-R1,卫星,Release,原包星图行星系视图含卫星，能在图上选择并识别木卫一,正常入口与模拟器交互
+SAT-R2,卫星,Release,原包在定位、导航或仪表中选卫星，核对目标身份,正常入口与模拟器交互
+SAT-R3,卫星,Release,原包普通商城用天体卡选择卫星，入库后检查卡片数量,正常入口与模拟器交互
+SAT-R4,卫星,Release,原包从正常入口接近有卫星的行星，观察实际轨道与行星显示,正常入口与模拟器交互
+R39,签名原包,Release,正常入口用模拟手施放蜂鸟、巡游和停落手背,正常入口与模拟器交互
+R40,签名原包,Release,正常入口沉浸式星图放好后展开、拖移、缩放、重置及收回,正常入口与模拟器交互
+R41,签名原包,Release,正常入口更改语言、字号与画质，检查可逆和重启保存,正常入口与模拟器交互
+R42,签名原包,Release,正常入口新建舷窗后编辑、撤销和重做，最终恢复原布局,正常入口与模拟器交互
+R43,签名原包,Release,正常入口网页媒体全屏或沉浸接管、暂停及返回原页面,正常入口与模拟器交互
+R44,签名原包,Release,物品栏只含平板、星图、驾驶组件，没有旧望远镜或桌面星图入口,正常入口与模拟器交互
+R45,签名原包,Release,外部存储权限拒绝后可返回原页面，恢复授权能看到本轮本地样片,正常入口与模拟器交互
+R46,签名原包,Release,原包自动飞行中手动接管，检查自动状态消失、速度或杆位变化,正常入口与模拟器交互
+R47,签名原包,Release,普通入口全停、重进和开关监测后确认舱内可交互及设置恢复,正常入口与模拟器交互
+GEO-R1,坐标与位姿,Release,跨团直飞固定机位，连拍窗外星点与星尘，核对航行阶段、窗体和目标变化；无可靠可辨特征则写明限制,正常入口与模拟器交互
+GEO-R2,坐标与位姿,Release,同档飞越地球再出发跨团，自动驶离，终点读回无跳站，检查启停次数,正常入口与模拟器交互
+GEO-R4,坐标与位姿,Release,实际跨团后观察驾驶台的本局位移、中心观测距离和近轨行星标签。核对中英文单位与天体类型。,正常入口与模拟器交互
+GEO-R3,坐标与位姿,Release,自动转到下一级目标后在目的地恢复存档，对照进场和重进目标名称、所在位置及窗外稳定性,正常入口与模拟器交互
+BIRD1,同源诊断,Perf,房间网格、巡游差异和船内栖停,专项脚本与操作
+BIRD2,同源诊断,Perf,遮挡空间中的实际飞行无穿模,专项脚本与操作
+A1,同源诊断,Perf,冷启空间可读且扫描有墙,suite/cases.txt
+A2,同源诊断,Perf,重扫两次监听不增长,suite/cases.txt
+A3,同源诊断,Perf,演示跳过保存后恢复,suite/cases.txt
+A5,同源诊断,Perf,重扫后应回到真实墙,suite/cases.txt
+B1,同源诊断,Perf,编辑器各页切换,suite/cases.txt
+B2,同源诊断,Perf,叠加受限可撤销,suite/cases.txt
+B3,同源诊断,Perf,移窗换墙删除撤销,suite/cases.txt
+C1,同源诊断,Perf,主页驾驶帮助返回,suite/cases.txt
+C2,同源诊断,Perf,语言字号切换并保留英文,suite/cases.txt
+C3,同源诊断,Perf,画质与视界切换,suite/cases.txt
+D1,同源诊断,Perf,杆位与模式回中,suite/cases.txt
+D2,同源诊断,Perf,抓移松手与起落架,suite/cases.txt
+D3,同源诊断,Perf,屏幕点击与平板刹停,suite/cases.txt
+D6,同源诊断,Perf,切换附着屏,suite/cases.txt
+E1,同源诊断,Perf,HUD展收定位与指针,suite/cases.txt
+E2,同源诊断,Perf,导航球锚点及瞄准,suite/cases.txt
+G1,同源诊断,Perf,沉浸式星图与 HUD,suite/cases.txt
+G2,同源诊断,Perf,沉浸式搜索与设置,suite/cases.txt
+G6,同源诊断,Perf,选中背景并展开,suite/cases.txt
+G7,同源诊断,Perf,展开后确认同目标两次，核对站数,suite/cases.txt
+G8,同源诊断,Perf,星图搜索与缩放,suite/cases.txt
+L1,同源诊断,Perf,购买限购与取放,suite/cases.txt
+L2,同源诊断,Perf,召唤对话和补给,suite/cases.txt
+L3,同源诊断,Perf,过来后绕指、丢手伴飞、落手背、掌心、重入及超时,suite/cases.txt
+L4,同源诊断,Perf,栖杆升高 12 厘米并原位恢复,suite/cases.txt
+L5,同源诊断,Perf,口语改写与日常问答、无唤醒词不执行,suite/cases.txt
+M1,同源诊断,Perf,召唤与切换乐器,suite/cases.txt
+M2,同源诊断,Perf,天体制盘与收起,suite/cases.txt
+M4,同源诊断,Perf,用实际唱片编号入轨后试听，播放与音效分开回读,suite/cases.txt
+M8,同源诊断,Perf,浏览器控制与影院,suite/cases.txt
+H1,同源诊断,Perf,目标与航线增删启动,suite/cases.txt
+H2,同源诊断,Perf,运行中锁定当前站，摇杆接管,suite/cases.txt
+R3,同源诊断,Perf,摇杆切断,suite/cases.txt
+R4,同源诊断,Perf,平板切断,suite/cases.txt
+R5,同源诊断,Perf,抓杆切断,suite/cases.txt
+R6,同源诊断,Perf,全停切断,suite/cases.txt
+R19,同源诊断,Perf,推杆接管并保留手动杆位,suite/cases.txt
+N0,同源诊断,Perf,保留航线与设置,suite/cases.txt
+N1,同源诊断,Perf,调试冷启后读回语言和航线，飞行与布置按测试配置处理,suite/cases.txt
+I1,同源诊断,Perf,分级与注视,suite/cases.txt
+I2,同源诊断,Perf,近行星与卫星,suite/cases.txt
+J1,同源诊断,Perf,气巨降落限制,suite/cases.txt
+J2,同源诊断,Perf,地球高空姿态和取消,suite/cases.txt
+J6,同源诊断,Perf,地球接近,suite/cases.txt
+J9,同源诊断,Perf,降至 5 m 并停靠,suite/cases.txt
+J11,同源诊断,Perf,停靠后限制,suite/cases.txt
+K1,同源诊断,Perf,光滑球面模式拒绝出舱,suite/cases.txt
+J12,同源诊断,Perf,起飞,suite/cases.txt
+J13,同源诊断,Perf,离地复核,suite/cases.txt
+D4,同源诊断,Perf,超巡和跃迁档覆盖解除,suite/cases.txt
+H3,同源诊断,Perf,星系锁定加速与中止,suite/cases.txt
+I3,同源诊断,Perf,星系逼近,suite/cases.txt
+I4,同源诊断,Perf,星系离开,suite/cases.txt
+I5,同源诊断,Perf,天球切换与失败回退,suite/cases.txt
+H4,同源诊断,Perf,越界后重查,suite/cases.txt
+I6,同源诊断,Perf,黑洞和致密天体,suite/cases.txt
+P1,同源诊断,Perf,资源和开关回读,suite/cases.txt
+U00,同源诊断,Perf,无插桩冷启,suite/unmodified.txt
+U01,同源诊断,Perf,轨道基线,suite/unmodified.txt
+U02,同源诊断,Perf,冷启抓复查,suite/unmodified.txt
+U03,同源诊断,Perf,花蜜加载与回读,suite/unmodified.txt
+U04,同源诊断,Perf,收起后复查,suite/unmodified.txt
+U05,同源诊断,Perf,花蜜与蜂鸟收起后检查首屏,suite/unmodified.txt
+X01,同源诊断,Perf,重新获取房间并等待完成,suite/supplement.txt
+X02,同源诊断,Perf,沉浸式放出与实际缩放,suite/supplement.txt
+X20,同源诊断,Perf,重建太阳系接管前置,suite/supplement.txt
+X21,同源诊断,Perf,摇杆抓移接管,suite/supplement.txt
+X22,同源诊断,Perf,推杆接管回读,suite/supplement.txt
+X03,同源诊断,Perf,超巡与亚光速全停,suite/supplement.txt
+X04,同源诊断,Perf,房间侧地球,suite/supplement.txt
+X05,同源诊断,Perf,木星正面,suite/supplement.txt
+X06,同源诊断,Perf,土星与环,suite/supplement.txt
+X07,同源诊断,Perf,出界后星系可检索和中止,suite/supplement.txt
+X08,同源诊断,Perf,冷启读取唱片存档,suite/supplement.txt
+Z01,同源诊断,Perf,清理唱片和重读性能开关,suite/fixed.txt
+Z02,同源诊断,Perf,超巡全停后观察 12 秒,suite/fixed.txt
+Z03,同源诊断,Perf,固定亚光速后二次对准地球,suite/fixed.txt
+Z04,同源诊断,Perf,二次对准木星,suite/fixed.txt
+Z05,同源诊断,Perf,二次对准土星,suite/fixed.txt
+Z06,同源诊断,Perf,回到默认策略,suite/fixed.txt
+W01,同源诊断,Perf,沉浸星图重启与层级,suite/immersive.txt
+W02,同源诊断,Perf,白昼地表与大窗,suite/immersive.txt
+W03,同源诊断,Perf,地球近景复验,suite/immersive.txt
+W04,同源诊断,Perf,土星 10 度视角检查,suite/immersive.txt
+W05,同源诊断,Perf,恢复档位与设置,suite/immersive.txt
+Y01,同源诊断,Perf,从本地网页识别视频,suite/video.txt
+Y02,同源诊断,Perf,暂停 seek 续播、沉浸控制和关闭,suite/video.txt
+Y04,同源诊断,Perf,暂停后确认 6 秒定位再播放,suite/verify.txt
+Y05,同源诊断,Perf,固定地球坐标白昼,suite/verify.txt
+Y06,同源诊断,Perf,原机位切到晨昏线,suite/verify.txt
+Y07,同源诊断,Perf,恢复光照并以超巡进入驾驶页,suite/verify.txt
+Q04,同源诊断,Perf,明确退出沉浸再关闭媒体,suite/recheck.txt
+Q00,同源诊断,Perf,离开沉浸播放器后重新进入舱内,suite/recheck.txt
+Q01,同源诊断,Perf,固定坐标白昼,suite/recheck.txt
+Q02,同源诊断,Perf,原机位切到晨昏线,suite/recheck.txt
+Q03,同源诊断,Perf,恢复光照并以超巡进入驾驶页,suite/recheck.txt
+Q10,同源诊断,Perf,普通网页基线,suite/isolate.txt
+Q11,同源诊断,Perf,含视频页静置,suite/isolate.txt
+Q12,同源诊断,Perf,视频接管后在播放中调整进度,suite/isolate.txt
+Q13,同源诊断,Perf,退出沉浸并确认回舱,suite/isolate.txt
+STOP1,同源诊断,Perf,亚光速驾驶页点击全停,专项脚本与操作
+STOP2,同源诊断,Perf,超巡驾驶页点击全停,专项脚本与操作
+M10,同源诊断,Perf,抓取实体唱片上轨，横拉 25 cm，边界、松手续播和切歌,专项脚本与操作
+M11,同源诊断,Perf,绿带固定在铃下，自转方向与进度一致,专项脚本与操作
+GPU1,同源诊断,Perf,媒体接管不崩溃,专项脚本与操作
+SKY01,同源诊断,Perf,同星系起点恢复与太阳附近背景,suite/sky103.txt
+SKY02,同源诊断,Perf,银河系内高速位移及停船,suite/sky103.txt
+SKY03,同源诊断,Perf,后台烘焙和停船追赶,suite/sky103.txt
+NEW01,同源诊断,Perf,画质与视界恢复,suite/extra103.txt
+NEW02,同源诊断,Perf,折返地球的资源复用,suite/extra103.txt
+NEW03,同源诊断,Perf,云层海岸及近景,suite/extra103.txt
+BACK01,同源诊断,Perf,保留太阳附近的飞船与窗,suite/returnQA.txt
+BACK04,同源诊断,Perf,首次180度回舱,suite/returnQA.txt
+BACK05,同源诊断,Perf,原页再次180度回舱,suite/returnQA.txt
+BACK06,同源诊断,Perf,原页第三次180度回舱,suite/returnQA.txt
+BACK07,同源诊断,Perf,检查返回网页与关闭,suite/returnQA.txt
+SEEK1,同源诊断,Perf,每半秒关键帧的网页样片，暂停后定位,suite/seek103.txt
+SEEK2,同源诊断,Perf,同片播放中调整进度,suite/seek103.txt
+SEEK3,同源诊断,Perf,长关键帧样片完整接管与进度重试,suite/seek103.txt
+CK01,同源诊断,Perf,星图挂载并等候搜索,suite/conditions.txt
+CK02,同源诊断,Perf,蜂鸟与花蜜加载,suite/conditions.txt
+CK03,同源诊断,Perf,唱片实际编号上轨,suite/conditions.txt
+CK08,同源诊断,Perf,连续三次火星推杆接管,suite/conditions.txt
+CK04,同源诊断,Perf,地球与月球同窗,suite/conditions.txt
+CK05,同源诊断,Perf,银河系外重试锁定和中止,suite/conditions.txt
+CK06,同源诊断,Perf,黑洞模型场景与渲染,suite/conditions.txt
+CK07,同源诊断,Perf,近场星系模型与天空回退,suite/conditions.txt
+ANGLE1,同源诊断,Perf,沉浸星图收起后复位与土星高纬斜视,suite/angles.txt
+ANGLE2,同源诊断,Perf,黑洞远距正对主天体,suite/angles.txt
+ANGLE3,同源诊断,Perf,还原近地、自动档位与天空,suite/angles.txt
+LENS1,同源诊断,Perf,拉远黑洞至能辨认天空和中央区域,suite/lens.txt
+LENS2,同源诊断,Perf,近地场景切换与失败回退后的真实窗面,suite/lens.txt
+LENS3,同源诊断,Perf,清除模拟故障并恢复正常启动,suite/lens.txt
+DT01,发现与提问,Perf,关闭 HUD 提示在独立面板显示，同局不重复,suite/discovery.txt
+DT02,发现与提问,Perf,平板取出和舷窗新建按实际入口触发,suite/discovery.txt
+DT03,发现与提问,Perf,进入星图及行星系展示，卫星课只讲一次,suite/discovery.txt
+DT04,发现与提问,Perf,取出驾驶组件后讲三个部件且可跳过,suite/discovery.txt
+DT05,发现与提问,Perf,唱片机问答插播，恢复原句，重听快进跳过,suite/discovery.txt
+DT06,发现与提问,Perf,未看到的放置提示不写首用，检查本次和存档集合,suite/discovery.txt
+MEM01,驻留与压力,Perf,同一进程来回访问地球与木星的驻留和清理,suite/resident.txt
+MEM02,驻留与压力,Perf,重启后查看地面贴图与冷暖读取,suite/resident.txt
+MEM03,驻留与压力,Perf,等待预取和低热回收，核查持续驻留量,suite/resident.txt
+SAT01,卫星,Perf,太阳系与近木卫一，按身份锁定不串号,suite/moons.txt
+SAT02,卫星,Perf,定位星图列出主星、13 母星与 33 颗卫星,suite/moons.txt
+SAT03,卫星,Perf,点选木卫一并检查母子半径为一比二,suite/moons.txt
+SAT04,卫星,Perf,驾驶台定位图点击土卫六，目标身份为卫星,suite/moons.txt
+SAT05,卫星,Perf,收藏土卫六后检查是否真的入库及卡片计数,suite/moons.txt
+SAT06,卫星,Perf,木星局部轨道圈与同色高亮,suite/moons.txt
+SAT07,卫星,Perf,卫星表面读数与跨启动锁定复核,suite/moons.txt
+SAT08,卫星,Perf,进入水星和金星的图示，空表无虚构卫星,suite/moons.txt
+VQ01,发现与提问,Perf,四屏左上，稳定眼追指代与位置问答,suite/guide.txt
+VQ02,发现与提问,Perf,四屏左下，天体行星与卫星说明,suite/guide.txt
+VQ03,发现与提问,Perf,四屏右上，载具状态,suite/guide.txt
+VQ04,发现与提问,Perf,四屏右下，物品栏,suite/guide.txt
+VQ05,发现与提问,Perf,区分收回单张唱片与整台唱片机,suite/guide.txt
+VQ06,发现与提问,Perf,只讲沉浸式星图及设置航点，不提旧桌面入口,suite/guide.txt
+VQ07,发现与提问,Perf,无唤醒词和否定句不执行，明确问题可重复,suite/guide.txt
+VQ08,发现与提问,Perf,平板与星图先后进入视线，连续提问重新取样,suite/guide.txt
+VQ09,发现与提问,Perf,静音问答及恢复后能继续讲解,suite/guide.txt
+MEM04,驻留与压力,Perf,单独触发系统内存压力通知，检查预取队列释放和恢复，记录是否收到通知,专项脚本与操作
+SAT09,卫星,Perf,程序化行星系卫星与无卫星分布，生成单测另列，模拟器核对实际天体与星图,专项脚本与操作
+GEO01,坐标与位姿,Perf,从太阳系进入 PGC 1014 指定成员再换星，实飞检查天球航向、聚焦点和星尘方向,专项脚本与操作
+GEO02,坐标与位姿,Perf,g0/s2 与 g0/s0 往返均约 32 千光年，反向约 180°，对准偏角趋零，不跳过,专项脚本与操作
+GEO03,坐标与位姿,Perf,固定视角同段星系内直飞，识别同帧星线方向、长线交点及跨帧亮斑漂移，核对天球和盘内方位变化,专项脚本与操作
+GEO04,坐标与位姿,Perf,斜向抵达恒星系，天体名和星表坐标段一致。冷启后船位和系统不变,专项脚本与操作
+GEO05,坐标与位姿,Perf,同一落点 face star 与 face body 0 对准同一实时方向，逃逸方向相反,专项脚本与操作
+GEO06,坐标与位姿,Perf,停船改变锚点三轴，核对天球旋转残差与窗口方向，复位后重新检查,专项脚本与操作
+GEO07,坐标与位姿,Perf,火星表面斜姿态比较当地法线、导航球、视界和姿态，再进降落通道,专项脚本与操作
+GEO08,坐标与位姿,Perf,火星一组水平、一组有俯仰和翻滚，从非零航向调平停靠，航向保持、倾角 ≤5°、读数 5 米、起飞 100 米,专项脚本与操作
+GEO09,坐标与位姿,Perf,火星起飞飞越木卫一，全停并恢复草稿，转飞 PGC 1014，读取出航、到站偏角、终态与跳站,专项脚本与操作
+S00,逐帧诊断,Probe,冷启等飞行就绪,suite/retest.txt
+S01,逐帧诊断,Probe,放出驾驶组件,suite/retest.txt
+S02,逐帧诊断,Probe,摇杆抓移接管,suite/retest.txt
+S03,逐帧诊断,Probe,推杆接管回读,suite/retest.txt
+S04,逐帧诊断,Probe,HUD星图实体放出再搜索,suite/retest.txt
+S06,逐帧诊断,Probe,完成搜索,suite/retest.txt
+S07,逐帧诊断,Probe,星图与驾驶组件收起,suite/retest.txt
+S08,逐帧诊断,Probe,收藏与蜂鸟,suite/retest.txt
+S09,逐帧诊断,Probe,唱片未入轨时拒绝播放,suite/retest.txt
+S10,逐帧诊断,Probe,停靠起飞全程,suite/retest.txt
+S11,逐帧诊断,Probe,真实跨团航线,suite/retest.txt
+S12,逐帧诊断,Probe,等待最终落位,suite/retest.txt
+S14,逐帧诊断,Probe,最终资源,suite/retest.txt
+V10,逐帧诊断,Probe,显示平板后取用花蜜,suite/control.txt
+V11,逐帧诊断,Probe,关平板后复查,suite/control.txt
+V12,逐帧诊断,Probe,未入轨唱片播放保护,suite/control.txt
+V14,逐帧诊断,Probe,从 PGC 1014 返航太阳系,suite/control.txt
+V15,逐帧诊断,Probe,返航落位与清单,suite/control.txt
+V16,逐帧诊断,Probe,太阳系内连续飞越地球与太阳,suite/control.txt
+T00,逐帧诊断,Probe,开局与预热,suite/profile.txt
+T01,逐帧诊断,Probe,初始地球轨道,suite/profile.txt
+T02,逐帧诊断,Probe,轨道资源读数,suite/profile.txt
+T03,逐帧诊断,Probe,平板首次挂载,suite/profile.txt
+T04,逐帧诊断,Probe,平板常驻,suite/profile.txt
+T05,逐帧诊断,Probe,沉浸星图展开,suite/profile.txt
+T06,逐帧诊断,Probe,星图常驻,suite/profile.txt
+T07,逐帧诊断,Probe,缩放与检索,suite/profile.txt
+T08,逐帧诊断,Probe,退出星图,suite/profile.txt
+T09,逐帧诊断,Probe,恢复后基线,suite/profile.txt
+T10,逐帧诊断,Probe,HUD关切换,suite/profile.txt
+T11,逐帧诊断,Probe,HUD关,suite/profile.txt
+T12,逐帧诊断,Probe,HUD开切换,suite/profile.txt
+T13,逐帧诊断,Probe,HUD开,suite/profile.txt
+T14,逐帧诊断,Probe,天空关切换,suite/profile.txt
+T15,逐帧诊断,Probe,天空关,suite/profile.txt
+T16,逐帧诊断,Probe,天空开切换,suite/profile.txt
+T17,逐帧诊断,Probe,天空开,suite/profile.txt
+T18,逐帧诊断,Probe,天体关切换,suite/profile.txt
+T19,逐帧诊断,Probe,天体关,suite/profile.txt
+T20,逐帧诊断,Probe,天体开切换,suite/profile.txt
+T21,逐帧诊断,Probe,天体开,suite/profile.txt
+T22,逐帧诊断,Probe,降落准备,suite/profile.txt
+T23,逐帧诊断,Probe,进近降落,suite/profile.txt
+T24,逐帧诊断,Probe,停靠,suite/profile.txt
+T25,逐帧诊断,Probe,起飞,suite/profile.txt
+T26,逐帧诊断,Probe,远航准备,suite/profile.txt
+T27,逐帧诊断,Probe,自动导航离场,suite/profile.txt
+T28,逐帧诊断,Probe,跃迁与到达,suite/profile.txt
+T29,逐帧诊断,Probe,到站后,suite/profile.txt
+T30,逐帧诊断,Probe,采样结束,suite/profile.txt
+T31,逐帧诊断,Probe,停船稳态长样本,suite/profile.txt
+S05,逐帧诊断,Probe,星图已放出稳态,suite/retest.txt
+S13,逐帧诊断,Probe,到达后稳态,suite/retest.txt
+V00,逐帧诊断,Probe,现有落点状态,suite/control.txt
+V01,逐帧诊断,Probe,调试切片关,suite/control.txt
+V02,逐帧诊断,Probe,调试切片开,suite/control.txt
+V03,逐帧诊断,Probe,切片开,suite/control.txt
+V04,逐帧诊断,Probe,切片关切换,suite/control.txt
+V05,逐帧诊断,Probe,切片关,suite/control.txt
+V06,逐帧诊断,Probe,舷窗 C 档切换,suite/control.txt
+V07,逐帧诊断,Probe,C 档对照,suite/control.txt
+V08,逐帧诊断,Probe,恢复,suite/control.txt
+V09,逐帧诊断,Probe,恢复后,suite/control.txt
+V13,逐帧诊断,Probe,收尾,suite/control.txt
+T32,逐帧诊断,Probe,PGC 1014 到站后眼手模式疾驰,suite/profile.txt
+C00,逐帧诊断,Probe,冷启定位到地球与房间就绪,suite/control.txt
+C01,逐帧诊断,Probe,航前,suite/control.txt
+C02,逐帧诊断,Probe,谷神星启航前,suite/control.txt
+C03,逐帧诊断,Probe,谷神星启航,suite/control.txt
+C04,逐帧诊断,Probe,谷神星途中,suite/control.txt
+C05,逐帧诊断,Probe,谷神星落位,suite/control.txt
+C06,逐帧诊断,Probe,定姿,suite/control.txt

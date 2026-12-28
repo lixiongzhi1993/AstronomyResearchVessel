@@ -1,5 +1,7 @@
 package com.spacetraveler.warp
 
+import com.spacetraveler.flight.FlightState
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.drive.ThrottleTier
 import kotlin.math.sqrt
@@ -10,12 +12,28 @@ import kotlin.math.sqrt
  */
 internal class WarpScenery private constructor(val axis: Vec3, val strength: Float) {
     companion object {
+        /** 星尘按船体速度流动。过站短暂停船时仍用船头作为光轴。传入天球系姿态。 */
+        fun axisOf(skyState: FlightState): Vec3 {
+            val velocity = skyState.velocityInBodyKmPerSecond()
+            val speed = velocity.length()
+            return if (speed.isFinite() && speed > 1e-6f) {
+                skyState.shipAttitude.rotate(velocity / speed).normalized()
+            } else {
+                skyState.headingDirection()
+            }
+        }
+
         fun of(direction: Vec3, strength: Float): WarpScenery? {
             val n = direction.lengthSquared()
             if (!n.isFinite() || n < 1e-8f || !strength.isFinite() || strength <= 0f) return null
             return WarpScenery(direction.normalized(), strength.coerceAtMost(1f))
         }
     }
+
+    /** 局部网格变形之后还会乘 layerToSky，因此先逆转轴。每批次每层只转一次。 */
+    fun inLayer(layerToSky: FlightQuat): WarpScenery =
+        if (layerToSky == FlightQuat.IDENTITY) this
+        else WarpScenery(layerToSky.conjugate().rotate(axis).normalized(), strength)
 
     fun similar(other: WarpScenery) =
         Vec3.dot(axis, other.axis) > .99995f && (strength == other.strength ||
@@ -61,7 +79,11 @@ internal class WarpScenery private constructor(val axis: Vec3, val strength: Flo
             val cy = y - axis.y * shift
             val cz = z - axis.z * shift
             val scale = r / sqrt(cx*cx + cy*cy + cz*cz)
-            val gain = strength * if (textured) 3.5f else 12f
+            // 法平面投影和顶点投影各引入一次 sin(θ)，原式在朝前的窗内只剩亚像素。
+            // 实心星核改用 s(2−s)，前后极点仍无尾迹，正侧面保留原最大长度。
+            val sine = sqrt(sin2).coerceAtMost(1f)
+            val profile = if (textured) sin2 else sine * (2f - sine)
+            val gain = strength * (if (textured) 3.5f else 12f) * (profile / sin2)
             var extent = 0f
             for (v in i until i+12 step 3) {
                 val offset = (source[v]-x)*tx + (source[v+1]-y)*ty + (source[v+2]-z)*tz
@@ -80,7 +102,7 @@ internal class WarpScenery private constructor(val axis: Vec3, val strength: Flo
                 output[k+1] = (cy*scale + dy + ty*tail).toRawBits()
                 output[k+2] = (cz*scale + dz + tz*tail).toRawBits()
                 if (!textured && offset > 0f) {
-                    val brightness = 1f - (offset / extent * sin2 * strength).coerceIn(0f, 1f)
+                    val brightness = 1f - (offset / extent * profile * strength).coerceIn(0f, 1f)
                     val rgba = original[k+3]
                     var faded = 0
                     for (bit in 0..24 step 8) {

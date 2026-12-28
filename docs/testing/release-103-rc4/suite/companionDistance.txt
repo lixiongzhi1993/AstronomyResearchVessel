@@ -1,0 +1,2 @@
+DG5|同一黑洞系两伴星距离，查看中子星锁定读数|tablet stop;route clear;tablet hide;hud hide;porthole force room;bh;3;surface 6000000;lever 0.5;tier sublight;tablet stop;5;nav face window;face window body 1;4;target lock BH-Test B;target angle;target angle BH-Test A;status;shot
+DG6|同船位白矮星与主星读数对比|face window body 2;5;target lock BH-Test C;target angle;target angle BH-Test A;status;shot;route clear;planet 24 2;lever 0.5;tablet stop;porthole force auto;tier auto;sun phase auto;sky follow status;res;status

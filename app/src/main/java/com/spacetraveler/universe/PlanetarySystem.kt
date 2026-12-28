@@ -333,6 +333,9 @@ data class PlanetarySystem(
     /** 同一系统所有缩略图共用，未展开星图的航行帧无需建立。 */
     val moonDiagrams: Map<String, MoonDiagram> by lazy { MoonDiagram.of(this) }
 
+    /** 仅供行星系示意图。每个行星系在第一次显示时分配一次。 */
+    val orbitDiagram: OrbitDiagram? by lazy { OrbitDiagram.of(this) }
+
     /** 母星光度（太阳光度），由质量–光度关系派生。 */
     val starLuminositySolar: Double get() = StellarModel.luminositySolar(starMassSolar)
 

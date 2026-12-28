@@ -7,6 +7,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TutorialRayTest {
+    @Test fun controlsStayInFrontOfTheCloseWindowAtTheSameApparentSize() {
+        val plane = LessonPanelPose.DEPTH - LessonPanelPose.OFFSET
+        assertTrue(plane < .58f && plane > .4f)
+        assertEquals(.191f / .795f, LessonPanelPose.RISE / plane, 1e-6f)
+        assertEquals(1.38f / .795f, LessonPanelPose.SCALE / plane, 1e-6f)
+    }
+
     @Test fun pointedHelpCannotSwallowNamedAstronomyOrActions() {
         for (body in listOf("眼前的物体是什么", "眼前的东西是什么", "我眼前这个东西是什么呀",
             "请问我正在看的这个是什么", "这是什么", "这个怎么用", "面前这个设备有什么用",

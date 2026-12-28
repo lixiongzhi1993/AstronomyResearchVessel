@@ -31,7 +31,7 @@ internal class EarthOpeningMusic : AutoCloseable {
     val active get() = player != null
 
     // BUG-0401：模拟器在 10 m 天球上即使 FIXED 也会静音。只取方位，距离增益由 BodyMusicMix 计算。
-    fun emitterPosition(eyeM: Vec3, earthDirection: Vec3): Vec3 = eyeM + earthDirection.normalized() * 2f
+    fun emitterPosition(eyeM: Vec3, earthDirection: Vec3): Vec3 = com.spacetraveler.sound.BodyMusicDistance.emitter(eyeM, earthDirection) ?: eyeM
 
     suspend fun prepare() {
         try {

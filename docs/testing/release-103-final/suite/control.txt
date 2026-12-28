@@ -1,0 +1,24 @@
+V00|现有落点状态|status;perf off;tablet hide;hud show;hud expand;3
+V01|调试切片关|15
+V02|调试切片开|perf on;3
+V03|切片开|15
+V04|切片关切换|perf off;3
+V05|切片关|15
+V06|舷窗 C 档切换|render tier force c;render tier;3
+V07|C 档对照|15
+V08|恢复|render tier force auto;render tier;3
+V09|恢复后|15
+V10|显示平板后取用花蜜|tablet show;tablet store;2;tablet status;store take pet_hummingbird;bird summon;4;bird hunger 30;store buy star_nectar;store use star_nectar;3;bird status;bird bloom on;bird say 啾啾，来吃饭;bird status
+V11|关平板后复查|tablet hide;2;bird status;bird bloom on;bird off;store put pet_hummingbird
+V12|未入轨唱片播放保护|tablet show;music summon;4;music bodies;music select 2cfc7bf8;music orbits;music play 2cfc7bf8;5;music info;music orbits;music stop;music dismiss;tablet hide
+V13|收尾|status;res
+V14|从 PGC 1014 返航太阳系|route clear;target find Sol;target lock Sol;target angle;route start;3;route status;status
+V15|返航落位与清单|finish;route status;route draft;status;target find 地球
+V16|太阳系内连续飞越地球与太阳|route clear;route add 地球;route add 太阳;route draft;route start;2;route status;finish;route status;route draft;status
+C00|冷启定位到地球与房间就绪|restart;tablet stop;tablet hide;hud show;hud collapse;panel hide;10;porthole attach 1 front;porthole force room;planet 24 2;lever 0.5;tier auto;nav face window;face window body 3;8;room status;hud status;status;sky follow status
+C01|航前|12
+C02|谷神星启航前|route clear;route add 谷神星;route draft;status;3
+C03|谷神星启航|route start;2;route status;28;status
+C04|谷神星途中|30
+C05|谷神星落位|finish;route status;route draft;status;res
+C06|定姿|hud hide;land 3100000 4 20 110;sun phase 60;nav face window;face window body 5;10;status;shot;sun phase auto

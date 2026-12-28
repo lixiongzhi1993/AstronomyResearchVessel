@@ -84,13 +84,16 @@ class MoonViewsTest {
         }
     }
 
-    @Test fun hudStoreAndConsoleHitVisibleMoonsWithoutMovingPlanetOrbits() {
+    @Test fun hudStoreAndConsoleHitVisibleMoonsAfterRedistributingPlanetOrbits() {
         val original = hudSystemBodiesOf(system.copy(moons = emptyList()), targets)
-        assertEquals(original, diagram.filter { it.moon == null })
+        val primary = diagram.filter { it.moon == null }
+        assertEquals(original.map { it.targetId }, primary.map { it.targetId })
+        assertEquals(original.map { it.azimuthDegrees }, primary.map { it.azimuthDegrees })
+        assertTrue(original.zip(primary).any { (before, after) -> before.orbitFraction != after.orbitFraction })
         assertEquals(33, diagram.count { it.moon != null })
         val cards = diagram.map { body ->
             StoreCardBody(body.name, body.name, body.kindLabel, body.orbitFraction, body.azimuthDegrees,
-                body.tintArgb, body.moon?.parentId, body.isCenter, body.moon)
+                body.tintArgb, body.moon?.parentId, body.isCenter, body.moon, body.bodyFraction)
         }
         assertEquals(47, StoreCardDiagram.diagramBodies(cards).size)
         val console = consoleNavigationBodiesOf(system, targets, "土卫六")

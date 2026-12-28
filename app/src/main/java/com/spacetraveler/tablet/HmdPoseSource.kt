@@ -7,12 +7,20 @@ import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.toVec3
 
 /**
- * 头部一次采样：位置 + 前向。
+ * 同一参考系内的头部位置、前向和完整姿态。
  *
  * @param positionM 头部位置（米，Stage 坐标：原点在打开 Stage 那一刻的脚下）
  * @param forward 头部前向（单位向量，Stage 坐标；不是水平化后的值）
  */
-data class HeadPose(val positionM: Vec3, val forward: Vec3, val rotation: FlightQuat = FlightQuat.IDENTITY)
+data class HeadPose(val positionM: Vec3, val forward: Vec3, val rotation: FlightQuat = FlightQuat.IDENTITY) {
+    companion object {
+        internal fun tracked(positionM: Vec3, orientation: FlightQuat): HeadPose? {
+            if (!positionM.lengthSquared().isFinite() || orientation.length() !in 0.9f..1.1f) return null
+            val rotation = orientation.normalized()
+            return HeadPose(positionM, rotation.rotate(Vec3.FORWARD).normalized(), rotation)
+        }
+    }
+}
 
 /**
  * 头部追踪的**适配层**（唯一 import `com.pico.spatial.tracking.*` 的地方）。
@@ -111,10 +119,9 @@ class HmdPoseSource {
         lastRawPositionM = positionM
         val rotation = FlightQuat(pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w)
         // 局部 −Z 是头显的正前方（与 Stage 约定一致）；四元数是"局部 → 世界"
-        if (rotation.length() !in 0.9f..1.1f) return null
-        val forward = rotation.rotate(LOCAL_FORWARD).normalized()
-        if (forward.lengthSquared() < MIN_FORWARD_LENGTH_SQUARED) return null
-        val usable = usableHeadPose(HeadPose(positionM = positionM, forward = forward, rotation = rotation.normalized()))
+        val head = HeadPose.tracked(positionM, rotation) ?: return null
+        val forward = head.forward
+        val usable = usableHeadPose(head)
         lastReadUsedFallbackPosition = usable.positionM != positionM
         // 只在**这次没走兜底**时记账：兜底值（1.6 m）不是测出来的眼高，存它等于没修
         if (!lastReadUsedFallbackPosition) lastValidEyeHeightM = usable.positionM.y
@@ -219,11 +226,5 @@ class HmdPoseSource {
             HeadPose(positionM = Vec3(0f, DEFAULT_EYE_HEIGHT_M, 0f), forward = Vec3.FORWARD)
     }
 }
-
-/** 头显局部的正前方（Stage 约定下 `−Z`；SDK 的 `Vector3.FORWARD` 是 `+Z`，别混）。 */
-private val LOCAL_FORWARD = Vec3(0f, 0f, -1f)
-
-/** 前向向量的最小模长平方：低于它就当作没有姿态（退化四元数会给零向量）。 */
-private const val MIN_FORWARD_LENGTH_SQUARED = 1e-6f
 
 private const val TAG_HMD = "SpaceTraveler"

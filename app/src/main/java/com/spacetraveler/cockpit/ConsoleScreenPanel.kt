@@ -262,7 +262,8 @@ private fun NavigationContent(nav: ConsoleNavigationPage) {
             val (hx, hy) = ConsoleScreenLayout.parentPixelOf(body)
             val origin = if (body.moon == null) center else Offset(hx * diagramScale, hy * diagramScale)
             val orbitRadius = (point - origin).getDistance()
-            val scale = if (body.moon == null) 1f else MoonDiagram.RADIUS_RATIO
+            val scale = ConsoleScreenLayout.navBodyRadiusPx(body) * diagramScale / mmToPx(2.4f) *
+                if (body.moon == null) 1f else MoonDiagram.RADIUS_RATIO
             if (orbitRadius > 0f) {
                 drawCircle(
                     color = if (body.moon == null) ORBIT_COLOR else Color(MoonDiagram.ORBIT_ARGB),

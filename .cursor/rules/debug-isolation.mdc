@@ -28,9 +28,8 @@
 .\tools\debug\send-command.ps1 "panel hide"                    # 房间里那张 2D 首页面板
 .\tools\debug\send-command.ps1 "tablet hide"                   # 平板（收到视野外）
 .\tools\debug\send-command.ps1 "hud hide"                      # 四屏 + 导航球 + 光标
-.\tools\debug\send-command.ps1 "hud item star_map"             # 全息星图沙盘（会挡住仪表台与舷窗）
+.\tools\debug\send-command.ps1 "hud item star_map"             # 沉浸式星图（先确认已放出，避免误召唤）
 .\tools\debug\send-command.ps1 "hud item cockpit_gear"         # 驾驶组件三件套；⚠ 中间屏是仪表台子实体，一并被"父级结论"隐藏
-.\tools\debug\send-command.ps1 "hud item telescope"            # 望远镜（体积大，最容易挡视野）
 ```
 
 > ⚠ `hud item cockpit_gear` 会**连带隐藏中央仪表台的每一块屏**（中间屏显隐 = 自己的开关 ×
@@ -61,7 +60,7 @@
 [ ] 2D 首页面板已收起（panel hide）
 [ ] 平板已收到视野外（tablet hide）
 [ ] HUD 四屏 + 导航球 + 光标已隐藏（hud hide）
-[ ] 星图 / 望远镜 / 驾驶组件等大件按需收起（hud item <id>）
+[ ] 沉浸式星图 / 驾驶组件等大件按需收起（hud item <id>）
 [ ] 相机已复位（pico-cli capture camera reset），俯仰是**增量**、别叠着发
 [ ] 只留要看的那个东西，且它是"唯一可能的成因"
 ```
@@ -84,7 +83,7 @@
 - ❌ 截图里躺着一个无关的大家伙，还拿它当判据
 - ❌ 只清一半（例如只 `panel hide` 不 `hud hide`），然后在结论里写"看不到"
 - ❌ 把 `--hide-panels` 当成万能：它只发 `panel hide` + `tablet hide`，
-  不含 HUD、星图、望远镜
+  不含 HUD、沉浸式星图、驾驶组件
 - ❌ 连发一轮清场指令却不读回执（通道被另一个宿主占住时回包会来自另一侧，见 KB C60/C85）
 - ❌ 清完场不复原，把结果留给下一轮当产品状态
 - ❌ 用"反正是调试"为理由跳过清场 —— 清场正是为了让调试结论可信

@@ -87,7 +87,7 @@ data class HudCelestialVisual(
  * 轨道图上的一颗天体。
  *
  * @param name 名称（选中时显示在旁边）
- * @param orbitFraction 轨道半径的**归一化对数刻度**（0..1）；0 = 最内侧
+ * @param orbitFraction 轨道的归一化示意半径（0..1）；0 = 最内侧
  * @param azimuthDegrees 当前相位角（度，0 = 右）；来自项目既有的确定性相位
  * @param tintArgb 点的颜色（按天体类型）
  * @param kindLabel 类型短标签（`行星` / `矮行星` / `卫星` / `恒星`）
@@ -103,6 +103,8 @@ data class HudDiagramBody(
     val isCenter: Boolean = false,
     /** 卫星沿用母行星的外圈位置，另有自己的局部轨道。 */
     val moon: MoonDiagram? = null,
+    /** 行星半径占可用径向区间的上限，卫星继承母行星的尺寸基准。 */
+    val bodyFraction: Float = 1f,
 )
 
 /**
@@ -185,6 +187,8 @@ object HudSystemDiagramLayout {
 
     /** 最外侧轨道的半径（归一化 u）：再大就会压到标题或底部按钮。 */
     const val MAX_RADIUS_U = 0.295f
+    private const val FAMILY_MIN = 0.06f
+    private const val FAMILY_MAX = 0.337f
 
     /** 归一化 v 半径 / u 半径：贴图宽高比（640 / 512）。 */
     const val V_PER_U = 640f / 512f
@@ -198,14 +202,20 @@ object HudSystemDiagramLayout {
     /** 选中环半径（归一化 v）。 */
     const val SELECT_RING_V = SELECT_RING_U * V_PER_U
 
+    private fun orbitRadius(fraction: Float, spread: Boolean): Float {
+        val start = if (spread) FAMILY_MIN else MIN_RADIUS_U
+        val end = if (spread) FAMILY_MAX else MAX_RADIUS_U
+        return start + (end - start) * fraction.coerceIn(0f, 1f)
+    }
+
     /**
      * 某颗天体在面板上的位置（归一化）。
      *
      * @param orbitFraction 轨道归一化半径（0..1，超界钳住）
      * @param azimuthDegrees 相位角（度，0 = 右，逆时针为正 —— 与贴图 v 轴向下相反）
      */
-    fun pointOf(orbitFraction: Float, azimuthDegrees: Float): HudPanelPoint {
-        val radiusU = MIN_RADIUS_U + (MAX_RADIUS_U - MIN_RADIUS_U) * orbitFraction.coerceIn(0f, 1f)
+    fun pointOf(orbitFraction: Float, azimuthDegrees: Float, spread: Boolean = false): HudPanelPoint {
+        val radiusU = orbitRadius(orbitFraction, spread)
         val radians = Math.toRadians(azimuthDegrees.toDouble())
         // 贴图 v 向下，所以 sin 取负才是"逆时针"
         return HudPanelPoint(
@@ -215,23 +225,25 @@ object HudSystemDiagramLayout {
     }
 
     /** 某颗天体在面板上的位置。 */
+    fun bodyRadiusOf(body: HudDiagramBody): Float =
+        minOf(BODY_RADIUS_U, (FAMILY_MAX - FAMILY_MIN) * body.bodyFraction)
+
     fun pointOf(body: HudDiagramBody): HudPanelPoint {
         if (body.isCenter) return HudPanelPoint(CENTER_U, CENTER_V)
-        val parent = pointOf(body.orbitFraction, body.azimuthDegrees)
+        val parent = pointOf(body.orbitFraction, body.azimuthDegrees, body.bodyFraction < 1f)
         val moon = body.moon ?: return parent
-        val distance = moon.distance(BODY_RADIUS_U)
+        val distance = moon.distance(bodyRadiusOf(body))
         return HudPanelPoint(parent.u + moon.x * distance, parent.v - moon.y * distance * V_PER_U)
     }
 
     /** 轨道圆心，面板归一化坐标。 */
     fun originOf(body: HudDiagramBody): HudPanelPoint =
         if (body.moon == null) HudPanelPoint(CENTER_U, CENTER_V)
-        else pointOf(body.orbitFraction, body.azimuthDegrees)
+        else pointOf(body.orbitFraction, body.azimuthDegrees, body.bodyFraction < 1f)
 
     /** 轨道半径，按面板宽度归一化。 */
     fun radiusOf(body: HudDiagramBody): Float =
-        body.moon?.distance(BODY_RADIUS_U) ?: (MIN_RADIUS_U +
-            (MAX_RADIUS_U - MIN_RADIUS_U) * body.orbitFraction.coerceIn(0f, 1f))
+        body.moon?.distance(bodyRadiusOf(body)) ?: orbitRadius(body.orbitFraction, body.bodyFraction < 1f)
 
     /**
      * 落点命中的天体下标（取最近的、且在容差内的一颗）。
@@ -329,20 +341,28 @@ fun hudSystemBodiesOf(
     val outer = radii.maxOrNull() ?: 0.0
     val span = outer - inner
     val center = bodyTargets.firstOrNull { it.id == com.spacetraveler.universe.centerDesignationOf(system.id) }
+    val layout = system.orbitDiagram
     val primaries = entries.map { entry ->
         val fraction =
             when {
                 span <= 0.0 -> 0.5f
                 else -> (kotlin.math.ln(entry.radiusAu / inner) / kotlin.math.ln(outer / inner)).toFloat()
             }
-        val azimuth =
-            Math.toDegrees(
-                SystemSkyFromCruise.bodyAzimuthRadians(system.id, entry.index, entries.size),
-            ).toFloat()
+        // 从轨道面上方看，局部 +Z 在图的下方。伴星和行星分别使用各自的序号。
+        val azimuth = -Math.toDegrees(
+            if (entry.index < system.planets.size) {
+                SystemSkyFromCruise.planetAzimuthRadians(system.id, entry.index, system.planets.size)
+            } else {
+                SystemSkyFromCruise.companionAzimuthRadians(
+                    system.id, entry.index - system.planets.size, system.companions.size,
+                )
+            },
+        ).toFloat()
         val target = bodyTargets.firstOrNull { it.id == entry.name || it.name == entry.name }
         HudDiagramBody(
             name = target?.name ?: entry.name,
-            orbitFraction = fraction.coerceIn(0f, 1f),
+            orbitFraction = layout?.fraction(entry.name) ?: fraction.coerceIn(0f, 1f),
+            bodyFraction = layout?.bodyFraction ?: 1f,
             azimuthDegrees = azimuth,
             tintArgb = hudBodyTintArgbOf(entry.kind),
             kindLabel = entry.kind.label,

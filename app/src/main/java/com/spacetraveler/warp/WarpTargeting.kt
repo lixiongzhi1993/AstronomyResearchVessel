@@ -125,6 +125,10 @@ class WarpTargeting(val targets: List<WarpTarget>) {
      */
     fun childrenOf(parentId: String): List<WarpTarget> = childrenByParent[parentId].orEmpty()
 
+    /** 只投影本位置有资格进入候选锥的结构，原表的上下级和绝对几何保持不变。 */
+    internal fun seenFrom(location: WarpLocation, leg: (WarpTarget) -> WarpTarget): WarpTargeting =
+        WarpTargeting(targets.mapNotNull { target -> priorityOf(target, location)?.let { leg(target) } })
+
     /** 目标总数（日志用）。 */
     val size: Int get() = targets.size
 

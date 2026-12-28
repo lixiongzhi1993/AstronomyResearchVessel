@@ -113,19 +113,24 @@ class SpeedReadingTest {
         assertEquals("5.6 万 km", formatOdometerDistance(5.6e7))
         assertEquals("120 万 km", formatOdometerDistance(1.2e9))
         // 光年档继续带量级词：裸数字 `3600000000 ly` 会把 HUD 撑开（模拟器实测）
-        assertEquals("1000 ly", formatOdometerDistance(ThrottleTier.KILOMETERS_PER_LIGHT_YEAR * 999.0))
-        assertEquals("1.0 千 ly", formatOdometerDistance(ThrottleTier.KILOMETERS_PER_LIGHT_YEAR * 1_010.0))
+        // 以每秒米数和儒略年秒数构造独立样本，防止被测代码和测试同时漏乘千。
+        val metersPerLy = 299_792_458.0 * 31_557_600.0
+        assertEquals("1.5 亿 km", formatOdometerDistance(149_597_870_700.0))
+        assertEquals("0.10 ly", formatOdometerDistance(metersPerLy * 0.1))
+        assertEquals("1.0 ly", formatOdometerDistance(metersPerLy))
+        assertEquals("1000 ly", formatOdometerDistance(metersPerLy * 999.0))
+        assertEquals("1.0 千 ly", formatOdometerDistance(metersPerLy * 1_010.0))
         assertEquals(
             "1.5 千 ly",
-            formatOdometerDistance(ThrottleTier.KILOMETERS_PER_LIGHT_YEAR * 1_500.0),
+            formatOdometerDistance(metersPerLy * 1_500.0),
         )
         assertEquals(
             "1.5 亿 ly",
-            formatOdometerDistance(ThrottleTier.KILOMETERS_PER_LIGHT_YEAR * 1.5e8),
+            formatOdometerDistance(metersPerLy * 1.5e8),
         )
         assertEquals(
             "36 亿 ly",
-            formatOdometerDistance(ThrottleTier.KILOMETERS_PER_LIGHT_YEAR * 3.6e9),
+            formatOdometerDistance(metersPerLy * 3.6e9),
         )
         assertEquals("—", formatOdometerDistance(Double.NaN))
         assertEquals("0 m", formatOdometerDistance(-3.0))

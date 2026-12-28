@@ -160,6 +160,10 @@ HORIZONTAL_DOWNWARD/BED     .../TABLE   .../CHAIR
 
 ---
 
+### 6.1 静置网格读取与主线程耗时
+
+2026-12-25，PICO Spatial SDK 6.2.8，StRoom1225 模拟器。房间静置时仍有网格更新通知。把 `MeshTrackingManager.loadAllAnchors()` 的发起位置切到 `Dispatchers.Default` 后，两段独立的 53 秒跟踪中，帧末返回后 AndroidUI 累计运行至少 20 ms 的 13 和 12 个间隔仍全部与全量读取重叠。应单独确认完成回调和主线程占用。发起调用的线程不足以推断完成回调线程。通知间隔和开销只代表本次模拟环境。见[实验及限制](../../testing/room-low-1225/report.md)。
+
 ## 7. 来源
 
 - 《空间网格》 <https://developer-cn.picoxr.com/llmstxt/document/spatial/zh/spatial-sdk_环境感知（混合现实）_空间网格.md>

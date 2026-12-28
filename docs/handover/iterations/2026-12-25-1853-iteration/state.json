@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "run_id": "2026-12-25-1853-iteration",
+  "goal": "分解双窗帧末等待，优化可控开销并在模拟器交叉复测",
+  "created_at": "2026-12-25 18:53:36",
+  "updated_at": "2026-12-26 00:08:26",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "分析帧末等待的线程链和应用提交",
+      "priority": "P1",
+      "acceptance": "给出慢帧线程归因、候选改动和量化判据",
+      "status": "done",
+      "evidence": "research-1-endframe.md 和 artifacts/endframe-1225 下 first.txt、prev.txt",
+      "created_at": "2026-12-25 18:53:36",
+      "updated_at": "2026-12-25 19:46:59"
+    },
+    {
+      "id": "T2",
+      "title": "实施保真优化并运行单测和构建",
+      "priority": "P1",
+      "acceptance": "有可验证的代码改动和可测 Perf 构建",
+      "status": "done",
+      "evidence": "artifacts/endframe-1225/build-H.log、units-H.txt 和 H.apk，7432 项，7431 通过，原有 1 项跳过。",
+      "created_at": "2026-12-25 18:53:36",
+      "updated_at": "2026-12-25 23:20:39"
+    },
+    {
+      "id": "T3",
+      "title": "交叉测量帧率和线程，确认场景与交互",
+      "priority": "P2",
+      "acceptance": "同场景同条件重复测量，核对画面和主线程路径",
+      "status": "done",
+      "evidence": "docs/testing/endframe-1225/measurements.csv、long.csv，artifacts/endframe-1225/qa.txt、restoreH.log、holdH.log、verifyH.log、diff-H.txt。24 次常规计时和 19 次独立跟踪。",
+      "created_at": "2026-12-25 18:53:36",
+      "updated_at": "2026-12-26 00:03:05"
+    },
+    {
+      "id": "T4",
+      "title": "整理回归证据、缺陷记录和代码索引",
+      "priority": "P3",
+      "acceptance": "报告、证据、代码索引、迭代账本可核验",
+      "status": "done",
+      "evidence": "docs/testing/endframe-1225/report.md、compare.html、docs/changes/2026-12-25-endframe.md、BUG-0424 和性能指南。artifacts/endframe-1225/index-final.txt 索引已通过（2026-12-26），link-check.txt 54 条链接通过，wide-ok.txt 覆盖 24 行对照。",
+      "created_at": "2026-12-25 18:53:36",
+      "updated_at": "2026-12-26 00:08:26"
+    }
+  ],
+  "blockers": [
+    {
+      "id": "B1",
+      "task": "T3",
+      "kind": "external",
+      "summary": "D4ti 基线计时中模拟器进程提前退出，原次序中断。",
+      "attempts": 1,
+      "status": "resolved",
+      "bypass": "保留 D4ti 现场，endtest 磁盘校验正常。独立副本 resume 先完成双悬浮组，再明确重建前墙窗位复测。",
+      "created_at": "2026-12-25 23:00:23",
+      "updated_at": "2026-12-25 23:00:44"
+    },
+    {
+      "id": "B2",
+      "task": "T3",
+      "kind": "capability",
+      "summary": "G 版关闭挖孔时 4 个原始网格均已被释放。",
+      "attempts": 1,
+      "status": "resolved",
+      "bypass": "沿用项目 SceneMeshSlot 的原网格保留方式，三轮补墙与移窗、重扫后一次复核均通过。见 restoreH.log、verifyH.log。",
+      "created_at": "2026-12-25 23:20:39",
+      "updated_at": "2026-12-25 23:38:41"
+    }
+  ],
+  "research": [
+    {
+      "id": "R1",
+      "file": "research-1-endframe.md",
+      "topic": "endFrame",
+      "task": "T1",
+      "created_at": "2026-12-25 18:54:37"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "file": "ctx-01.md",
+      "title": "双窗帧末与绘制开销诊断",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-25 19:40:43"
+    },
+    {
+      "id": "C2",
+      "file": "ctx-02.md",
+      "title": "三版绘制优化与投影回归",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-25 21:38:57"
+    },
+    {
+      "id": "C3",
+      "file": "ctx-03.md",
+      "title": "挖孔恢复与最终交叉对照",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-25 23:20:39"
+    },
+    {
+      "id": "C4",
+      "file": "ctx-04.md",
+      "title": "帧末性能交付",
+      "reason": "pre-final",
+      "tokens_est": null,
+      "created_at": "2026-12-26 00:08:26"
+    }
+  ]
+}

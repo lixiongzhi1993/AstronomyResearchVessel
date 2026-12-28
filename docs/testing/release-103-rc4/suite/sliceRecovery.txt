@@ -1,0 +1,7 @@
+PX0|固定地球落点与 HUD|tablet stop;tablet hide;hud show;hud expand;perf off;status;5
+PX1|关闭切片时|15
+PX2|开启切片|perf on;3
+PX3|开启后持续十五秒|15
+PX4|关闭切片|perf off;3
+PX5|恢复后十五秒|15
+PX6|状态|hud collapse;hud hide;res;status

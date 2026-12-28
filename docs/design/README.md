@@ -29,6 +29,7 @@
 平板上的**多媒体浏览器**（2026-12-07）见
 [`multimedia-browser.md`](multimedia-browser.md)——GeckoView 无头承载、进程级会话所有者、
 固定「流媒体播放」标签、网页视频接管判定与返回浏览口径。
+关于在飞船内打开其他应用，见 [PSP 窗口、Windows 远程操作与 Proton 可行性复评](cabin-app-windows-research.md)。
 
 **平板上的商城（2026-12-11）**见 [`store.md`](store.md)——商品分**珍藏品**（买断、最多 1 件、
 可取出 / 收起、同皮肤组替换）与**消耗品**（最多 99 件、用一件扣一件），价格全 0。
