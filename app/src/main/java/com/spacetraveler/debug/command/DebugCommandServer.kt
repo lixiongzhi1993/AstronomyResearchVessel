@@ -1,5 +1,6 @@
 package com.spacetraveler.debug.command
 
+import com.spacetraveler.BuildConfig
 import android.util.Log
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -10,7 +11,7 @@ import java.net.URLDecoder
 import kotlin.concurrent.thread
 
 /**
- * 局域网调试指令通道（HTTP，仅可调试包）。
+ * 局域网调试指令通道（HTTP，仅限诊断构建）。
  *
  * ## 它解决什么问题
  *
@@ -28,9 +29,8 @@ import kotlin.concurrent.thread
  *
  * ## 安全边界
  *
- * - 只在 **debuggable 包**里启动（调用方判 `ApplicationInfo.FLAG_DEBUGGABLE`），
- *   release 包既没有 `INTERNET` 权限（`app/src/debug/AndroidManifest.xml`）也不会起线程。
- * - 只接受 `GET`，不落盘、不回传任何用户数据；能做的只有"摆船 / 转向 / 换档 / 打状态"。
+ * - 由构建开关与本包诊断许可共同限制，仅供受控环境中的 debug、perf 使用。
+ * - 正式包保留网页所需的网络权限。通道与监听器在登记、建连前各自检查编译常量。
  * - 没有鉴权：局域网内任何人都能发。调试期可接受，但**不要带这个包去公开场合**。
  *
  * ## 线程模型
@@ -73,6 +73,7 @@ class DebugCommandServer(
      * @return `true` = 已在监听
      */
     fun start(): Boolean {
+        if (!BuildConfig.ENABLE_DIAGNOSTICS) return false
         if (acceptThread != null) return true
         val socket =
             try {

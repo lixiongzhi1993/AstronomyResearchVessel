@@ -46,6 +46,22 @@ fun mainApp(scope: SpatialAppScope) =
     with(scope) {
         DefaultStage { PicoTheme { HomePage() } }
 
+        // The OS provides position, resize, minimize and close. Each launch has its own window tag.
+        WindowContainer(
+            id = com.spacetraveler.windows.adapter.DesktopWindows.ID,
+            form = Form.Planar,
+            defaultSize = WindowContainerSize(width = 800.dp, height = 528.dp),
+            resizeType = ContainerResizeType.ContentMinSize,
+            defaultCaptionBarType = CaptionBarType.Default,
+            enableMaterialBackground = false,
+        ) {
+            PicoTheme {
+                com.spacetraveler.windows.adapter.WindowsWindowPage(
+                    bundle?.getString(com.spacetraveler.windows.adapter.DesktopWindows.KEY).orEmpty(),
+                )
+            }
+        }
+
         // 多媒体系统显示屏（M1 / M2）：**不是默认容器**，由平板上的多媒体 App 打开
         // （`SpatialNavigator.openWindowContainer(MediaPanelSpec.WINDOW_ID, WINDOW_TAG)`）。
         //

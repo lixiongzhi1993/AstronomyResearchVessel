@@ -305,6 +305,8 @@ class WarpTransit {
     fun continueTo(newTarget: WarpTarget): Boolean {
         if (phase != WarpPhase.ARRIVED) return false
         target = newTarget
+        // HUD 保留锁定时的结构名称，准星与距离跟着实际航段。
+        displayTarget = displayTarget?.copy(direction = newTarget.direction, distanceLightYears = newTarget.distanceLightYears)
         overshot = false
         clearArrivalGates()
         phase = WarpPhase.TRANSIT

@@ -18,6 +18,17 @@ internal object LocalAstronomy {
         WHERE a.term=? LIMIT 2
     """
 
+    // 别名表的主键是 (term, card_id)。按卡片逐行 LEFT JOIN 时，部分设备会对每张卡
+    // 扫描整张别名表。两次顺序读取可兼容只读的旧资料包，无须给用户的库建索引。
+    private const val SEARCH_ALIASES = """
+        SELECT card_id, group_concat(term, '|') FROM aliases GROUP BY card_id
+    """
+    private const val SEARCH_CARDS = """
+        SELECT c.uid, c.name, c.kind, c.id FROM cards c
+        WHERE c.uid NOT LIKE 'concept:%' OR c.uid IN ('concept:milky-way','concept:local-group')
+        ORDER BY c.id
+    """
+
     private val version by lazy { Regex("[a-f0-9]{64}") }
     private var snapshot: File? = null
     private var missing = false
@@ -61,15 +72,16 @@ internal object LocalAstronomy {
         val cards = ArrayList<SkySearchIndex.Card>()
         SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
             require(db.version == 1)
-            db.rawQuery("""
-                SELECT c.uid,c.name,c.kind,group_concat(a.term,'|')
-                FROM cards c LEFT JOIN aliases a ON a.card_id=c.id
-                WHERE c.uid NOT LIKE 'concept:%' OR c.uid IN ('concept:milky-way','concept:local-group')
-                GROUP BY c.id
-            """, null).use { rows ->
+            val aliases = HashMap<Long, String>()
+            db.rawQuery(SEARCH_ALIASES, null).use { rows ->
+                while (rows.moveToNext()) aliases[rows.getLong(0)] = rows.getString(1).orEmpty()
+            }
+            db.rawQuery(SEARCH_CARDS, null).use { rows ->
                 while (rows.moveToNext()) {
-                    cards += SkySearchIndex.Card(rows.getString(0), rows.getString(1), rows.getString(2),
-                        rows.getString(3).orEmpty().split('|'))
+                    cards += SkySearchIndex.Card(
+                        rows.getString(0), rows.getString(1), rows.getString(2),
+                        aliases.remove(rows.getLong(3)).orEmpty().split('|'),
+                    )
                 }
             }
         }

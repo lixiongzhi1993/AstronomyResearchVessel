@@ -234,9 +234,11 @@ fun createCoronaTexture(
 internal fun textureFromArgbPixels(pixels: IntArray, sizePx: Int): TextureResource {
     val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     bitmap.setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
-    val created = TextureResource.create(bitmap)
-    bitmap.recycle()
-    return created
+    return try {
+        TextureResource.create(bitmap)
+    } finally {
+        bitmap.recycle()
+    }
 }
 
 /**

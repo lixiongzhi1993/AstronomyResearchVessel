@@ -27,7 +27,8 @@ class SpatialApplication : Application() {
         super.onCreate()
         // 只在诊断构建里采：release 不该有一条每秒读 /proc 的线程（与调试指令通道同一判据）。
         if (DiagnosticsGate.isEnabled(this)) {
-            ProcessResourceMonitor.start()
+            // 采集器一次扫描全包。SDK 的渲染和窗口子进程无需各自重复遍历 /proc。
+            if (getProcessName() == packageName) ProcessResourceMonitor.start()
             // PPS 的失败路径不回调上层、只写自己的 MLog（默认两处落点都关），
             // 所以调试构建里必须把它的日志桥接进来，否则"语音没反应"永远查不到原因。
             PpsLogBridge.install(this)

@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 /** One tagged system window. Repeated questions replace its contents. */
 object AstronomyWindow {
     const val ID = "AstronomyGuide"
-    private const val TAG = "reference"
+    internal const val TAG = "reference"
     private var current by mutableStateOf<AstronomyCard?>(null)
 
     fun read(json: String): List<AstronomyCard> {

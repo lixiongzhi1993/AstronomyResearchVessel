@@ -45,6 +45,15 @@ class SpatialInputHub(private val logTag: String) {
     /** 优先级路由表（先注册的先认领，见 [SpatialClickRouter]）。 */
     private val router = SpatialClickRouter()
 
+    internal fun limitTo(surfaceId: String?) {
+        router.exclusiveSurface = surfaceId
+    }
+
+    internal fun controllers(active: Boolean) {
+        router.inputSwitch = if (active) com.spacetraveler.interaction.InputSourceSwitch.CONTROLLERS
+            else com.spacetraveler.interaction.InputSourceSwitch.PRODUCT
+    }
+
     /**
      * 面 id → 悬停入口。
      *

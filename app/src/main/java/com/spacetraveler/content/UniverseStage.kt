@@ -10,6 +10,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.OnBackPressedDispatcherOwner
+import com.spacetraveler.platform.findActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -92,6 +95,8 @@ import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.FrameSectionRecorder
 import com.spacetraveler.platform.TextureBinding
 import com.spacetraveler.platform.toVector3
+import com.spacetraveler.tutorial.LESSON_PANEL
+import com.spacetraveler.tutorial.registerLessonPanel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.Lifecycle
@@ -251,6 +256,33 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
         PortholeEditorHost(context).also { it.mediaReturn.restoring = mediaSky.occupied }
     }
 
+    // PICO Stage 附带发送 Android 返回事件。仅吃掉飞船驾驶中刚收到 Y/B 的那一次，
+    // 其它来源按原顺序交给已有回调和系统，离开本 Stage 立即解绑。
+    val backOwner = (context.findActivity() as? OnBackPressedDispatcherOwner)
+        ?: com.spacetraveler.platform.LaunchActivity.panelHost()
+    DisposableEffect(editor, backOwner) {
+        val dispatcher = backOwner?.onBackPressedDispatcher
+        val callback = object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (editor.controllerBackPending) return
+                isEnabled = false
+                try {
+                    dispatcher?.onBackPressed()
+                } finally {
+                    isEnabled = true
+                }
+            }
+        }
+        dispatcher?.addCallback(callback)
+        val activity = backOwner as? com.spacetraveler.platform.LaunchActivity
+        val menu: (Long) -> Unit = editor.windows::menuPressed
+        activity?.gameMenuObserver = menu
+        onDispose {
+            if (activity?.gameMenuObserver === menu) activity.gameMenuObserver = null
+            callback.remove()
+        }
+    }
+
     // 调试通道的「收起默认窗口面板」需要容器的导航句柄（`panel hide/show`）。
     // 这里注入一次：Compose 的 CompositionLocal 只在组合侧拿得到，宿主对象拿不到。
     // 取不到时（理论上不该发生：Stage 也是平台容器）只是这条调试指令不可用，不影响场景。
@@ -320,6 +352,9 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
                 } else {
                     Log.i(TAG, "MEDIA-RETURN: 复用银河带 ${requested.title} identity=${System.identityHashCode(pending?.skyTexture)}")
                 }
+                // 跨团会解绑所有舷窗。先让舞台持有母星系全景，再交给任一材质（BUG-0084）。
+                // 首次持有失败仍可显示有效的首帧，进媒体前可重试。
+                pending?.panorama?.retain()
                 // 先释放大位图，再串行预取地球两图。不要在同一帧同步上传。
                 EarthDemTexture.pollTexture(context)
                 EarthAlbedoTexture.pollTexture(context)
@@ -349,17 +384,13 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
     DisposableEffect(editor) {
         // 保留平板终端的跨容器调用，退出舱内时注销。
         editor.registerTabletTerminal()
-        // 在关闭来源 Stage 之前钉住原图。此时原场景仍是所有者，等真正拆场才移交。
+        // 记录允许移交的确切实例。若拆场前再次换档则取消移交。
         var pinned: TextureResource? = null
         val prepare: () -> Unit = {
             val current = assets
             if (current != null && current.quality == editor.skyQuality.quality) {
                 val texture = current.skyTexture
-                if (texture.valid && pinned !== texture) {
-                    runCatching { texture.toGlobal() }
-                        .onSuccess { pinned = texture }
-                        .onFailure { Log.w(TAG, "MEDIA-RETURN: 无法保留银河带，回舱重新加载", it) }
-                }
+                if (texture.valid && current.panorama.retain()) pinned = texture
             }
         }
         MediaStageTransition.beforeCabinClose = prepare
@@ -375,7 +406,7 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
             if (current != null && texture != null && texture === pinned && texture === current.skyTexture && texture.valid) {
                 // 仅转交持久化资源和静态数据。新宿主重新报告画质、计算窗形并挂载实体。
                 val meshes = editor.mediaReturn.transferMeshes()
-                mediaSky.park(StageAssets(texture, current.catalog, current.deepSky, current.quality, meshes))
+                mediaSky.park(StageAssets(current.panorama, current.catalog, current.deepSky, current.quality, meshes))
                 Log.i(TAG, "MEDIA-RETURN: 暂存银河带 identity=${System.identityHashCode(texture)}")
             } else {
                 closeSkyTexture(texture)
@@ -393,11 +424,17 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
     }
     DisposableEffect(editor, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) opening?.music?.setForeground(true)
+            if (event == Lifecycle.Event.ON_PAUSE) editor.windows.stagePaused()
+            if (event == Lifecycle.Event.ON_RESUME) editor.windows.stageResumed()
+            if (event == Lifecycle.Event.ON_START && !editor.windows.active) opening?.music?.setForeground(true)
             if (event == Lifecycle.Event.ON_STOP) opening?.music?.setForeground(false)
             if (event == Lifecycle.Event.ON_PAUSE) opening?.pauseTutorial(editor)
-            if (event == Lifecycle.Event.ON_RESUME) opening?.resumeTutorial()
-            if (event == Lifecycle.Event.ON_PAUSE) editor.saveOnPause()
+            if (event == Lifecycle.Event.ON_RESUME && !editor.windows.active) opening?.resumeTutorial()
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                editor.lessons.pause()
+                if (!editor.windows.active) editor.saveOnPause()
+            }
+            if (event == Lifecycle.Event.ON_RESUME && !editor.windows.active) editor.lessons.resume()
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -406,17 +443,21 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
     if (loading) DisposableEffect(view, editor) {
         val observer = view.viewTreeObserver
         val listener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { focused ->
-            if (focused && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            if (focused && !editor.windows.active && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                 editor.roomCalibration.request("focus")
             }
         }
         observer.addOnWindowFocusChangeListener(listener)
         onDispose { if (observer.isAlive) observer.removeOnWindowFocusChangeListener(listener) }
     }
-    if (loading) LaunchedEffect(editor, lifecycle) {
+    val inWindows = editor.windows.showingDesktop
+    LaunchedEffect(inWindows) {
+        opening?.music?.setForeground(!inWindows && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    if (loading && !inWindows) LaunchedEffect(editor, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { editor.roomCalibration.run() }
     }
-    if (loading) LaunchedEffect(editor, lifecycle, editor.roomScanRetryToken) {
+    if (loading && !inWindows) LaunchedEffect(editor, lifecycle, editor.roomScanRetryToken) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             editor.watchRoom(context)
         }
@@ -440,9 +481,16 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
         // 解码失败/GPU 拒绝注册时降级到 2K，而不是直接退回程序化星空。
         val loaded =
             loadSkyTextureWithFallback(quality) { attempted ->
-                withContext(Dispatchers.IO) {
-                    loadHomeGalaxyPanorama(context, attempted.assetPath)
-                        ?.let { bitmap -> createSkyTexture(bitmap, attempted.assetPath) }
+                // IO 注册完成、恢复主线程前若取消，已创建的资源仍须明确归还。
+                var pending: TextureResource? = null
+                try {
+                    withContext(Dispatchers.IO) {
+                        pending = loadHomeGalaxyPanorama(context, attempted.assetPath)
+                            ?.let { bitmap -> createSkyTexture(bitmap, attempted.assetPath) }
+                    }
+                    pending.also { pending = null }
+                } finally {
+                    closeSkyTexture(pending)
                 }
             }
         if (loaded == null) {
@@ -459,28 +507,27 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
         val appliedQuality = loaded.quality
         fun applySkyQuality() {
             // 请求可能已经过期（两次切换落在 0.3 s 窗口内）：过期就丢弃，绝不把旧图换回去
-            if (editor.skyQuality.quality != appliedQuality) {
+            // 要比较原请求。4K 注册失败时，有效的 2K 回退也属于这次 4K 请求。
+            if (!loaded.isCurrent(editor.skyQuality.quality)) {
                 Log.i(
                     TAG,
-                    "SKY-QUALITY: 丢弃过期切换 ${appliedQuality.title}（当前 ${editor.skyQuality.quality.title}）",
+                    "SKY-QUALITY: 丢弃过期切换 ${loaded.requested.title}（当前 ${editor.skyQuality.quality.title}）",
                 )
                 closeSkyTexture(loaded.texture)
                 return
             }
-            // 顺序不能反：舷窗与穹顶都还指着旧贴图时不能关它
-            val previousTexture = editor.replaceSkyTexture(loaded.texture)
-            scene.updateStarTexture(loaded.texture)
-            // 所有权同步（BUG-0084）：`content` lambda 每次重组都会把 `stageAssets.skyTexture`
-            // 重新交回编辑器。不在这里换成新图，`closeSkyTexture(previousTexture)` 之后
-            // 它交回去的就是一张已释放的贴图，下一次场景重建会把死图绑到窗上。
-            stageAssets.skyTexture = loaded.texture
+            // 拒绝绑定时仍保留原图，下次重组也不能发布失败的档位（BUG-0084）。
+            if (!stageAssets.panorama.replace(loaded.texture, scene::bindDomeTexture, editor::replaceSkyTexture)) {
+                editor.skyQuality.markFailed("${appliedQuality.title} 绑定失败，继续使用 ${stageAssets.quality.title}")
+                return
+            }
+            scene.starTexture = stageAssets.skyTexture
             stageAssets.quality = appliedQuality
             editor.skyQuality.markApplied(appliedQuality)
             if (loaded.degraded) {
                 // 降级要在界面上说出来：玩家选了 4K 却看到 2K，不给理由就是"设置坏了"
                 editor.skyQuality.markFailed("${quality.title} 加载失败，已降级到 ${appliedQuality.title}")
             }
-            closeSkyTexture(previousTexture)
             Log.i(
                 TAG,
                 "SKY-QUALITY: 已切换 -> ${appliedQuality.title}" +
@@ -510,11 +557,15 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
         // （否则"新场景第一帧就想开重活"会被旧场景的透支余量挡住，或反过来被旧压力压住）
         FrameScheduler.reset()
         var previousFrameNanos = 0L
+        var wasWindows = false
         var lastPacingLogNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
                 val intervalNanos = if (previousFrameNanos == 0L) 0L else frameNanos - previousFrameNanos
-                val deltaSeconds = intervalNanos.toFloat() / 1_000_000_000f
+                val windows = editor.windows.active
+                // A minimized stage may skip callbacks. Never integrate that gap as flight time.
+                val deltaSeconds = if (wasWindows != windows) 0f else intervalNanos.toFloat() / 1_000_000_000f
+                wasWindows = windows
                 previousFrameNanos = frameNanos
                 com.spacetraveler.platform.ResourceSubmissions.frame(intervalNanos)
                 com.spacetraveler.frame.SceneCommitBudget.cabin.begin(com.spacetraveler.platform.ResourceSubmissions.busy())
@@ -527,14 +578,19 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
                 val hadFlight = editor.flight != null
                 // 天图上传和房间扫描仍在进行时，材质一旦预热完成就提前排队。
                 // 首次恢复存档可能就在行星旁，等到世界第一次更新才排队已来不及。
-                if (!hadFlight && com.spacetraveler.porthole.SKY_DISC_PLANETS_ENABLED) editor.stageDiscs.advance()
-                opening?.tick(editor, deltaSeconds)
-                if (opening == null || opening.finished) editor.drainDebugCommands()
+                if (!windows && !hadFlight && com.spacetraveler.porthole.SKY_DISC_PLANETS_ENABLED) editor.stageDiscs.advance()
+                if (!windows) opening?.tick(editor, deltaSeconds)
+                if (!windows && (opening == null || opening.finished)) {
+                    editor.drainDebugCommands()
+                    editor.lessons.tick(deltaSeconds)
+                }
                 // 房间扫描自愈：**必须在这里**（而不是 `advanceFlight` 里）。
                 // 无墙时 `flight == null`，`advanceFlight` 整段不跑，而"无墙 → 没有飞行会话"
                 // 正是要自愈的那个状态（BUG-0313：HUD / 手部 / 平板抓握全部停摆）。
-                if (opening == null || opening.loading) editor.tickRoomScanSelfHeal()
-                if (hadFlight && editor.flight != null && !editor.roomCalibration.busy) {
+                if (!windows && (opening == null || opening.loading)) editor.tickRoomScanSelfHeal()
+                if (windows) {
+                    editor.advanceFlight(deltaSeconds)
+                } else if (hadFlight && editor.flight != null && !editor.roomCalibration.busy) {
                     editor.advanceFlight(deltaSeconds)
                     // 穹顶跟眼：与舷窗同一条规则（球心在眼睛上），否则走到 6 m 外会看到球的背面
                     scene.followEye(editor.currentEyePositionM())
@@ -595,6 +651,7 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
                 }
             },
         update@{ content, attachments ->
+            if (editor.windows.active) return@update
             val stageAssets = assets ?: return@update
             // 平台空间输入的**换算锚点**：视图局部像素（SpatialTapValue.position）要经它
             // 换成米才能与本项目实体的摆位比较。平台可能给新容器，所以每次重组都同步一次
@@ -643,6 +700,7 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
             }
             // 设置平板要**每次重组都登记**（平台按 key 覆盖旧面板，不登记会一起销毁）
             editor.registerPanel(this)
+            registerLessonPanel(editor.lessons)
             if (opening != null && !opening.finished) registerLaunchPanel(opening)
         },
         // 这个参数是 initial（suspend）：只执行一次
@@ -734,6 +792,7 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
             // 舷窗编辑系统：把场景容器与面板实体交给组合根（面板可能还没登记，后面补）
             val bind = {
                 editor.bindContent(content, attachments.entity(SETTINGS_TABLET_KEY))
+                editor.lessons.bind(content, attachments.entity(LESSON_PANEL), opening?.startTutorial)
                 // 星图控制面板必须挂到**能渲染的实体**（背板）下才画得出来，所以它的实体单独交给
                 // 星图组合根。只登记内容不挂实体时，面板在空间里是透明的（`TabletAttachmentProbe` 实测）
                 editor.bindStarMapPanel(attachments.entity(STAR_MAP_PANEL_KEY))
@@ -1034,17 +1093,14 @@ private class StageSceneHolder {
     /**
      * 换星空贴图（4K ⇄ 8K 热切换）。
      *
-     * 穹顶还没建（沉浸度 = 0）时只记下来，等 [sync] 建穹顶时直接用新图；
+     * 穹顶还没建（沉浸度 = 0）时由场景在提交成功后记录，等 [sync] 建穹顶时直接用新图；
      * 已建好就只换材质贴图，不重建实体。
      *
      * @param newTexture 新的银河带贴图
      */
-    fun updateStarTexture(newTexture: TextureResource) {
-        starTexture = newTexture
-        domeMaterial?.let { material ->
-            // 走唯一入口：平台把真正的写入排进线程池协程，这里只能守住"调用时已关闭"。
-            TextureBinding.bindBaseColor(material, newTexture, site = "舱内穹顶-换档")
-        }
+    fun bindDomeTexture(newTexture: TextureResource): Boolean {
+        val material = domeMaterial ?: return true
+        return TextureBinding.bindBaseColor(material, newTexture, site = "舱内穹顶-换档")
     }
 
     /**
@@ -1199,15 +1255,13 @@ private const val FULLY_OPAQUE = 0.99f
  * 为什么打成一个包：这三样必须**同时**可用（星点、深空天体、银河带是同一套坐标系的
  * 三层），分开建很容易出现"换了贴图但星表还是旧的"这类错位。
  *
- * @param skyTexture 已注册的银河带贴图（GPU 资源，池子在 `com.pico.spatial.runtime` 里）
+ * @param panorama 舞台持有的银河带贴图（GPU 资源，池子在 `com.pico.spatial.runtime` 里）
  * @param catalog 真实星表；`null` = 加载失败，星点层退回程序化
  * @param deepSky 深空星表；`null` = 少了星系/星云/星团这一层，其余照常
  * @param quality 这张贴图对应的画质档（切档逻辑据此判断"要不要重新加载"）
  */
 private class StageAssets(
-    /** 当前这张贴图。**换画质成功后必须同步替换**（见 `UniverseStage` 里的 `applySkyQuality`），
-     * 否则 `close()` 之后它仍会被 `content` lambda 交回编辑器（BUG-0084）。 */
-    var skyTexture: TextureResource,
+    val panorama: HomePanorama<TextureResource>,
     val catalog: StarCatalog?,
     val deepSky: DeepSkyCatalog?,
     /**
@@ -1219,6 +1273,8 @@ private class StageAssets(
     var quality: SkyPanoramaQuality,
     val windowMeshes: WindowMeshTransfer<MeshResource>? = null,
 ) {
+    val skyTexture: TextureResource get() = panorama.current
+
     fun releaseUnusedMeshes() {
         windowMeshes?.clear()
     }
@@ -1251,14 +1307,18 @@ internal fun releaseMediaReturnSky() = mediaSky.clear()
  * "注册失败"却不知道画面现在到底是多少分辨率。
  *
  * @param texture 已注册的 GPU 贴图（所有权交给调用方，用完要 `close()`）
+ * @param requested 发起加载时的选择，用于判断异步回执是否仍有效
  * @param quality 真正加载成功的档位
- * @param degraded `true` = 走过降级（`quality` ≠ 请求的档位）
  */
-private class SkyTextureLoad(
-    val texture: TextureResource,
+internal class SkyTextureLoad<T : Any>(
+    val texture: T,
+    val requested: SkyPanoramaQuality,
     val quality: SkyPanoramaQuality,
-    val degraded: Boolean,
-)
+) {
+    val degraded: Boolean get() = quality != requested
+
+    fun isCurrent(selected: SkyPanoramaQuality): Boolean = requested == selected
+}
 
 /**
  * 要尝试的档位顺序：**请求的档位 → 2K 兜底**。
@@ -1296,13 +1356,13 @@ private const val SLOW_SKY_TEXTURE_CREATE_MS = 500L
 private inline fun loadSkyTextureWithFallback(
     requested: SkyPanoramaQuality,
     load: (SkyPanoramaQuality) -> TextureResource?,
-): SkyTextureLoad? {
+): SkyTextureLoad<TextureResource>? {
     for (quality in skyQualityAttempts(requested)) {
         if (quality != requested) {
             Log.w(TAG, "MILKYWAY: ${requested.title} 不可用，降级到 ${quality.title}")
         }
         val texture = load(quality) ?: continue
-        return SkyTextureLoad(texture, quality, degraded = quality != requested)
+        return SkyTextureLoad(texture, requested = requested, quality = quality)
     }
     return null
 }
@@ -1369,7 +1429,7 @@ private fun prepareStageAssets(context: Context, requested: SkyPanoramaQuality):
                 createFallbackSkyTexture(catalog)
             }
     return StageAssets(
-        skyTexture = skyTexture,
+        panorama = HomePanorama(skyTexture, ::holdSkyTexture, ::closeSkyTexture),
         catalog = catalog,
         deepSky = deepSky,
         quality = loaded?.quality ?: requested,
@@ -1486,6 +1546,19 @@ private fun closeQuietly(material: UnlitMaterial?, label: String) {
     if (material == null) return
     runCatching { material.close() }
         .onFailure { Log.w(TAG, "释放$label 失败 -> ${it.message}") }
+}
+
+/** 整个航程共享这一张，即使窗面暂时全部改用程序化天图，也要等换档或拆场才释放。 */
+private fun holdSkyTexture(texture: TextureResource): Boolean {
+    val id = System.identityHashCode(texture)
+    return runCatching {
+        texture.toGlobal()
+        check(texture.valid)
+    }.onSuccess {
+        Log.i(TAG, "SKY-HOME: 保留全景 identity=$id")
+    }.onFailure {
+        Log.w(TAG, "SKY-HOME: 无法保留全景 identity=$id", it)
+    }.isSuccess
 }
 
 private fun createSkyTexture(bitmap: Bitmap, assetPath: String): TextureResource? =

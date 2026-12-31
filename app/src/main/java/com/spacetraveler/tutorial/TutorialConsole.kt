@@ -35,6 +35,6 @@ internal fun AttachmentPanelBuilder.registerTutorialConsole(scene: LaunchScene) 
     AttachmentPanel(TUTORIAL_CONSOLE, IntSize(ConsolePanelSpec.WIDTH_DP, ConsolePanelSpec.HEIGHT_DP),
         AttachmentPanelComponent.Alignment.CENTER) {
         val cue = if (scene.teaching) scene.tutorial?.panel?.cue else null
-        if (cue == Cue.CONSOLE || cue == Cue.FINISH) ConsoleScreenPanel(ConsolePreview)
+        if (cue == Cue.MOVECONSOLE) ConsoleScreenPanel(ConsolePreview)
     }
 }

@@ -44,7 +44,7 @@ private const val COMPANION_KEY_PREFIX = "companion:"
  * ## 谁写什么
  *
  * - [repository]：持有状态的唯一写者（购买 / 取出 / 使用后立即落盘）；
- * - [cardBodies]：组合根每帧发布的本系天体快照（Compose 状态）；
+ * - [cardBodies]：组合根切换行星系时发布的本系天体快照（Compose 状态）；
  * - 世界实体（唱片机 / 花盆 / 宠物）由宿主通过 [deployRecordPlayer] 生成，
  *   本类只负责"能不能做"与失败原因，不直接碰 ECS。
  *
@@ -97,14 +97,19 @@ class StoreHost(
     var cardBodies: List<StoreCardBody> by mutableStateOf(emptyList())
         private set
 
+    /** 收藏卡只依赖不可变的行星系，不随船位、当前锁定或目标距离变化。 */
+    private var cardSystem: PlanetarySystem? = null
+
     /**
      * 发布"当前行星系"的天体快照（组合根每帧调一次）。
      *
-     * 每帧构造一个小列表并与旧值比较：只有抵达新系 / 换系那一帧才真的写状态。
+     * 在生成轨道图和每颗卫星的说明之前判定。离系传 null 要清空，重建同名星系也要重新取表。
      */
     fun updateSystem(system: PlanetarySystem?) {
+        if (system === cardSystem) return
         val bodies = cardBodiesOf(system)
         if (bodies != cardBodies) cardBodies = bodies
+        cardSystem = system
     }
 
     /**
@@ -402,6 +407,7 @@ class StoreHost(
                         name = planet.name,
                         detail = planet.kind.label,
                         orbitFraction = shape?.orbitFraction,
+                        bodyFraction = shape?.bodyFraction ?: 1f,
                         azimuthDegrees = shape?.azimuthDegrees ?: 0f,
                         tintArgb = shape?.tintArgb ?: CARD_TINT_FALLBACK_ARGB,
                     ),
@@ -415,6 +421,7 @@ class StoreHost(
                         name = star.name,
                         detail = star.kind.label,
                         orbitFraction = shape.orbitFraction,
+                        bodyFraction = shape.bodyFraction,
                         azimuthDegrees = shape.azimuthDegrees,
                         tintArgb = shape.tintArgb,
                     ),
@@ -422,11 +429,17 @@ class StoreHost(
             }
             system.moons.forEach { moon ->
                 val parentIndex = system.planets.indexOfFirst { it.name == moon.parentName }
+                val shape = diagram[moon.name]
                 add(
                     StoreCardBody(
                         key = "$MOON_KEY_PREFIX${moon.name}",
                         name = moon.name,
                         detail = "卫星 · 绕 ${moon.parentName}",
+                        orbitFraction = shape?.orbitFraction,
+                        bodyFraction = shape?.bodyFraction ?: 1f,
+                        azimuthDegrees = shape?.azimuthDegrees ?: 0f,
+                        tintArgb = shape?.tintArgb ?: CARD_TINT_FALLBACK_ARGB,
+                        moon = shape?.moon,
                         parentKey = if (parentIndex >= 0) "$PLANET_KEY_PREFIX$parentIndex" else null,
                     ),
                 )

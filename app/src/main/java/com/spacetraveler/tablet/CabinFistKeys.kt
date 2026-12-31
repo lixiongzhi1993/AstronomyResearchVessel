@@ -132,7 +132,7 @@ class CabinFistKeys(
 
     /** 松手帧也必须取原手，避免另一只手仍在视野时把丢手误读成放下唱片。 */
     fun musicHand(hands: List<HandFrame>, holding: Boolean): HandFrame? {
-        if (holding) return gripFrames(hands).firstOrNull { it.side == musicSide && it.source != HandSource.CONTROLLER }
+        if (holding) return gripFrames(hands).firstOrNull { it.side == musicSide }
         val hand = if (grabKey) grabHand(hands) else gestureHand(hands)
         musicSide = hand?.side
         return hand
@@ -189,6 +189,29 @@ class CabinFistKeys(
      *   主手 = 右手，没有右手时退回到左手（与"只有一只手时按右手语义"一致）。
      */
     fun update(rightFrame: HandFrame?, leftFrame: HandFrame?, retaining: Boolean = true): HandGesture {
+        if (rightFrame?.source == HandSource.CONTROLLER || leftFrame?.source == HandSource.CONTROLLER) {
+            rightFist = (rightFrame?.gripAmount ?: 0f) >= .5f
+            leftFist = (leftFrame?.gripAmount ?: 0f) >= .5f
+            rightPinch = rightFrame?.controllerTrigger == true
+            leftPinch = leftFrame?.controllerTrigger == true
+            primaryPinch = rightPinch || leftPinch
+            pinchSide = when {
+                rightPinch -> HandSide.RIGHT
+                leftPinch -> HandSide.LEFT
+                else -> null
+            }
+            lastRight = rightFrame?.takeIf { rightFist }
+            lastLeft = leftFrame?.takeIf { leftFist }
+            val ownership = resolveHandController(previous = controllerSide, rightFist = rightFist,
+                leftFist = leftFist, rightUsable = lastRight != null, leftUsable = lastLeft != null)
+            controllerHandoff = ownership.handoff
+            controllerSide = ownership.controller
+            return when {
+                primaryPinch -> HandGesture.PINCH
+                controllerFist -> HandGesture.FIST
+                else -> HandGesture.NONE
+            }
+        }
         val rightGesture = rightTracker.update(rightFrame)
         val leftGesture = leftTracker.update(leftFrame)
         // 主手手势：右优先；只有左手时退回左手（单手势命令不能因为换手就丢掉）

@@ -18,13 +18,18 @@ import com.spacetraveler.universe.SkyBody
 import com.spacetraveler.warp.WarpScenery
 import com.spacetraveler.warp.WarpStretch
 import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.flight.FlightState
+import com.spacetraveler.math.FlightQuat
 import java.util.concurrent.Executor
 
 /**
  * 只在黑洞近景或跃迁期间工作。整片天空共用一套偏折，恒定视角没有网格写入。
- * 首次分层取快照，后台做偏折和原始缓冲填充。只在主线程读写正在绘制的资源。
+ * 主线程拍摄几何快照并切换实体绑定，后台只写脱离实体的网格，绝不写入显示层。
  */
-internal class SkyLensRig(private val worker: Executor) {
+internal class SkyLensRig(
+    private val worker: Executor,
+    private val bind: (source: MeshResource, previous: MeshResource, next: MeshResource) -> Unit,
+) {
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val layers = LinkedHashMap<MeshResource, LensStream?>()
     private var busy = false
@@ -34,15 +39,23 @@ internal class SkyLensRig(private val worker: Executor) {
     private var requested: WarpScenery? = null
     private var sweep: WarpScenery? = null
 
-    fun advanceFlight(direction: com.spacetraveler.math.Vec3, inTransit: Boolean, tier: ThrottleTier, dt: Float) {
+    fun advanceFlight(skyState: FlightState, inTransit: Boolean, tier: ThrottleTier, dt: Float) {
         stretch.advance(tier, inTransit, dt)
-        requested = WarpScenery.of(direction, stretch.strength)
+        requested = if (stretch.strength > 0f) WarpScenery.of(WarpScenery.axisOf(skyState), stretch.strength) else null
     }
     private var lastSweepMs = 0L
     private var generation = 0L
+    private var committedBand: FlightQuat? = null
+    private var committedStars: FlightQuat? = null
+    private var refreshAll = false
+
+    /** 新建的世界应直接挂上本轮偏折，不能在下一次转向前仍显示原始网格。 */
+    fun displayed(mesh: MeshResource): MeshResource = layers[mesh]?.buffers?.visible ?: mesh
 
     fun forget(mesh: MeshResource) {
-        layers.remove(mesh)
+        layers.remove(mesh)?.buffers?.dispose()
+        // 若当前任务还带着其它层，作废批次后也要重交其它层。
+        refreshAll = refreshAll || busy
         generation++
     }
 
@@ -53,7 +66,12 @@ internal class SkyLensRig(private val worker: Executor) {
     }
 
     private fun restoreLayers() {
-        for (stream in layers.values) stream?.restore()
+        for (stream in layers.values.filterNotNull()) {
+            runCatching { stream.buffers.restore { old, next -> bind(stream.mesh, old, next) } }
+                .onFailure { Log.w(TAG_PORTHOLE_SPACE, "SKY-LENS: 还原失败", it) }
+        }
+        committedBand = null
+        committedStars = null
     }
 
     fun dispose() {
@@ -62,6 +80,7 @@ internal class SkyLensRig(private val worker: Executor) {
         requested = null
         sweep = null
         tracking.clear()
+        layers.values.forEach { it?.buffers?.dispose() }
         layers.clear()
     }
 
@@ -73,6 +92,7 @@ internal class SkyLensRig(private val worker: Executor) {
         lightPoints: MeshResource?,
         procedural: MeshResource?,
         deepSky: MeshResource?,
+        pose: GalaxyBandPose,
     ) {
         val requested = this.requested
         val now = nowMilliseconds()
@@ -107,9 +127,20 @@ internal class SkyLensRig(private val worker: Executor) {
             lightPoints != null && lightPoints !in layers -> lightPoints
             else -> null
         }
-        if (!moved && next == null) return
-        layers.keys.removeAll { !it.valid }
-        val batch = if (moved) layers.filterKeys { flight != null || it !== deepSky }.values.filterNotNull() else emptyList()
+        // 一批计算只读主线程捕获的四元数。盘内平移时通常只需重算弥散球。
+        val band = pose.bandToSky
+        val stars = pose.starsToSky
+        val all = moved || refreshAll
+        val bandMoved = sphere != null && band != committedBand
+        val starsMoved = procedural != null && stars != committedStars
+        if (!all && !bandMoved && !starsMoved && next == null) return
+        layers.entries.removeAll { (source, layer) ->
+            (!source.valid).also { removed -> if (removed) layer?.buffers?.dispose() }
+        }
+        val batch = layers.filterKeys { mesh ->
+            (flight != null || mesh !== deepSky) &&
+                (all || (bandMoved && mesh === sphere) || (starsMoved && mesh === procedural))
+        }.values.filterNotNull()
         val start = nowMilliseconds()
         val first = next?.let {
             runCatching { LensStream(it, it === sphere, it === halos || it === deepSky) }.onFailure { error ->
@@ -120,47 +151,113 @@ internal class SkyLensRig(private val worker: Executor) {
         if (first == null && batch.isEmpty()) return
         val snapshotMs = nowMilliseconds() - start
         busy = true
-        // 至多一个在途批次。复用 T0 烘焙队列，无黑洞的航段不常驻额外线程。
+        val jobs = (if (first == null) batch else batch + first).map(::LensWrite)
+        // 一次只允许一个在途批次。SDK 的动态网格更新可能等待半秒，不可在主线程调用。
         worker.execute {
+            val startNanos = System.nanoTime()
             val result = runCatching {
-                for (stream in batch) stream.warp(target, flight)
-                first?.warp(target, flight)
-                first?.buildRaw()
+                com.spacetraveler.platform.perfTrace("ST/prepare/SkyLens") {
+                    for (job in jobs) {
+                        val localToSky = when {
+                            job.stream.mesh === sphere -> band
+                            job.stream.mesh === procedural -> stars
+                            else -> FlightQuat.IDENTITY
+                        }
+                        job.stream.warp(target?.inLayer(localToSky), flight?.inLayer(localToSky))
+                        job.prepare()
+                    }
+                }
             }
+            val preparedMs = (System.nanoTime() - startNanos) / 1_000_000
             main.post {
                 busy = false
-                result.getOrNull().use { raw ->
+                try {
                     if (generation != ticket || tracking.lens !== target || sweep !== flight) return@post
                     val commitStart = nowMilliseconds()
-                    runCatching {
-                        result.getOrThrow()
-                        for (stream in batch) stream.upload()
-                        if (first != null && raw != null && next.valid) {
-                            check(next.replaceWithRawMesh(raw))
-                            first.releaseLayout()
-                            layers[next] = first
-                            Log.i(TAG_PORTHOLE_SPACE, "SKY-LENS: 跃迁=${flight?.strength} 半角=${body?.halfAngleDegrees} 顶点=${first.count} " +
-                                "短弧=${first.arcCount} " +
-                                "快照=${snapshotMs}ms 提交=${nowMilliseconds() - commitStart}ms")
-                        }
-                    }.onFailure {
-                        if (next != null) layers[next] = null
-                        Log.w(TAG_PORTHOLE_SPACE, "SKY-LENS: 保留原背景 ${it.message}")
+                    result.getOrThrow()
+                    com.spacetraveler.platform.perfTrace("ST/publish/SkyLens") { publish(jobs) }
+                    committedBand = band
+                    committedStars = stars
+                    refreshAll = false
+                    if (first != null) {
+                        layers[next] = first
+                        Log.i(TAG_PORTHOLE_SPACE, "SKY-LENS: 跃迁=${flight?.strength} 半角=${body?.halfAngleDegrees} 顶点=${first.count} " +
+                            "短弧=${first.arcCount} 快照=${snapshotMs}ms 后台=${preparedMs}ms 提交=${nowMilliseconds() - commitStart}ms")
                     }
+                } catch (failure: Exception) {
+                    refreshAll = true
+                    if (next != null) layers[next] = null
+                    Log.w(TAG_PORTHOLE_SPACE, "SKY-LENS: 保留原背景", failure)
+                } finally {
+                    jobs.forEach { it.discard() }
                 }
             }
         }
     }
+
+    /** 所有层都就绪才换绑。出错时撤销先前的换绑，当前可见层始终不进入后台。 */
+    private fun publish(jobs: List<LensWrite>) {
+        var bound = 0
+        try {
+            for (job in jobs) {
+                val source = job.stream.mesh
+                val previous = job.stream.buffers.visible
+                check(source.valid && job.next.valid)
+                if (previous === source) source.toGlobal()
+                bind(source, previous, job.next)
+                bound++
+            }
+        } catch (error: Exception) {
+            for (i in bound - 1 downTo 0) {
+                val job = jobs[i]
+                runCatching { bind(job.stream.mesh, job.next, job.stream.buffers.visible) }
+                    .onFailure { job.commit() }
+            }
+            throw error
+        }
+        jobs.forEach { it.commit() }
+    }
 }
 
-/** 首次上传后只保留未偏折坐标与复用的输出数组。退出写回原坐标，重新靠近不会叠加偏折。 */
-private class LensStream(private val mesh: MeshResource, skySphere: Boolean, halo: Boolean) {
+private fun closeLensMesh(mesh: MeshResource) {
+    runCatching { mesh.close() }.onFailure { Log.w(TAG_PORTHOLE_SPACE, "SKY-LENS: 网格释放失败", it) }
+}
+
+private class LensWrite(val stream: LensStream) {
+    private var owned = stream.buffers.takeSpare()
+    val next: MeshResource get() = checkNotNull(owned)
+
+    fun prepare() {
+        val spare = owned
+        if (spare != null) {
+            stream.updateDetached(spare)
+        } else {
+            val mesh = stream.buildRaw().use { MeshResource.createWithRawMesh(it, "SkyLens") }
+            owned = mesh
+            mesh.toGlobal()
+        }
+    }
+
+    fun commit() {
+        stream.buffers.committed(next)
+        owned = null
+    }
+
+    fun discard() {
+        owned?.let(::closeLensMesh)
+        owned = null
+    }
+}
+
+/** 原始坐标与 UV 快照只读。两份偏折缓冲轮换，永远从原始坐标开始计算。 */
+private class LensStream(val mesh: MeshResource, skySphere: Boolean, halo: Boolean) {
     private val source = mesh.getPositions()
     private val stars = if (skySphere) null else LensedStars(source, requireNotNull(mesh.getColors()), halo)
     val arcCount: Int get() = stars?.arcCount ?: 0
     private val warped = if (skySphere) FloatArray(source.size) else FloatArray(0)
     val count = source.size / 3
-    private var layout: SkyLayout? = SkyLayout(mesh, stars)
+    private val layout = SkyLayout(mesh, stars)
+    val buffers = LensBuffers(mesh, ::closeLensMesh)
 
     init {
         require(count > 0 && mesh.valid) { "无顶点快照" }
@@ -173,19 +270,15 @@ private class LensStream(private val mesh: MeshResource, skySphere: Boolean, hal
             if (stars == null) lens.warpPositions(source, warped) else stars.warp(lens)
         }
     }
-    fun buildRaw(): RawMesh = checkNotNull(layout).build(warped)
-    fun releaseLayout() { layout = null }
-    fun restore() = upload(restore = true)
+    fun buildRaw(): RawMesh = layout.build(warped)
 
-    fun upload(restore: Boolean = false) {
-        if (!mesh.valid) return
-        runCatching {
-            check(mesh.updateRawMeshVertexBuffer(0) { buffer ->
-                if (stars == null) buffer.asFloatBuffer().put(if (restore) source else warped)
-                else buffer.asIntBuffer().put(if (restore) stars.original else stars.warped)
-                true
-            })
-        }.onFailure { Log.w(TAG_PORTHOLE_SPACE, "SKY-LENS: 更新失败 ${it.message}") }
+    fun updateDetached(spare: MeshResource) {
+        check(spare.valid)
+        check(spare.updateRawMeshVertexBuffer(0) { buffer ->
+            if (stars == null) buffer.asFloatBuffer().put(warped)
+            else buffer.asIntBuffer().put(stars.warped)
+            true
+        })
     }
 }
 

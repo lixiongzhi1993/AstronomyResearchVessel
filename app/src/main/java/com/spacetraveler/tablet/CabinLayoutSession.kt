@@ -169,7 +169,7 @@ internal class CabinLayoutSession(context: Context, private val deployed: Mutabl
         }
         if (box != null) {
             restoreFixed(CabinItem.PLAYER, origin)?.let {
-                box.summonAt(it.point, it.rotation)
+                box.summonAt(it.point, it.rotation, restoring = true)
                 playerRestoreFailed = !box.isSummoned
             }
             val pose = box.instrumentCalibrationPose()?.let { CabinPose(it.first, it.second) }

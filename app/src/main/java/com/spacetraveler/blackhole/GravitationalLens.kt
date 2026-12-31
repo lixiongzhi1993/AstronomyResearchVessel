@@ -1,6 +1,8 @@
 package com.spacetraveler.blackhole
 
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.FlightQuat
+import com.spacetraveler.math.Vec3
 import kotlin.math.acos
 import kotlin.math.sqrt
 
@@ -244,6 +246,13 @@ class GravitationalLens private constructor(
         val bigger = maxOf(shadowHalfAngleRad, other.shadowHalfAngleRad)
         return kotlin.math.abs(shadowHalfAngleRad - other.shadowHalfAngleRad) <=
             bigger * ANGLE_MATCH_RATIO
+    }
+
+    /** 把同一黑洞的光轴转到弥散天图或程序星场的局部坐标，角半径保持不变。 */
+    internal fun inLayer(layerToSky: FlightQuat): GravitationalLens {
+        if (layerToSky == FlightQuat.IDENTITY) return this
+        val local = layerToSky.conjugate().rotate(Vec3(centerX.toFloat(), centerY.toFloat(), centerZ.toFloat()))
+        return requireNotNull(of(DoubleVec3(local.x.toDouble(), local.y.toDouble(), local.z.toDouble()), shadowHalfAngleRad))
     }
 
     companion object {

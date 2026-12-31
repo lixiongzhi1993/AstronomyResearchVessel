@@ -29,6 +29,24 @@ class CockpitGrabEnvelopeTest {
 
     private val origin = Vec3(0f, 0f, 0f)
 
+    @Test fun hintAnchorsAreOnTheCurrentArticulatedGripShellsAfterBaseRotation() {
+        val base = Vec3(-.31f, .86f, -1.04f)
+        val rotation = FlightQuat.fromAxisAngle(Vec3.UP, .74f)
+        for (amount in listOf(-1f, 0f, 1f)) {
+            val motion = LeverShellMotion(.07f * amount, Vec3(0f, .086f, 0f),
+                FlightQuat.fromLocalEuler(0f, amount * .21f, -amount * .21f))
+            for (throttle in listOf(true, false)) {
+                val id = if (throttle) GrabCatalog.throttleLever.id else GrabCatalog.joystickLever.id
+                val grip = CockpitGrabEnvelope.gripLocalM(throttle, motion)
+                if (throttle) assertTrue(grip.x > 0f)
+                val center = base + rotation.rotate(grip)
+                val expected = CockpitGrabEnvelope.shellsOf(id, base, rotation, motion)
+                    .filterIsInstance<GrabShell.Box>().last().centerM
+                assertTrue(expected.distanceTo(center) < 1e-5f)
+            }
+        }
+    }
+
     /**
      * 仪表台装配根的**静止姿态**：`CockpitLayout.CONSOLE_YAW_RADIANS`（−90°）。
      *

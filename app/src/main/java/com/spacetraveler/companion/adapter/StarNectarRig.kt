@@ -100,27 +100,40 @@ class StarNectarRig private constructor(
          * @param content 舱内场景容器
          * @param baseM 底面中心（米，内容空间；应由 `CompanionRoam.snapToNearestSurface` 给出）
          * @param yawRadians 朝向（弧度，绕 +Y）
+         * @param resolveBaseM 模型返回后读取最新落点，返回 null 表示这次摆放已被撤销。
          * @return 装配好的实体；加载失败返回 `null`（舱内照常能玩，只是这朵花没出现）
          */
-        suspend fun load(content: SpatialViewContent, baseM: Vec3, yawRadians: Float = 0f): StarNectarRig? {
+        suspend fun load(
+            content: SpatialViewContent,
+            baseM: Vec3,
+            yawRadians: Float = 0f,
+            resolveBaseM: () -> Vec3? = { baseM },
+        ): StarNectarRig? {
             val model =
                 runCatching { Entity.loadSuspend(CompanionSpec.FLOWER_ASSET_PATH) }
                     .onFailure { Log.w(TAG_NECTAR, "NECTAR: 资产加载失败 -> ${it.message}") }
                     .getOrNull()
                     ?: return null
+            val target = resolveBaseM()
+            if (target == null) {
+                runCatching { model.destroy() }
+                    .onFailure { Log.w(TAG_NECTAR, "NECTAR: 回收撤销的模型失败", it) }
+                Log.i(TAG_NECTAR, "NECTAR: 请求已撤销，未挂入场景")
+                return null
+            }
             return runCatching {
                 model.setName("StarNectarModel")
                 val root = Entity().apply { setName("StarNectarRoot") }
                 root.addChild(model)
                 content.addRoomEntity(root)
                 val rig = StarNectarRig(root, model.findNode(NODE_PETALS), model.findNode(NODE_CORE))
-                rig.moveTo(baseM)
+                rig.moveTo(target)
                 runCatching {
                     root.components[TransformComponent::class.java]?.setQuaternion(yawQuaternion(yawRadians))
                 }
                 Log.i(
                     TAG_NECTAR,
-                    "NECTAR: 已生成 @ (${fmt(baseM)}) 花瓣节点=${rig.petals != null} 花蕊节点=${rig.core != null}",
+                    "NECTAR: 已生成 @ (${fmt(target)}) 花瓣节点=${rig.petals != null} 花蕊节点=${rig.core != null}",
                 )
                 rig
             }

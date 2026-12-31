@@ -80,6 +80,7 @@ import com.spacetraveler.tablet.HeadPose
 import com.spacetraveler.tablet.HmdPoseSource
 import com.spacetraveler.tablet.toContentDirectionOrSelf
 import com.spacetraveler.tablet.toContentPointer
+import com.spacetraveler.tablet.toContentHead
 import com.spacetraveler.universe.DeepSkyCatalog
 import com.spacetraveler.universe.PORTHOLE_SKY_RADIUS_M
 import java.util.Locale
@@ -447,11 +448,7 @@ private class SurfaceWorldScene(
      */
     private fun contentHeadPose(): HeadPose? {
         val head = hmd.current() ?: return null
-        val frame = stageFrame ?: return head
-        return HeadPose(
-            positionM = frame.toContent(head.positionM),
-            forward = frame.toContentDirection(head.forward),
-        )
+        return stageFrame.toContentHead(head)
     }
 
     /**
@@ -518,6 +515,16 @@ private class SurfaceWorldScene(
         }
     }
 
+    /** 调试只注入 Stage 方向，起点每帧取内容空间的实测眼位。 */
+    private fun surfaceControllerPointer(eye: Vec3): HudPointer? =
+        debugBoardRay?.let { HudPointer(eye, stageFrame.toContentDirectionOrSelf(it.direction)) }
+            ?: stageFrame.toContentPointer(controllerRay.currentRay())
+
+    private fun surfacePointer(
+        eye: Vec3, forward: Vec3, hand: HudPointer? = surfaceControllerPointer(eye),
+    ): HudPointer = hand ?: stageFrame.toContentPointer(eyeRay.currentGaze()?.toHudPointer())
+        ?: HudPointer(eye, forward)
+
     /**
      * 每帧推进**地表回舱弹窗**（"是否返回驾驶舱？"）。
      *
@@ -567,15 +574,12 @@ private class SurfaceWorldScene(
                     Log.i(TAG_SURFACE_STAGE, "BOARD: 回舱弹窗已建（贴图后台生成，已接平台空间输入）")
                 }
         val viewer = HudViewerPose(eyeM = eye, forward = pose.forward)
+        val pointer = surfacePointer(eye, pose.forward)
         prompt?.tick(
             viewer = viewer,
             shouldShow = shouldShow,
             // 悬停高亮判与点击同一条射线（调试注入 → 手柄 → 注视兜底）
-            pointer =
-                debugBoardRay?.let { HudPointer(originM = eye, direction = it.direction) }
-                    ?: stageFrame.toContentPointer(controllerRay.currentRay())
-                    ?: stageFrame.toContentPointer(eyeRay.currentGaze()?.toHudPointer())
-                    ?: HudPointer(originM = eye, direction = pose.forward),
+            pointer = pointer,
             deltaSeconds = deltaSeconds,
         )
         if (!shouldShow || prompt == null) return false
@@ -586,12 +590,7 @@ private class SurfaceWorldScene(
             Log.i(TAG_SURFACE_STAGE, "BOARD: 平台点击 落点=$clickedButton")
         } else if (triggerClicked) {
             // 调试射线只记方向：原点必须取**当前**眼位，否则玩家走动后射线会从旧位置射出
-            val ray =
-                debugBoardRay?.let { HudPointer(originM = eye, direction = it.direction) }
-                    ?: stageFrame.toContentPointer(controllerRay.currentRay())
-                    ?: stageFrame.toContentPointer(eyeRay.currentGaze()?.toHudPointer())
-                    ?: HudPointer(originM = eye, direction = pose.forward)
-            clickedButton = prompt.hitTest(ray)
+            clickedButton = prompt.hitTest(pointer)
             Log.i(
                 TAG_SURFACE_STAGE,
                 "BOARD: 弹窗点击 落点=${clickedButton ?: "面板外"}",
@@ -630,17 +629,8 @@ private class SurfaceWorldScene(
         val deck = hudDeck ?: return
         val head = pose ?: HmdPoseSource.DEFAULT_HEAD_POSE
         val eye = head.positionM
-        val controllerPointer =
-            debugBoardRay?.let {
-                HudPointer(
-                    originM = eye,
-                    direction = stageFrame.toContentDirectionOrSelf(it.direction),
-                )
-            }
-                ?: stageFrame.toContentPointer(controllerRay.currentRay())
-        // 没有手柄时用**眼球**注视射线（只动眼不转头也要跟），再没有才退回头朝向
-        val pointer =
-            controllerPointer ?: stageFrame.toContentPointer(eyeRay.currentGaze()?.toHudPointer()) ?: HudPointer(originM = eye, direction = head.forward)
+        val controllerPointer = surfaceControllerPointer(eye)
+        val pointer = surfacePointer(eye, head.forward, controllerPointer)
         val gripHeld =
             controllerPointer != null && controllerRay.gripSignalSeen() && controllerRay.gripHeld()
         deck.update(
@@ -747,6 +737,7 @@ private class SurfaceWorldScene(
                 space = portholeSpace,
                 skyRadiusM = SURFACE_STAGE_SKY_RADIUS_M,
                 context = appContext,
+                controllerSource = controllerRay,
             )
         rig = world
         // 飞船起降声的空间音源实体挂在同一个容器上（此刻容器已就绪）

@@ -56,6 +56,7 @@ fun HomePage() {
         }
     }
     val opening = remember {
+        com.spacetraveler.tutorial.TutorialRun.begin()
         if (requested(EXTRA_OPEN_STAGE)) {
             HudLaunchDefaults.requestOnGameStart()
             null

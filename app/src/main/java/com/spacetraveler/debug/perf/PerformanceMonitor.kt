@@ -76,7 +76,10 @@ object PerformanceMonitor {
     /** 帧循环关闭态只有一次空引用判断。 */
     internal fun record(name: String, frameNanos: Long, bodyNanos: Long) {
         val current = session ?: return
-        if (current.name == name) current.frames.record(frameNanos, bodyNanos)
+        if (current.name == name) {
+            current.frames.record(frameNanos, bodyNanos)
+            current.gaps?.beat()
+        }
     }
 
     private fun restart() {
@@ -118,6 +121,8 @@ object PerformanceMonitor {
     /** 后台采样与日志在同一个线程上，HTTP 只读已发布的不可变快照。 */
     private class Session(val name: String, val key: String) {
         val frames = PerformanceFrames()
+        val gaps = if (com.spacetraveler.platform.DiagnosticsGate.isEnabled(app)) FrameGapSampler() else null
+        private var polling: ScheduledFuture<*>? = null
         @Volatile var reading: PerformanceReading? = null
         private val statistics = PerformanceStatistics()
         private val id = UUID.randomUUID().toString()
@@ -128,6 +133,7 @@ object PerformanceMonitor {
 
         fun start() {
             resources = PerformanceResources(app)
+            gaps?.let { polling = worker.scheduleWithFixedDelay(it::poll, 80, 80, TimeUnit.MILLISECONDS) }
             task = worker.scheduleWithFixedDelay({ sample() }, 1, 1, TimeUnit.SECONDS)
             runCatching {
                 val reader = PerformanceServer(key, log, worker) {
@@ -166,6 +172,7 @@ object PerformanceMonitor {
         }
 
         fun stop(keepLog: Boolean) {
+            polling?.cancel(false)
             task?.cancel(false)
             server?.close()
             server = null

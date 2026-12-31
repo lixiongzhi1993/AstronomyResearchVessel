@@ -70,6 +70,14 @@ data class LeverShellMotion(
 }
 
 object CockpitGrabEnvelope {
+    /** 与抓握壳共用尺寸和关节变换。推杆取右握把中心，飞行杆取倾斜后的手握中心。 */
+    internal fun gripLocalM(throttle: Boolean, motion: LeverShellMotion): Vec3 {
+        if (throttle) return Vec3(THROTTLE_GRIP_CENTER_X_M, THROTTLE_GRIP_CENTER_Y_M, motion.slideOffsetM)
+        val grip = Vec3(0f, JOYSTICK_GRIP_CENTER_Y_M, 0f)
+        val pivot = motion.pivotM ?: return grip
+        return pivot + motion.tilt.rotate(grip - pivot)
+    }
+
 
     // ------------------------------------------------------------------
     // 飞行摇杆（`cockpit/joystick.glb`）：整体 0.204 × 0.290 × 0.196 m

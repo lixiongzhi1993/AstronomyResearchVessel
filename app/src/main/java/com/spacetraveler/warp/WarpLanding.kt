@@ -50,7 +50,7 @@ import kotlin.math.abs
  *   同一套 —— 落点后船头就朝它。
  *
  * @param system 落到的行星系（[WarpTargetKind.PLANETARY_SYSTEM]）
- * @param centerDirection 中心天体的天球方向（= `system.direction` 归一化；落点后船头朝它）
+ * @param centerDirection 进场时中心天体的天球方向，落点后船头朝它。system.direction 保留星表基。
  * @param distanceFromCenterAu 到中心天体的距离（AU），见 [WarpLanding.landingDistanceAu]
  * @param location 落点之后飞船所处的层级（供 [WarpLocation] 的四级链条使用）
  * @param capturedBy 由哪一层结构捕获（星系 / 星系团）；直接跃迁到行星系时为 `null`
@@ -71,9 +71,9 @@ data class LandingSite(
      */
     val centerName: String
         get() = if (VirtualDesignation.isVirtual(system.name)) {
-            // 坐标段用落点方向（= `system.direction` 归一化）：与星图目标、
+            // 坐标段用固定的星表方向：与星图目标、
             // 窗外天体列表同源，否则 HUD 的名字与窗外那颗星的名字会差一段坐标。
-            VirtualDesignation.star(centerDirection, system.id)
+            VirtualDesignation.star(system.direction, system.id)
         } else {
             centerDesignationOf(system.id)
         }

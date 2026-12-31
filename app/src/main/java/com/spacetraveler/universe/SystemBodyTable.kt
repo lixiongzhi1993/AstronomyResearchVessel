@@ -66,11 +66,11 @@ object SystemBodyTable {
                     radiusAu = PlanetLanding.surfaceRadiusAuOf(planet),
                 )
         }
-        // 段 3：卫星。只有真实数据来源（太阳系月球）会产生，显示名与原始名一致。
+        // 段 3：卫星。太阳系保留目录名，生成系统沿用母行星的显示名并加卫星序号。
         moonEntries.forEach { (moon, center) ->
             bodies +=
                 SkyBodyDatum(
-                    label = moon.name,
+                    label = VirtualDesignation.moonNameOf(system, moon, starDir),
                     centerAu = center,
                     radiusAu = PlanetLanding.surfaceRadiusAuOf(system.id, moon),
                 )

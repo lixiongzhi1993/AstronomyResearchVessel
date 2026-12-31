@@ -170,7 +170,6 @@ fun hudInventoryEntriesOf(
  * 禁止再各推一份坐标。
  */
 object HudInventoryLayout {
-
     /** 列数（左右两列）。 */
     const val COLUMNS = 2
 

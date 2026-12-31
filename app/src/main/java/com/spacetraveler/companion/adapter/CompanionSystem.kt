@@ -5,6 +5,7 @@ import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.spacetraveler.avatar.HandFrame
 import com.spacetraveler.avatar.HandSide
+import com.spacetraveler.companion.FlowerPlacement
 import com.spacetraveler.companion.CompanionTask as Task
 import com.spacetraveler.companion.CompanionTaskClock
 import com.spacetraveler.companion.CompanionAirspace
@@ -54,6 +55,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import android.media.MediaPlayer
 import com.spacetraveler.companion.CompanionGuide
+import com.spacetraveler.companion.ObjectQuestion
 import com.spacetraveler.companion.AstronomyCard
 import com.spacetraveler.companion.SkyQuestion
 import java.io.File
@@ -133,6 +135,7 @@ class CompanionSystem private constructor(
 
     private var content: SpatialViewContent? = null
     private var bird: HummingbirdRig? = null
+    private val flowerPlacement = FlowerPlacement()
     private var nectar: StarNectarRig? = null
     private var perch: PerchRig? = null
 
@@ -346,6 +349,7 @@ class CompanionSystem private constructor(
 
     /** 是否已经被召唤（实体可能还在异步加载）。 */
     val summoned: Boolean get() = birdRequested
+    internal val visibleHeadM: Vec3? get() = bird?.takeIf { birdRequested }?.headM()
 
     /** 场景里是否有放好的花（实体在）。 */
     val flowerPlaced: Boolean get() = nectar != null
@@ -395,8 +399,13 @@ class CompanionSystem private constructor(
         message?.let { bubble?.show(it) }
         if (birdRequested) ensureBird()
         // 花与栖杆是"已经在世界里"的物件：容器换了要按同一位置重建
-        val flowerBase = nectar?.baseM
-        if (flowerBase != null) rebuildFlower(flowerBase)
+        if (changed) {
+            val flowerBase = nectar?.baseM ?: flowerPlacement.pendingBaseM
+            flowerPlacement.clear()
+            nectar?.dispose()
+            nectar = null
+            if (flowerBase != null) rebuildFlower(flowerBase, content)
+        }
         if (changed && perchBase != null) rebuildPerch(perchBase, rotation)
     }
 
@@ -531,7 +540,8 @@ class CompanionSystem private constructor(
      * @return 一行读数
      */
     fun clearFlower(): String {
-        if (nectar == null) return "nectar：当前没有花"
+        if (nectar == null && flowerPlacement.pendingBaseM == null) return "nectar：当前没有花"
+        flowerPlacement.clear()
         nectar?.dispose()
         nectar = null
         nectarState = StarNectar()
@@ -749,26 +759,112 @@ class CompanionSystem private constructor(
         lockedName = target
     }
 
+    private var lookAtObject: () -> String? = { null }
+    private var explain: (CompanionGuide.Answer) -> Boolean = { false }
+    private var interruptLesson: () -> Unit = {}
+
+    internal fun bindLessons(
+        focus: () -> String?, show: (CompanionGuide.Answer) -> Boolean, interrupt: () -> Unit,
+    ) {
+        lookAtObject = focus
+        explain = show
+        interruptLesson = interrupt
+    }
+
+    internal val answering get() = guideJob?.isActive == true
+
     private fun cancelGuide() {
+        interruptLesson()
         guideJob?.cancel()
         guideJob = null
         guideSpeaking = false
+    }
+
+    /** 座舱课程与问答复用音源及静音规则，有面板时不再叠加气泡。 */
+    internal suspend fun speakLesson(id: String, requested: Boolean): Boolean {
+        return try {
+            playGuideClip(if (requested) "guide" else "tutorial", id, null)
+        } finally {
+            guideSpeaking = false
+        }
+    }
+
+    private suspend fun playGuideClip(directory: String, id: String, caption: String?): Boolean {
+        val file = withContext(Dispatchers.IO) {
+            val target = File(context.cacheDir, "${directory}-$id.wav")
+            // 同一问题连续到达时，已取消的后台拷贝不能覆盖正在播放的文件。
+            val tmp = File.createTempFile("guide", ".wav", context.cacheDir)
+            try {
+                context.assets.open("$directory/$id.wav").use { input ->
+                    tmp.outputStream().use { input.copyTo(it) }
+                }
+                check(tmp.renameTo(target))
+            } finally {
+                tmp.delete()
+            }
+            target
+        }
+        val head = bird?.takeIf { birdRequested }?.headM()
+        if (head != null && quietSeconds > 0f) return false
+        guideSpeaking = true
+        Log.i(TAG_BIRD, "BIRD-GUIDE: ${id} route=${if (head == null) "global" else "head"}")
+        withTimeout(12_000) {
+            if (head == null) {
+                val player = MediaPlayer()
+                try {
+                    player.setDataSource(file.absolutePath)
+                    player.setVolume(1f, 1f)
+                    val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+                    player.setOnCompletionListener { done.complete(Unit) }
+                    player.setOnErrorListener { _, what, extra ->
+                        done.completeExceptionally(IllegalStateException("MediaPlayer $what/$extra"))
+                        true
+                    }
+                    player.setOnPreparedListener {
+                        if (done.isActive) runCatching { it.start() }.onFailure(done::completeExceptionally)
+                    }
+                    player.prepareAsync()
+                    try { done.await() } finally { done.cancel() }
+                } finally {
+                    player.release()
+                }
+            } else {
+                if (caption != null) {
+                    message = caption
+                    messageSeconds = CompanionBubbleText.SHOW_SECONDS
+                    bubble?.show(caption)
+                }
+                try {
+                    val player = voice.playGuide(file, head)
+                    do { delay(80) } while (!player.isCompleted())
+                } finally {
+                    voice.stopGuide()
+                }
+            }
+        }
+        Log.i(TAG_BIRD, "BIRD-GUIDE: 播完 ${id}")
+        return true
     }
 
     /** 预录台词不包含唤醒词。新呼叫可打断上一条播报。 */
     private fun requestGuide(body: String, explicitQuestion: Boolean): String {
         if (body.isBlank()) return "bird：未处理"
         cancelGuide()
+        // 在发问帧取样。等候索引或读盘时，眼睛可能已经移开。
+        val focus = if (ObjectQuestion.matches(body)) runCatching(lookAtObject)
+            .onFailure { Log.w(TAG_BIRD, "BIRD: 视线对象查询失败", it) }.getOrNull() else null
         guideJob = scope.launch {
             var pendingCard: AstronomyCard? = null
             try {
                 val target = lockedName()
                 val library = guide.await()
                 val started = System.nanoTime()
-                val question = SkyQuestion.parse(body)
+                val objectAnswer = ObjectQuestion.answerId(body, focus, target != null)
+                val question = if (objectAnswer == null) SkyQuestion.parse(body) else null
                 val reading = question?.let(skyReading)
                 val daily = library.conversation(body)
                 val topic = when {
+                    objectAnswer != null -> null
                     question != null -> reading?.name
                     daily != null -> null
                     else -> AstronomyCard.subject(body, target?.first)
@@ -802,63 +898,15 @@ class CompanionSystem private constructor(
                 pendingCard = card
                 val selected = withContext(Dispatchers.Default) {
                     val lookupStart = System.nanoTime()
-                    val result = if (question != null) library.byId(reading?.clip ?: "chatnotarget")
+                    val result = if (objectAnswer != null) library.byId(objectAnswer)
+                    else if (question != null) library.byId(reading?.clip ?: "chatnotarget")
                     else daily ?: library.afterConversationMiss(body, target != null, explicitQuestion)
                     Log.d(TAG_BIRD, "BIRD: answer=${result?.id} sky=${question?.mode} us=${(classifyNs + System.nanoTime() - lookupStart) / 1000}")
                     result
                 } ?: return@launch
                 val answer = library.personalize(selected, petName())
-                val file = withContext(Dispatchers.IO) {
-                    val target = File(context.cacheDir, "guide-${answer.id}.wav")
-                    // 同一问题连续到达时，已取消的后台拷贝不能覆盖正在播放的文件。
-                    val tmp = File.createTempFile("guide", ".wav", context.cacheDir)
-                    try {
-                        context.assets.open("guide/${answer.id}.wav").use { input ->
-                            tmp.outputStream().use { input.copyTo(it) }
-                        }
-                        check(tmp.renameTo(target))
-                    } finally {
-                        tmp.delete()
-                    }
-                    target
-                }
-                val head = bird?.takeIf { birdRequested }?.headM()
-                if (head != null && quietSeconds > 0f) return@launch
-                guideSpeaking = true
-                Log.i(TAG_BIRD, "BIRD-GUIDE: ${answer.id} route=${if (head == null) "global" else "head"}")
-                withTimeout(12_000) {
-                    if (head == null) {
-                        val player = MediaPlayer()
-                        try {
-                            player.setDataSource(file.absolutePath)
-                            player.setVolume(1f, 1f)
-                            val done = kotlinx.coroutines.CompletableDeferred<Unit>()
-                            player.setOnCompletionListener { done.complete(Unit) }
-                            player.setOnErrorListener { _, what, extra ->
-                                done.completeExceptionally(IllegalStateException("MediaPlayer $what/$extra"))
-                                true
-                            }
-                            player.setOnPreparedListener {
-                                if (done.isActive) runCatching { it.start() }.onFailure(done::completeExceptionally)
-                            }
-                            player.prepareAsync()
-                            try { done.await() } finally { done.cancel() }
-                        } finally {
-                            player.release()
-                        }
-                    } else {
-                        message = answer.text
-                        messageSeconds = CompanionBubbleText.SHOW_SECONDS
-                        bubble?.show(answer.text)
-                        try {
-                            val player = voice.playGuide(file, head)
-                            do { delay(80) } while (!player.isCompleted())
-                        } finally {
-                            voice.stopGuide()
-                        }
-                    }
-                }
-                Log.i(TAG_BIRD, "BIRD-GUIDE: 播完 ${answer.id}")
+                if (!answer.id.startsWith("chat") && answer.id != "astronomy" && explain(answer)) return@launch
+                playGuideClip("guide", answer.id, answer.text)
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 Log.w(TAG_BIRD, "BIRD-GUIDE: 播放超时")
             } catch (e: CancellationException) {
@@ -966,6 +1014,7 @@ class CompanionSystem private constructor(
                 // 调试后门：只为截图 A/B（花瓣 / 花蕊是否真的不画了）。**不动花蜜量**，
                 // 所以"抽干"仍由 `finishEating` 决定，这里只能改外观。
                 // `on` 只恢复组件读数：模拟器上平台不重绘（见 `StarNectarRig.setBlooming`）。
+                if (flowerPlacement.pendingBaseM != null) return "bird：天星花蜜加载中"
                 val rig = nectar ?: return "bird：场景里没有天星花蜜"
                 when (rest) {
                     "" -> "bird：花的状态=${bloomText(rig)}"
@@ -1115,7 +1164,7 @@ class CompanionSystem private constructor(
                 val flat = CompanionRoam.isFlatOnSurface(rig.baseM, placeableSurfaces())
                 "花@(${fmt(rig.baseM)} 平放=${if (flat) "是" else "否"} 状态=${bloomText(rig)}) " +
                     "花蜜=${nectarState.readout()}"
-            } ?: "无花"
+            } ?: if (flowerPlacement.pendingBaseM == null) "无花" else "花加载中"
         return "bird：在场=${visible} 位置=(${fmt(birdPosition)}) 任务=${task.designName} " +
             "饥饿=${hungerState.readout()} 静音剩=${quietSeconds.toInt()}s $flower 栖杆=${perch != null} " +
             "网格=${room.space.mesh != null} 船内栖点=${room.space.landingSites().size} 手势=${handTarget?.kind?.name ?: "无"}" +
@@ -1140,6 +1189,7 @@ class CompanionSystem private constructor(
         bubble = null
         bird?.dispose()
         bird = null
+        flowerPlacement.clear()
         nectar?.dispose()
         nectar = null
         clearPerch()
@@ -1398,12 +1448,17 @@ class CompanionSystem private constructor(
     }
 
     /** 在指定吸附点重建花实体。 */
-    private fun rebuildFlower(baseM: Vec3, container: SpatialViewContent? = content) {
-        val scene = container ?: return
+    private fun rebuildFlower(baseM: Vec3, scene: SpatialViewContent) {
+        val request = flowerPlacement.place(baseM) ?: return
         scope.launch {
-            nectar?.dispose()
-            nectar = StarNectarRig.load(scene, baseM)
-            if (nectar == null) Log.w(TAG_BIRD, "BIRD: 花实体加载失败")
+            val rig = StarNectarRig.load(scene, baseM) { flowerPlacement.target(request) }
+            if (!flowerPlacement.finish(request)) {
+                rig?.dispose()
+                return@launch
+            }
+            nectar = rig
+            if (rig == null) Log.w(TAG_BIRD, "BIRD: 花实体加载失败")
+            else if (nectarState.depleted) rig.setBlooming(false)
         }
     }
 

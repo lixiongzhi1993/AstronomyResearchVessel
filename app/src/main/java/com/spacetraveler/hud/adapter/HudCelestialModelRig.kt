@@ -1,5 +1,8 @@
 package com.spacetraveler.hud.adapter
 
+import com.spacetraveler.hud.HudSystemMeshPlan
+import com.spacetraveler.platform.SceneMeshSlot
+import com.spacetraveler.platform.bindSceneMesh
 import com.spacetraveler.platform.addRoomEntity
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
@@ -20,6 +23,7 @@ import com.spacetraveler.hud.HudCelestialPage
 import com.spacetraveler.hud.HudGalaxyVisual
 import com.spacetraveler.hud.HudPanelPose
 import com.spacetraveler.hud.HudSystemDiagramLayout
+import com.spacetraveler.universe.MoonDiagram
 import com.spacetraveler.platform.quatFromBasis
 import com.spacetraveler.platform.toVector3
 import kotlin.math.cos
@@ -42,11 +46,11 @@ import kotlin.math.sin
  * ## 每帧只写变换
  *
  * 换档位 / 换系统才重建网格；其余时候只写位置、朝向、缩放与可见性。
- * 网格重建一次是几十毫秒，逐帧重建会把帧率打到个位数（KB C50）。
+ * 舱内行星系在后台按布局生成，面板展开时不再同步建数万面网格（BUG-0455）。
  */
 class HudCelestialModelRig private constructor(
     private val solid: ModelEntity,
-    private val solidMesh: MeshResource,
+    private var solidMesh: MeshResource,
     private val solidMaterial: UnlitMaterial,
     private val fog: ModelEntity,
     private val fogMesh: MeshResource,
@@ -56,6 +60,61 @@ class HudCelestialModelRig private constructor(
 
     /** 当前网格对应的内容签名：只有它变了才重建。 */
     private var builtSignature: String = ""
+
+    /** 仅舱内行星系采用后台双缓冲。独立托盘仍走其原有模型路径。 */
+    private val systemPlan = HudSystemMeshPlan()
+
+    /** 未绑定的网格由槽位回收，当前绑定的网格随本实体关闭。 */
+    private val systemSlot = SceneMeshSlot<HudCelestialPage>("HudSystem")
+
+    /** 每帧随 HUD 内容刷新，收起时也能完成提交。就绪前沿用同一套平面命中布局。 */
+    internal fun preparePage(page: HudCelestialPage): HudCelestialPage {
+        if (hologram) return page
+        if (page.mode != HudCelestialMode.SYSTEM) {
+            if (systemPlan.clear()) systemSlot.reset()
+            return page
+        }
+        systemPlan.request(page)?.let(systemSlot::offer)
+        if (systemSlot.busy) {
+            systemSlot.pump(solidMesh, ::bakeSystem, systemPlan::accepts) { sample, next ->
+                bindSceneMesh(listOf(solid), solidMesh, next)
+                solidMesh = next
+                systemPlan.published(sample)
+                // 旧雾或指示环属于上一个布局，显示时按当前选中和锁定重画。
+                builtSignature = ""
+                selected = null
+                locked = null
+                fogAvailable = false
+                runCatching { fog.components[ModelComponent::class.java]?.isVisible = false }
+            }
+        }
+        return if (systemPlan.ready(page)) page else page.copy(use3dModel = false)
+    }
+
+    /** 仅在成功换绑 HUD-2 文字层后调用。 */
+    internal fun textureBound(page: HudCelestialPage?) = systemPlan.textureBound(page)
+
+    /** 后台只读不可变的构图快照。只能写备用网格，不能读写实体或当前网格。 */
+    private fun bakeSystem(sample: HudCelestialPage, back: MeshResource?): MeshResource {
+        val start = System.nanoTime()
+        val soup = MeshSoup()
+        buildSystem(sample, soup)
+        val model = soup.toMeshModel()
+        val bounds = BoundingBox(Vector3.ZERO, Vector3(1f, 1f, 1f))
+        val filled = System.nanoTime()
+        val next = if (back == null) {
+            MeshResource.createWithMeshModel(model, bounds, "HudSystemBack")
+        } else {
+            check(back.replaceWithMeshModel(model, bounds))
+            back
+        }
+        Log.i(
+            TAG_HUD_CELESTIAL,
+            "HUD-2 SYSTEM 后台 三角形=${soup.triangleCount} 构图Us=${(filled - start) / 1000} " +
+                "网格Us=${(System.nanoTime() - filled) / 1000} 复用=${back != null}",
+        )
+        return next
+    }
     private var selected: Int? = null
     private var locked: Int? = null
 
@@ -92,8 +151,14 @@ class HudCelestialModelRig private constructor(
             hide()
             return
         }
-        val signature = signatureOf(pageNow)
-        val layoutChanged = signature != builtSignature
+        if (!hologram && !systemPlan.mayShow(pageNow)) {
+            hide()
+            return
+        }
+        val prepared = !hologram && pageNow.mode == HudCelestialMode.SYSTEM
+        // 后台模型已有完整布局快照，不逐帧拼接每颗天体的浮点数字符串。
+        val signature = if (prepared) "" else signatureOf(pageNow)
+        val layoutChanged = !prepared && signature != builtSignature
         if (layoutChanged) {
             rebuild(pageNow, widthM)
             builtSignature = signature
@@ -122,6 +187,8 @@ class HudCelestialModelRig private constructor(
 
     /** 释放网格 / 材质（舞台拆掉时调用；**幂等**）。 */
     fun close() {
+        systemPlan.clear()
+        systemSlot.reset()
         runCatching { solidMesh.close() }
         runCatching { fogMesh.close() }
         runCatching { solidMaterial.close() }
@@ -160,8 +227,8 @@ class HudCelestialModelRig private constructor(
         append(page.mode).append('|')
         if (page.mode == HudCelestialMode.SYSTEM) {
             page.bodies.forEach { body ->
-                append(body.isCenter).append(',').append(body.orbitFraction).append(',')
-                append(body.azimuthDegrees).append(',').append(body.tintArgb).append(';')
+                append(body.isCenter).append(',').append(body.orbitFraction).append(',').append(body.bodyFraction).append(',')
+                append(body.azimuthDegrees).append(',').append(body.tintArgb).append(',').append(body.moon).append(';')
             }
         } else {
             append(page.name).append('|').append(page.visual.galaxy).append('|').append(page.visual.seed)
@@ -272,23 +339,26 @@ class HudCelestialModelRig private constructor(
         )
         val yellow = Color4(1f, 0.82f, 0.22f, 1f)
         page.bodies.forEachIndexed { index, body ->
-            val fraction = body.orbitFraction.coerceIn(0f, 1f)
-            val radius = if (body.isCenter) 0f else
-                HudSystemDiagramLayout.MIN_RADIUS_U +
-                    (HudSystemDiagramLayout.MAX_RADIUS_U - HudSystemDiagramLayout.MIN_RADIUS_U) * fraction
+            val origin = HudSystemDiagramLayout.originOf(body)
+            val point = HudSystemDiagramLayout.pointOf(body)
+            val size = minOf(1f, HudSystemDiagramLayout.bodyRadiusOf(body) / BODY_RADIUS_UNITS) *
+                if (body.moon == null) 1f else MoonDiagram.RADIUS_RATIO
             if (!markersOnly && !body.isCenter) soup.ring(
-                center = Vector3(0f, 0f, -0.004f),
-                radius = radius,
-                thickness = 0.0018f,
-                color = yellow.scaled(0.85f),
+                center = Vector3(
+                    origin.u - HudSystemDiagramLayout.CENTER_U,
+                    (HudSystemDiagramLayout.CENTER_V - origin.v) / HudSystemDiagramLayout.V_PER_U,
+                    -0.004f,
+                ),
+                radius = HudSystemDiagramLayout.radiusOf(body),
+                thickness = if (body.moon == null) 0.0018f else 0.0018f * MoonDiagram.WIDTH_RATIO,
+                color = if (body.moon == null) yellow.scaled(0.85f) else argbToColor4(MoonDiagram.ORBIT_ARGB),
             )
-            val radians = Math.toRadians(body.azimuthDegrees.toDouble())
-            val x = (cos(radians) * radius).toFloat()
-            val y = (sin(radians) * radius).toFloat()
+            val x = point.u - HudSystemDiagramLayout.CENTER_U
+            val y = (HudSystemDiagramLayout.CENTER_V - point.v) / HudSystemDiagramLayout.V_PER_U
             val tint = argbToColor4(body.tintArgb)
             if (!markersOnly && !body.isCenter) soup.sphere(
                 center = Vector3(x, y, 0.006f),
-                radius = BODY_RADIUS_UNITS,
+                radius = BODY_RADIUS_UNITS * size,
                 tint = tint,
                 bands = 0f,
                 seed = body.name.hashCode().toLong(),
@@ -301,7 +371,7 @@ class HudCelestialModelRig private constructor(
             } ?: return@forEachIndexed
             soup.ring(
                 center = Vector3(x, y, 0.012f),
-                radius = if (body.isCenter) 0.032f else BODY_RADIUS_UNITS * 1.9f,
+                radius = if (body.isCenter) 0.032f else BODY_RADIUS_UNITS * 1.9f * size,
                 thickness = 0.0016f,
                 color = ringColor,
             )

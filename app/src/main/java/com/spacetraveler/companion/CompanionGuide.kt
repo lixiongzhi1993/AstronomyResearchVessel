@@ -156,6 +156,8 @@ class CompanionGuide(lines: List<String>) {
         musicIntent(text)?.let { return byId(it) }
         topicIntent(text)?.let { return byId(it) }
         val best = tutorial.match(text, 0.39, 0.065) ?: return null
+        // “颜色”“怎么用”等通用词不足以把闲聊或其他设备的问题引到星图。
+        if (best.id.startsWith("chart") && !chartTopic.containsMatchIn(text)) return null
         // A question word or the device name alone cannot identify the requested operation.
         return best.takeIf { subjectTerms(text).any(topics.getValue(best)::contains) }
     }
@@ -166,7 +168,10 @@ class CompanionGuide(lines: List<String>) {
     }
 
     // 同时确认主题和谓语，处理口语倒装。多主题或不完整的句子留给原有的歧义检查。
+    private val chartTopic = Regex("星图|立方体|卫星|行星系")
     private val topicsByAction = listOf(
+        "星图" to listOf("拖动|平移" to "chartmove", "选中|捏选" to "chartselect",
+            "创建航点|展开菜单" to "chartmenu", "怎么用|怎么使用|怎么操作" to "chartuse"),
         "栖杆|休息支架" to listOf("挪|移|拖|搬|位置|悬空|放置" to "perchmove", "回|返回" to "home"),
         "手背|手掌|手上" to listOf("落|停|站|趴" to "hand"),
         "指尖|食指|手指" to listOf("追|跟|绕|转圈" to "howpetitema"),
@@ -205,7 +210,8 @@ class CompanionGuide(lines: List<String>) {
         "随机" to "discrandom",
         "全部循环" to "discping",
         "皮肤|换成钢琴|换成琵琶" to "skin",
-        "收起唱片机" to "discdismiss",
+        "(?:收起|收回|收走|收起来).*唱片机|唱片机.*(?:收起|收回|收走)" to "discdismiss",
+        "(?:收起|收回|收走|收进|放回|拿回).*唱片|唱片.*(?:收起|收回|收走|收进|放回|拿回)" to "discreturn",
         "取出唱片机|召唤唱片机|唱片机在哪" to "record",
         "播放|听歌|听音乐|放歌|播歌|放音乐|唱片机怎么用|怎么使用唱片机" to "discplay",
         "什么是唱片|唱片机?是什么|介绍.*唱片|有什么区别|什么关系" to "disclink",

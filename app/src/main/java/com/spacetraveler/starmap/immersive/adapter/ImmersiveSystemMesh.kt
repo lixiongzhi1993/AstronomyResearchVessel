@@ -77,8 +77,8 @@ internal class ImmersiveSystemMesh(private val view: ImmersiveFieldView) {
         for (i in 1..steps) {
             val a = 2.0 * PI * i / steps
             val v = orbit.u * cos(a).toFloat() + orbit.v * sin(a).toFloat()
-            val p = u * orbit.radius
-            val q = v * orbit.radius
+            val p = orbit.center + u * orbit.radius
+            val q = orbit.center + v * orbit.radius
             val from = p - origin
             val to = q - origin
             // 只对跨界段求六面交点。相邻可见段共用截面，避免重复顶点。

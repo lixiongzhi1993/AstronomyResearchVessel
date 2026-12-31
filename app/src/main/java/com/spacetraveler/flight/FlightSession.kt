@@ -101,6 +101,9 @@ class FlightSession(
      * @return 全局位置（光年，原点 = 银心）；解析不出返回 `null`
      */
     private val chartPositionLyOf: (WarpLocation) -> UniversalPosition? = { null },
+    private val inSky: (FlightState) -> FlightState = { it },
+    private val chartAxis: (Vec3) -> Vec3 = { it },
+    private val bearingsAt: (WarpLocation, UniversalPosition?) -> ((WarpTarget) -> WarpTarget?)? = { _, _ -> null },
 ) : FlightControl {
 
     /**
@@ -111,6 +114,26 @@ class FlightSession(
      * 唯一的写入口就是那个方法。
      */
     private var targeting: WarpTargeting? = targeting
+    private var aimSource: WarpTargeting? = null
+    private var aimProjection: ((WarpTarget) -> WarpTarget?)? = null
+    private var projectedAims: WarpTargeting? = null
+
+    /** 航向候选、锁定和自动驾驶使用同一航段。落点与结构关系继续查原目录。 */
+    fun legTo(target: WarpTarget): WarpTarget {
+        if (target.kind.isCelestialBody) return target
+        return bearingsAt(location, intergalacticPositionLy())?.invoke(target) ?: target
+    }
+
+    private fun aimFinder(): WarpTargeting? {
+        val source = targeting ?: return null
+        val projection = bearingsAt(location, intergalacticPositionLy()) ?: return source
+        if (source !== aimSource || projection !== aimProjection) {
+            projectedAims = source.seenFrom(location) { projection(it) ?: it }
+            aimSource = source
+            aimProjection = projection
+        }
+        return projectedAims
+    }
 
     /** 合并输入的持有者；对外只暴露 [FlightControl] 的方法。 */
     private val inputState = FlightInputState()
@@ -1100,7 +1123,7 @@ class FlightSession(
      * @return 命中的目标；没有目标表或锥内没有合格目标时 `null`
      */
     fun acquireStructuralTarget(heading: Vec3, coneHalfAngleDegrees: Float): WarpAim? =
-        targeting?.acquireWithin(heading, location, coneHalfAngleDegrees)
+        aimFinder()?.acquireWithin(heading, location, coneHalfAngleDegrees)
 
     /**
      * 从列表**直接锁定**一个目标（平板导航页点一行时走这里）。
@@ -1118,7 +1141,8 @@ class FlightSession(
      * @return 是否真的锁上了；`false` = 相位不允许，或锁的就是同一个
      */
     fun lockTarget(target: WarpTarget): Boolean {
-        if (!warp.setTarget(target)) return false
+        val leg = legTo(target)
+        if (!warp.setTarget(leg)) return false
         // 换目标等于重新开始计航程：旧目标上累计的距离对新目标没有意义
         travelledLightYears = 0.0
         lastAim = null
@@ -1126,12 +1150,7 @@ class FlightSession(
         distanceDescentSeconds = 0f
         // 落点在**锁定这一刻**定好（见 `lockedLanding`）：导航只报结构名，
         // 后台这一份逐级解到具体行星系，之后下潜 / 预告 / 停靠都认它
-        lockedLanding =
-            WarpLanding.siteForArrival(
-                target = target,
-                heading = mutableState.value.headingDirection(),
-                targets = targeting?.targets.orEmpty(),
-            )
+        lockedLanding = landingFor(leg, inSky(mutableState.value).headingDirection())
         predictedLanding = null
         return true
     }
@@ -1262,13 +1281,18 @@ class FlightSession(
             exitedWarpThisFrame = false
             descendedThisFrame = false
             if (fullStopRequested.getAndSet(false)) {
+                // 越界可能已清空航段，仍须按实际档位处理全停（BUG-0437）。
+                val beforeStop = tier()
                 val exited = abortWarp()
-                if (exited || tier() == ThrottleTier.SUPERCRUISE) {
-                    // 普通超巡回中仍有最低速度。只有显式全停才退至能静止的档位。
+                if (exited || beforeStop.isJump || beforeStop == ThrottleTier.SUPERCRUISE) {
                     clearApproach()
                     setTier(ThrottleTier.SUBLIGHT)
-                    // 跃迁档的零点与亚光速不同。普通超巡已在按下时回中，保留随后新输入。
-                    if (exited) inputState.releaseAll()
+                    // 仅把旧档的停车位置换算成亚光速零点，保留按下全停后新给的杆位。
+                    if (exited) {
+                        inputState.releaseAll()
+                    } else if (beforeStop.isJump && inputState.throttleLever() == ThrottleLever.zeroPosition(beforeStop)) {
+                        inputState.stopThrottleLever()
+                    }
                     current = mutableState.value
                 }
             }
@@ -2007,7 +2031,7 @@ class FlightSession(
     private fun refreshHeadingCandidate(current: FlightState) {
         // 跃迁档不认星体：落点只有三层结构（见上）
         val allowCelestialBodies = !tierController.tier.isJump
-        val heading = current.headingDirection()
+        val heading = inSky(current).headingDirection()
         if (allowCelestialBodies && location.isAtSystem) {
             val bodyAim = SystemBodyTargeting.acquire(heading, systemBodies)
             if (bodyAim != null) {
@@ -2015,7 +2039,7 @@ class FlightSession(
                 return
             }
         }
-        val finder = targeting
+        val finder = aimFinder()
         if (finder == null) {
             headingCandidate = null
             return
@@ -2238,7 +2262,7 @@ class FlightSession(
     private fun adoptTargetWhileTargetless(current: FlightState): FlightState {
         if (!warp.isInTransit || warp.hasTarget || warp.overshot) return current
         if (!ThrottleLever.isOverdrive(inputState.throttleLever())) return current
-        val finder = targeting ?: return current
+        val finder = aimFinder() ?: return current
         // 补哪一级：先从**刚错过的那个**往上抬一级（行星系 → 星系 → 星系团）。
         // 不能再用"上一档的 `jumpTargetKind`"：2026-11-15 起档位按距离分级，
         // `JUMP_SECTOR` 那一档名义上仍看行星系 —— 越界后补回来的还是同一个行星系。
@@ -2247,18 +2271,13 @@ class FlightSession(
                 ?: TierController.higher(tierController.tier)?.jumpTargetKind
                 ?: tierController.tier.jumpTargetKind
                 ?: return current
-        val aim = finder.acquireKind(current.headingDirection(), location, kind) ?: return current
+        val aim = finder.acquireKind(inSky(current).headingDirection(), location, kind) ?: return current
         if (!warp.adoptTarget(aim.target)) return current
         overshotTargetKind = null
         lastAim = aim
         travelledLightYears = 0.0
-        alignmentStartAttitude = current.shipAttitude
-        lockedLanding =
-            WarpLanding.siteForArrival(
-                target = aim.target,
-                heading = current.headingDirection(),
-                targets = targeting?.targets.orEmpty(),
-            )
+        alignmentStartAttitude = inSky(current).shipAttitude
+        lockedLanding = landingFor(aim.target, inSky(current).headingDirection())
         predictedLanding = predictedLandingFor(current)
         return current
     }
@@ -2310,7 +2329,7 @@ class FlightSession(
             return input
         }
         // 目标方向 → 船体局部（+X 右 / +Y 上 / −Z 前），两轴各自走四段剖面
-        val bearingLocal = current.shipAttitude.conjugate().rotate(target.direction)
+        val bearingLocal = inSky(current).shipAttitude.conjugate().rotate(target.direction)
         val command =
             AutoFacingGuidance.command(
                 bearingLocal = bearingLocal,
@@ -2348,7 +2367,7 @@ class FlightSession(
                 WarpPhase.CHARGING, WarpPhase.TRANSIT -> 1f
                 else -> return current
             }
-        return current
+        return inSky(current)
             .withShipAttitude(FlightQuat.slerp(start, FlightQuat.facing(target.direction), progress))
             .copy(
                 yawRateRadPerSecond = 0f,
@@ -2493,7 +2512,7 @@ class FlightSession(
                 suspendedTransition = transition
                 // 记录对准的起点：0.6 s 后再从"当时船头"线性转到目标方向就晚了，
                 // 必须在这一刻冻结起始姿态
-                alignmentStartAttitude = current.shipAttitude
+                alignmentStartAttitude = inSky(current).shipAttitude
                 // 起跳 = 离开上一处停靠结构（换个目标飞走了）。不在这里清的话，
                 // 抵达新目标之前窗外会一直挂着旧那处的 60° 构图
                 dockedStructureId = null
@@ -2583,7 +2602,13 @@ class FlightSession(
      * @return 星表里的同 id 条目；没有时返回 [target]
      */
     private fun catalogGeometryOf(target: WarpTarget): WarpTarget =
-        targeting?.targets?.firstOrNull { it.id == target.id } ?: target
+        targeting?.targetById(target.id) ?: target
+
+    private fun landingFor(leg: WarpTarget, heading: Vec3): LandingSite? {
+        val catalog = catalogGeometryOf(leg)
+        val landing = WarpLanding.siteForArrival(catalog, heading, targeting?.targets.orEmpty()) ?: return null
+        return if (landing.system.id == leg.id) landing.copy(centerDirection = leg.direction.normalized()) else landing
+    }
 
     /**
      * 航点要下潜到**哪一个**子结构：锁定那一刻预定好的落点链上那一级。
@@ -2704,7 +2729,7 @@ class FlightSession(
         // 团外深空的位移：与总里程同源（同一个前进分量、同一个 dt），但**逐帧沿船头累加向量**。
         // 用标量 × 当前船头会把"飞出去再拐回来"折成直线（见 IntergalacticOffset 的注释）。
         if (isInIntergalacticVoid) {
-            voidOffset = voidOffset.advancedBy(current.headingDirection(), lightYears)
+            voidOffset = voidOffset.advancedBy(chartAxis(inSky(current).headingDirection()), lightYears)
         }
     }
 
@@ -2796,7 +2821,7 @@ class FlightSession(
                 arrivedKind = target.kind,
                 arrivedId = target.id,
                 childrenOf = { parentId -> targeting?.childrenOf(parentId).orEmpty() },
-                heading = current.headingDirection(),
+                heading = inSky(current).headingDirection(),
                 tier = tierController.tier,
                 // 越界档不参与抵达判定（2026-11-15 修正，BUG-0106）：
                 // 抵达前减速由逼近调度器负责，杆位留在越界档只表示玩家"还想更快"，
@@ -2860,8 +2885,12 @@ class FlightSession(
         val parentGeometry = catalogGeometryOf(arrived)
         // ① 先按"结构降一档"量出下一段长度，② 再让**距离**补一刀（只许更低，见
         // `WarpDescent.tierForLeg`），③ 用最终档位重算一次航段下限（下限与档位有关）
-        val provisionalLeg =
-            WarpDescent.legDistanceLightYears(nextTarget, parentGeometry, mandatoryTier)
+        val waypoint = targeting?.locationAfterArrival(arrived) ?: location
+        val outgoing = bearingsAt(waypoint, null)?.invoke(nextTarget)
+        // 只有星图能给出两端的独立坐标时，才用空间距离替代目录中的径向差。
+        fun nextDistance(tier: ThrottleTier): Double =
+            outgoing?.distanceLightYears ?: WarpDescent.legDistanceLightYears(nextTarget, parentGeometry, tier)
+        val provisionalLeg = nextDistance(mandatoryTier)
         val nextTier = WarpDescent.tierForLeg(mandatoryTier, provisionalLeg)
         val speedBefore = current.velocity.forwardKmPerSecond
         val rescaled = WarpDescent.rescaleForwardSpeed(speedBefore, fromTier, nextTier)
@@ -2880,18 +2909,17 @@ class FlightSession(
         // 是"完成降档后……每 5 秒检测一次距离降档条件"，所以这一帧不能立刻再降一档）
         distanceDescentSeconds = 0f
         // 层级推进到抵达的那一级：团 → 团内，星系 → 星系内。窗外剖面据此换天。
-        location = targeting?.locationAfterArrival(arrived) ?: location
+        location = waypoint
         lastLanding = null
         // 航点是一个正在"钻进去"的壳：往下潜就该画内部，不再画靠近景
         dockedStructureId = null
         structureApproachBlocked = false
         arrivedTarget = arrived
         predictedLanding = null
-        val leg =
-            nextTarget.copy(
-                distanceLightYears =
-                    WarpDescent.legDistanceLightYears(nextTarget, parentGeometry, nextTier),
-            )
+        val leg = outgoing ?: nextTarget.copy(distanceLightYears = nextDistance(nextTier))
+        lockedLanding?.takeIf { it.system.id == leg.id }?.let {
+            lockedLanding = it.copy(centerDirection = leg.direction.normalized())
+        }
         // 换目标并续飞：相位回到 TRANSIT、不重新充能、不打开新的退出窗口
         if (!warp.continueTo(leg)) {
             // 理论上不会发生（相位一定是 ARRIVED）；发生就退回"清目标继续飞"这条最保守的路
@@ -2899,14 +2927,14 @@ class FlightSession(
         }
         travelledLightYears = 0.0
         // 下一段的对准起点：从当前姿态转向新目标
-        alignmentStartAttitude = current.shipAttitude
+        alignmentStartAttitude = inSky(current).shipAttitude
         val next =
             current.copy(velocity = current.velocity.copy(forwardKmPerSecond = rescaled))
         if (pendingWaypoints.size >= MAX_PENDING_ARRIVALS) pendingWaypoints.removeFirst()
         pendingWaypoints.addLast(
             WaypointRecord(
                 arrived = arrived,
-                nextTarget = nextTarget,
+                nextTarget = leg,
                 nextTier = nextTier,
                 location = location,
                 state = next,
@@ -3016,7 +3044,7 @@ class FlightSession(
         // 只有链条缺失（星表没有成员 / 调试注入的目标）时才现场再解一次。
         val landing =
             lockedLanding?.takeIf { it.system.id == target.id }
-                ?: WarpLanding.siteForArrival(target, current.headingDirection(), targeting?.targets.orEmpty())
+                ?: landingFor(target, inSky(current).headingDirection())
         // 层级：有落点按落点写；没有落点（那片结构里没有成员）就按目标层级写
         location = landing?.location ?: targeting?.locationAfterArrival(target) ?: location
         // 停靠结构：**只在"没有落点"且目标是星系 / 团时**成立（2026-11-16 需求）。

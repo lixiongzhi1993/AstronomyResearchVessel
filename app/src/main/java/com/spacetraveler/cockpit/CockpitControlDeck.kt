@@ -93,6 +93,18 @@ class CockpitControlDeck(
      */
     fun hover(button: Button?) = affordance.hover(button)
 
+    /** 两种输入共用提示，独立于按钮高亮的防连击时间。 */
+    internal val hints = CockpitControlHints()
+
+    /** 收起座舱后也须逐帧推完已经接收的速度命令。 */
+    internal val hasSpeedTarget: Boolean get() = speed.active != null
+
+    /** 收起期间平板和航线都可能改变杆位。首次按键要从实杆起步，机械闸计时照常。 */
+    internal fun syncIdleLever(external: Float) {
+        if (!hasSpeedTarget && gate.phase == ThrottleLeverGate.Phase.FREE &&
+            kotlin.math.abs(external - gate.position) > EXTERNAL_SYNC_EPSILON) gate.snapTo(external)
+    }
+
     /** 开始航线时清除先前速度按钮的余程及卡位。后续手动操作仍有优先权。 */
     fun beginAutopilot(lever: Float) {
         speed.cancel()
@@ -116,6 +128,7 @@ class CockpitControlDeck(
             // 判据一律当成模式键（2026-12-09 审查 R6）。
             return "座舱按钮：${panel} 面板上没有 $button（忽略）"
         }
+        hints.speedAttempt(button, tier, nowSeconds)
         if (!CockpitControlLayout.enabled(button, tier)) {
             // 置灰按钮不执行、也不给按下高亮：它已经用低对比 + 细描边表达了"不可用"
             return "座舱按钮：${CockpitControlLayout.label(button, stickMode)} 在当前档位不可用（置灰）"
@@ -124,9 +137,7 @@ class CockpitControlDeck(
         if (button == Button.STICK_MODE) {
             // 记下旧模式 + 起点：这一帧之后 0.25 s 内按比例交叉渐变到新映射
             // （满杆切模式时飞行轴不再瞬跳，见审查 R5）。
-            modeBlendFrom = stickMode
-            modeBlendStartSeconds = nowSeconds
-            stickMode = stickMode.next()
+            cycleMode(nowSeconds)
             return "座舱按钮：摇杆模式 → ${stickMode.labelZh}"
         }
         val speedButton =
@@ -154,6 +165,13 @@ class CockpitControlDeck(
      * @param mode 目标模式
      * @return 一行读数
      */
+    /** One hardware A edge and the cockpit mode button share the same transition. */
+    fun cycleMode(nowSeconds: Double) {
+        modeBlendFrom = stickMode
+        modeBlendStartSeconds = nowSeconds
+        stickMode = stickMode.next()
+    }
+
     fun setStickMode(mode: CockpitStickMode): String {
         stickMode = mode
         return "座舱：摇杆模式 ← ${mode.labelZh}（调试，轴映射与模型偏折仍走产品代码）"
@@ -210,6 +228,7 @@ class CockpitControlDeck(
             }
         }
         val out = gate.step(desired, tier, deltaSeconds)
+        hints.manualLever(handLever, out.position, out.phase, tier, nowSeconds)
         // 从中低速急拉时，单靠迟滞仍会在卡位等待期间倒车。只有手明确拉入 DN 才限制反推。
         val braking = tier == ThrottleTier.SUPERCRUISE && handLever != null &&
             ThrottleLever.isDownshiftRequested(tier, handLever)
@@ -235,6 +254,7 @@ class CockpitControlDeck(
             if (driving) {
                 val pitch = handStickPitch ?: 0f
                 val lateral = handStickYaw ?: 0f
+                hints.manualStick(stickMode, pitch, lateral, tier, nowSeconds)
                 val target = CockpitStickMapping.channels(stickMode, pitch, lateral)
                 if (fromMode == null) {
                     target
@@ -287,6 +307,7 @@ class CockpitControlDeck(
         speed.cancel()
         shaker.reset()
         affordance.reset()
+        hints.clear()
         stickMode = CockpitStickMode.TURN
         modeBlendFrom = null
         modeBlendStartSeconds = 0.0

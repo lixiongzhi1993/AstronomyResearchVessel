@@ -108,7 +108,11 @@ data class HudInventoryPage(
     val contextLabel: String,
     val entries: List<HudInventoryEntry>,
     val footerHint: String? = null,
-) : HudPage
+    val exitWindowsLabel: String? = null,
+    val minimized: HudWindowList = HudWindowList(),
+) : HudPage {
+    val windowButtons = exitWindowsLabel?.let { minimized.buttons(it) }.orEmpty()
+}
 
 /**
  * 一块面板的本帧内容。
@@ -157,6 +161,10 @@ fun HudPage.describe(): String =
                 append(title)
                 append(" | 语境=")
                 append(contextLabel)
+                exitWindowsLabel?.let {
+                    append(" | ").append(it)
+                    append(" | minimized=").append(minimized.entries.size)
+                }
                 // 日志读数（`hud status`）仍要能看出状态：按钮上不写文字，但读数必须可诊断。
                 // 一次性动作入口（多媒体浏览器）写「入口」，它不是"已放出 / 已收起"的实体。
                 entries.forEach { entry ->
@@ -183,6 +191,9 @@ fun HudPage.describe(): String =
  * 否则会出现"画在 A、点在 B"（这类错在画面上完全看不出来）。
  */
 sealed interface HudPageHit {
+    data object ExitWindows : HudPageHit
+    data class RestoreWindow(val token: String) : HudPageHit
+    data class WindowPage(val delta: Int) : HudPageHit
 
     /**
      * 指着 hud-1 航线链上的某个格位。
@@ -229,7 +240,9 @@ fun HudPage.hitAt(point: HudPanelPoint, targetEntityRow: Int? = null): HudPageHi
         is HudCelestialPage ->
             HudSystemDiagramLayout.bodyAt(point, bodies)?.let { HudPageHit.CelestialBody(it) }
         is HudInventoryPage ->
-            HudInventoryLayout.cellAt(point, entries.size, targetEntityRow)?.let { index ->
+            if (exitWindowsLabel != null) {
+                windowButtons.firstOrNull { it.bounds.contains(point) }?.hit
+            } else HudInventoryLayout.cellAt(point, entries.size, targetEntityRow)?.let { index ->
                 val rect = HudInventoryLayout.cellRect(index)
                 val span = rect.v1 - rect.v0
                 // 格内纵向相对位置：只给 BUG-0307 的落点读数用，不改变命中语义

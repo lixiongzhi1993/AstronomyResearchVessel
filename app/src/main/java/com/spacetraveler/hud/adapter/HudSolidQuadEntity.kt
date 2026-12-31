@@ -11,6 +11,7 @@ import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.hud.HudPanelPose
 import com.spacetraveler.hud.HudRgb
+import com.spacetraveler.hud.HudTransformWriter
 import com.spacetraveler.platform.quatFromBasis
 import com.spacetraveler.platform.toVector3
 
@@ -40,6 +41,7 @@ class HudSolidQuadEntity private constructor(
 
     /** 上一次写入的基色；`null` = 还没写过（避免每帧都调 `setBaseColor`）。 */
     private var lastColor: HudRgb? = null
+    private val poseWriter = HudTransformWriter<TransformComponent>()
 
     /**
      * 写一次位姿与尺寸。
@@ -50,19 +52,22 @@ class HudSolidQuadEntity private constructor(
      */
     fun applyPose(pose: HudPanelPose, widthM: Float, heightM: Float) {
         if (widthM <= 0f || heightM <= 0f) {
+            poseWriter.invalidate()
             setVisible(false)
             return
         }
-        val transform = entity.components[TransformComponent::class.java] ?: return
-        transform.setPosition(pose.centerM.toVector3())
-        transform.setQuaternion(
-            quatFromBasis(
-                xAxis = pose.rightAxis().toVector3(),
-                yAxis = pose.upAxis.toVector3(),
-                zAxis = pose.toEye.toVector3(),
-            ),
-        )
-        transform.setScaleVector(Vector3(widthM, heightM, 1f))
+        val component = entity.components[TransformComponent::class.java]
+        poseWriter.write(component, pose, widthM, heightM) { transform ->
+            transform.setPosition(pose.centerM.toVector3())
+            transform.setQuaternion(
+                quatFromBasis(
+                    xAxis = pose.rightAxis().toVector3(),
+                    yAxis = pose.upAxis.toVector3(),
+                    zAxis = pose.toEye.toVector3(),
+                ),
+            )
+            transform.setScaleVector(Vector3(widthM, heightM, 1f))
+        }
     }
 
     /**
@@ -93,6 +98,7 @@ class HudSolidQuadEntity private constructor(
      */
     fun setVisible(visible: Boolean) {
         if (this.visible == visible) return
+        poseWriter.invalidate()
         this.visible = visible
         runCatching { entity.components[ModelComponent::class.java]?.isVisible = visible }
             .onFailure { Log.w(TAG_HUD_SOLID, "HUD: 纯色四边形可见性写入失败 -> ${it.message}") }
@@ -100,6 +106,7 @@ class HudSolidQuadEntity private constructor(
 
     /** 释放材质（网格是共享的，**不在这里关**；幂等）。 */
     fun close() {
+        poseWriter.invalidate()
         runCatching { material.close() }
     }
 

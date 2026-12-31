@@ -36,6 +36,8 @@ import com.spacetraveler.universe.PlanetLanding
 import com.spacetraveler.universe.PlanetModel
 import com.spacetraveler.universe.PlanetarySystem
 import com.spacetraveler.universe.SkyBody
+import com.spacetraveler.universe.WarpTarget
+import com.spacetraveler.universe.centerDesignationOf
 import com.spacetraveler.celestial.photometry.SunAngularSize
 import com.spacetraveler.universe.centerBodySurfaceOf
 import com.spacetraveler.universe.adapter.cloudDomeRadiusM
@@ -226,6 +228,19 @@ internal class SurfaceBandAssembly(
         }
     }
 
+    /** 玩家窗面和诊断查询共用。优先匹配稳定标识，仅旧布局缺标识时按显示名查找。 */
+    fun targetGeometry(
+        bodies: List<SkyBody>,
+        target: WarpTarget,
+        system: PlanetarySystem,
+        live: SystemCruiseState,
+    ): SurfaceBandGeometry? {
+        val body = bodies.firstOrNull { it.bodyId == target.id }
+            ?: bodies.firstOrNull { it.bodyId == null && it.label == target.name }
+            ?: return null
+        return geometryOf(body, live, system)
+    }
+
     /**
      * 一颗天体在这一帧的**物理**几何（半径 / 距离 / 两个相反方向）。
      *
@@ -233,10 +248,10 @@ internal class SurfaceBandAssembly(
      * 不用 `SystemCruiseState.positionAu()` 的 float 投影：0.1 AU 处 float 的 ULP 已是数十米，
      * 而 T3 的离地高度是米级量，走 float 会让 `land 9` 被算成"离地 0.00 m"。
      *
-     * @param body 天体（`SkyBody.label` 与行星名一致；不在行星表里就按中心天体处理）
+     * @param body 天体，按稳定标识识别行星、卫星、伴星和主星
      * @param live 本帧船位（AU，系内局部）
      * @param system 行星系
-     * @return 几何；方向退化、距离非法、或既不是行星 / 卫星也不是系中心时返回 `null`
+     * @return 几何；方向退化、距离非法、或天体身份不匹配时返回 `null`
      */
     fun geometryOf(
         body: SkyBody,
@@ -285,27 +300,20 @@ internal class SurfaceBandAssembly(
                 outwardDirectionUnit = offset.normalized(),
             )
         }
-        // 中心天体：半径取行星系那条唯一真值（与 painter 用同一个数）
-        //
-        // 走到这里必须真的是系中心：行星 / 卫星两条认领都失败的天体（身份键缺失的旧快照、
-        // 或星系 / 星云这类装饰光点）**不能**按中心天体算几何 —— 那会用恒星的半径配
-        // "船 → 主星" 的距离，算出一个小到进不了带、又不是 0 的角径，把错误藏进画面里
-        // （BUG-0117 的另一半：宁可退回球面代理，也不要一个假几何）。
+        // 致密伴星也属于 isSystemCenter 类型，只有真正的主星才在原点（BUG-0436）。
         if (!body.kind.isSystemCenter) return null
-        // 接触面半径（不是"画出来的发光区"）：黑洞是事件视界 `R_s`，恒星是光球半径。
-        // 两者必须分开取 —— 黑洞的 `centerRadiusSolar` 是吸积盘内缘 `3 R_s`，
-        // 拿它当接触面会让船停在视界外 2 R_s 的虚空里（`P2-B11`）。
+        val index = system.companions.indexOfFirst { body.matchesBodyName(it.name) }
+        val companion = system.companions.getOrNull(index)
+        if (companion == null && body.bodyId != null && body.bodyId != centerDesignationOf(system.id)) return null
+        val outward = if (companion == null) shipAu else shipAu - SystemSkyFromCruise.companionCenterLocalAuDouble(system, index)
+        // 黑洞用视界而非发光区。方向退化按米判断，保留贴近事件视界的有效船位（BUG-0232）。
         val radiusAu =
-            PlanetLanding.centerSurfaceRadiusAuOf(system.centerKind, system.centerMassSolar)
-                ?: (system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU)
-        val distanceAu = live.distanceToStarAu()
-        if (!(distanceAu > radiusAu)) return null
-        // 系中心在局部系原点：外法线就是船位本身的方向（同样走双精度）。
-        // 退化判据按**米**判：AU 里写 0.5 等于 7.5e10 m，会把任何贴地姿态（黑洞 5 m 停靠
-        // 时船位 ≈ 5.9e-8 AU）都判成"在原点"，T2 窗面从来没接过中心天体
-        // （2026-11-30 实测：`窗外·归属` 一直报 `船位=无`，见 `BUG-0232`）。
-        val outward = DoubleVec3(shipAu.x, shipAu.y, shipAu.z)
-        if (!(outward.length() * AstronomicalUnit.METERS_PER_AU > 1.0)) return null
+            PlanetLanding.centerSurfaceRadiusAuOf(
+                companion?.kind ?: system.centerKind,
+                companion?.massSolar ?: system.centerMassSolar,
+            ) ?: ((companion?.radiusSolar ?: system.centerRadiusSolar) * PlanetModel.SUN_RADIUS_IN_AU)
+        val distanceAu = outward.length()
+        if (!(distanceAu > radiusAu && distanceAu * AstronomicalUnit.METERS_PER_AU > 1.0)) return null
         return SurfaceBandGeometry(
             body = body,
             planet = null,
@@ -518,14 +526,11 @@ internal class SurfaceBandAssembly(
             )
         }
         // 中心天体：恒星 / 中子星 / 白矮星走光球；黑洞走**视界地表**（纯黑地面 + 透镜天穹）
-        val surface = centerBodySurfaceOf(geometry.body, starSeedOf(geometry.body.label), system.centerTemperatureK) ?: return null
+        val temperatureK = system.companions.firstOrNull { geometry.body.matchesBodyName(it.name) }?.temperatureK
+            ?: system.centerTemperatureK
+        val surface = centerBodySurfaceOf(geometry.body, starSeedOf(geometry.body.label), temperatureK) ?: return null
         if (surface.style == CenterBodySurfaceStyle.ACCRETION_SHADOW) {
-            // 视界半径与停靠面同源：`PlanetLanding.centerProfileOf` 的 `surfaceRadiusM`。
-            // 取不到（质量非法）时退回远场发光区尺寸 —— 至少不会把半径算成 0 而整幅跳过。
-            val horizonRadiusM =
-                PlanetLanding.centerProfileOf(system.centerKind, system.centerMassSolar)
-                    ?.surfaceRadiusM
-                    ?: (geometry.radiusAu * AstronomicalUnit.METERS_PER_AU)
+            val horizonRadiusM = geometry.radiusAu * AstronomicalUnit.METERS_PER_AU
             return HorizonSurfacePainter(
                 radiusM = horizonRadiusM,
                 centerDirectionUnit = geometry.centerDirection,

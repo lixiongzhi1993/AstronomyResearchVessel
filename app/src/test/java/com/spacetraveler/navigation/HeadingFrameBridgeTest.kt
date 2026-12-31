@@ -21,6 +21,27 @@ import org.junit.Test
  */
 class HeadingFrameBridgeTest {
 
+    @Test
+    fun observedCenterAndAppliedRotationAreIndependentOfTheFixedBodyBasis() {
+        var visible: FlightQuat? = null
+        var observed: Vec3? = null
+        val bridge = SurfaceHeadingFrameHost({ visible }, { observed }) { starDirection }
+        val state = FlightState().withShipAttitude(FlightQuat.IDENTITY, AttitudeFrame.BODY)
+        val sky = bridge.inSky(state)
+        assertEquals(starDirection, bridge.currentCenterDirection())
+        assertEquals(sky.skyRotation, bridge.visibleSkyRotation(state))
+
+        visible = FlightQuat.facing(Vec3.RIGHT, Vec3.UP)
+        observed = Vec3.RIGHT
+        assertEquals(Vec3.RIGHT, bridge.currentCenterDirection())
+        assertEquals(visible, bridge.visibleSkyRotation(state))
+        assertEquals(sky.skyRotation, bridge.inSky(state).skyRotation)
+
+        visible = null
+        assertEquals(sky.skyRotation, bridge.visibleSkyRotation(sky))
+        assertEquals(null, SurfaceHeadingFrameHost { null }.currentCenterDirection())
+    }
+
     /** 到站船头（主星方向）。刻意取非 `−Z`，否则"做没做旋转"会被巧合掩盖。 */
     private val starDirection = Vec3(0.6f, 0f, -0.8f)
 

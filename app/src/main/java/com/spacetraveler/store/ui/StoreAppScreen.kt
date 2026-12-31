@@ -1,5 +1,6 @@
 package com.spacetraveler.store.ui
 
+import com.spacetraveler.universe.MoonDiagram
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -93,7 +95,8 @@ import kotlinx.coroutines.delay
  * @param onBack 返回主屏
  */
 @Composable
-fun StoreAppScreen(
+internal fun StoreAppScreen(
+    desktop: com.spacetraveler.windows.adapter.WindowsDesktop,
     repository: StoreRepository,
     cardBodies: List<StoreCardBody>,
     onTakeOut: (item: StoreItem, replacedId: String?) -> StoreActionResult,
@@ -154,11 +157,9 @@ fun StoreAppScreen(
                 },
             )
         } else {
-            StoreList(
-                state = state,
-                onSelect = { selectedId = it.id },
-                onBack = onBack,
-            )
+            com.spacetraveler.windows.ui.StoreTabs(desktop, onBack) {
+                StoreList(state = state, onSelect = { selectedId = it.id })
+            }
         }
 
         // 操作弹层：只盖住底部，列表仍可见（玩家知道自己点的是哪一张卡）。
@@ -292,11 +293,8 @@ fun StoreAppScreen(
 private fun StoreList(
     state: StoreState,
     onSelect: (StoreItem) -> Unit,
-    onBack: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        TabletNavBar(title = tabletString(R.string.store_title), onBack = onBack, trailing = null)
-        Spacer(modifier = Modifier.height(6.dp))
         Column(
             modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
         ) {
@@ -535,9 +533,8 @@ private fun ActionSheet(
  *
  * ## 卫星
  *
- * 卫星不进轨道图（轨道尺度差三个数量级，见 [StoreCardBody] 的注释），只在选中母行星时
- * 以小格列出；点卫星与点行星走同一个"选中 → 收藏"。取消 / 关闭不掉卡（扣卡在调用方，
- * 只有世界动作成功才扣）。
+ * 卫星可在母行星周围的小圈上点选。选中同一组的任一天体也会列出卫星小格。
+ * 点选与收藏共用天体键，只有世界动作成功才扣卡。
  */
 @Composable
 private fun CardPicker(
@@ -545,12 +542,12 @@ private fun CardPicker(
     onCancel: () -> Unit,
     onCollect: (StoreCardBody) -> Unit,
 ) {
-    // 进轨道图的天体（行星）；卫星按 parentKey 挂在母行星下面
+    // 可绘制的天体。卫星沿用母行星位置，再叠加局部偏移。
     val diagramBodies = remember(bodies) { StoreCardDiagram.diagramBodies(bodies) }
     var selectedKey by remember(bodies) { mutableStateOf<String?>(null) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     val selected = bodies.firstOrNull { it.key == selectedKey }
-    val satellites = remember(bodies, selectedKey) { StoreCardDiagram.satellitesOf(bodies, selectedKey) }
+    val satellites = remember(bodies, selectedKey) { StoreCardDiagram.satellitesOf(bodies, selected?.parentKey ?: selectedKey) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TabletNavBar(
@@ -610,7 +607,7 @@ private fun CardPicker(
                 color = TabletColors.textTertiary,
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 satellites.forEach { moon ->
                     SatelliteChip(
                         moon = moon,
@@ -702,26 +699,29 @@ private fun DrawScope.drawSystemDiagram(
     // 轨道圈：每个天体一条
     bodies.forEach { body ->
         if (body.isCenter) return@forEach
+        val host = StoreCardDiagram.parentPointPx(body, size.width, size.height)
         drawCircle(
-            color = Color(0x2EFFFFFF),
+            color = if (body.moon == null) Color(0x2EFFFFFF) else Color(MoonDiagram.ORBIT_ARGB),
             radius = StoreCardDiagram.orbitRadiusPx(body, size.width, size.height),
-            center = center,
-            style = Stroke(width = 1.2f),
+            center = if (body.moon == null) center else Offset(host.x, host.y),
+            style = Stroke(width = if (body.moon == null) 1.2f else 1.2f * MoonDiagram.WIDTH_RATIO),
         )
     }
     // 天体点 + 选中环
     bodies.forEach { body ->
         val point = StoreCardDiagram.pointPx(body, size.width, size.height)
         val offset = Offset(point.x, point.y)
+        val scale = StoreCardDiagram.bodyRadiusPx(body, size.width, size.height) /
+            (shortSide * StoreCardDiagram.BODY_FRACTION) * if (body.moon == null) 1f else MoonDiagram.RADIUS_RATIO
         drawCircle(
             color = Color(body.tintArgb),
-            radius = shortSide * if (body.isCenter) StoreCardDiagram.CENTER_FRACTION else StoreCardDiagram.BODY_FRACTION,
+            radius = shortSide * if (body.isCenter) StoreCardDiagram.CENTER_FRACTION else StoreCardDiagram.BODY_FRACTION * scale,
             center = offset,
         )
         if (body.key == selectedKey) {
             drawCircle(
                 color = TabletColors.accent,
-                radius = shortSide * StoreCardDiagram.SELECT_RING_FRACTION,
+                radius = shortSide * StoreCardDiagram.SELECT_RING_FRACTION * scale,
                 center = offset,
                 style = Stroke(width = 2.5f),
             )

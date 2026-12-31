@@ -1,5 +1,6 @@
 package com.spacetraveler.porthole
 
+import com.spacetraveler.surface.SurfaceBandSpec
 import com.spacetraveler.universe.SkyBody
 
 /**
@@ -45,4 +46,49 @@ internal class ProxyFrameVisibility {
     fun sphereVisible(label: String) = label in spheres
     fun discVisible(id: String) = id in discs
     fun ringVisible(id: String) = id in rings
+}
+
+/**
+ * 圆面接管的最小半角（度）。
+ *
+ * 低于这个角径，天体在 2064 px 宽的舷窗里只有**几像素**（1.2° ≈ 30 px），
+ * 逐像素着色器与 128 px 级烘焙贴片的差别看不出来，而每颗天体一份材质 / 42 个端口的
+ * 代价照付。取 1.2° 覆盖到"能看出圆面轮廓"的那一档（地球 ≈ 高度 3.4 万 km 以内）。
+ */
+internal const val MIN_DISC_HALF_ANGLE_DEG = 1.2
+
+/** 已完成逐窗注视与停留判定。只有圆面和球面都不可能接管时才省去投影计算。 */
+internal fun skipProxyPlacement(halfAngle: Float, requestedSphere: Boolean, preparing: Boolean): Boolean =
+    !preparing && !requestedSphere && halfAngle < MIN_DISC_HALF_ANGLE_DEG &&
+        halfAngle < SurfaceBandSpec.T0_T1_BOUNDARY_DEG
+
+/**
+ * 逐帧位置和半角会变，生产者标识的顺序通常不变。只缓存顺序和下标，
+ * 不保留上一帧的天体对象。遇到重复标识时保持 firstOrNull 的首项语义。
+ */
+internal class ProxyBodyIndex {
+    private val order = ArrayList<String>()
+    private val positions = HashMap<String, Int>()
+
+    /** 每帧只校验一次，换系、增删、调序或修改标识后才重建。 */
+    fun prepare(bodies: List<SkyBody>) {
+        if (order.size == bodies.size && order.indices.all { i ->
+                order[i] == (bodies[i].bodyId ?: bodies[i].label)
+            }) return
+        clear()
+        for (i in bodies.indices) {
+            val key = bodies[i].bodyId ?: bodies[i].label
+            order.add(key)
+            positions.putIfAbsent(key, i)
+        }
+    }
+
+    /** 总是读取当前帧的几何属性。 */
+    fun find(bodies: List<SkyBody>, key: String): SkyBody? = positions[key]?.let { bodies[it] }
+
+    /** 舞台释放时不再保留生成天体标识。 */
+    fun clear() {
+        positions.clear()
+        order.clear()
+    }
 }

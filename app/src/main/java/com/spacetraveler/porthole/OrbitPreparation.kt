@@ -44,7 +44,8 @@ internal class OrbitPreparation {
             job.request(Unit) {
                 android.os.Trace.beginSection("ST/cruiseOrbitPaths")
                 try {
-                    val paths = SystemOrbitRings.pathsOf(next.system, next.cruise, next.direction, next.lock)
+                    val paths = SystemOrbitRings.pathsOf(next.system, next.cruise, next.direction, next.lock) +
+                        SystemOrbitRings.moonPathsOf(next.system, next.cruise, next.direction, next.lock)
                     val belt = AsteroidBelts.beltOf(next.system.id)
                     if (belt == null) paths else paths + SystemOrbitRings.beltPathsOf(belt, next.cruise, next.direction)
                 } finally {
@@ -67,16 +68,18 @@ internal class OrbitPreparation {
 }
 
 /** 每组各用一份几何缓冲，两个轮换网格各自保存已上传的索引，禁止交叉复用索引状态。 */
-internal class OrbitMeshWriter(private val group: Int) {
+internal class OrbitMeshWriter(private val meshName: String, private val streamName: String = meshName) {
+    constructor(group: Int) : this("OrbitRings$group", "Orbit$group")
+
     private val buffer = OrbitRingBuffer()
     private val streams = LinkedHashMap<MeshResource, DynamicSkyMesh>()
 
     fun build(paths: List<OrbitRingPath>, radius: Float, back: MeshResource?): MeshResource {
         val bounds = orbitRingBoundingBox(radius)
         if (back == null) {
-            return MeshResource.createWithMeshModel(createOrbitRingMeshModel(paths, radius), bounds, "OrbitRings$group")
+            return MeshResource.createWithMeshModel(createOrbitRingMeshModel(paths, radius), bounds, meshName)
         }
-        val stream = streams.getOrPut(back) { DynamicSkyMesh(back, "Orbit$group") }
+        val stream = streams.getOrPut(back) { DynamicSkyMesh(back, streamName) }
         if (streams.size > 2) streams.remove(streams.keys.first())
         buffer.build(paths, radius)
         check(stream.replaceOrbit(buffer, bounds) { createOrbitRingMeshModel(paths, radius) })

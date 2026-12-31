@@ -22,13 +22,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -77,8 +74,10 @@ sealed interface AppGlyph {
     /** 帮助：圆圈内的问号。 */
     data object Help : AppGlyph
 
-    /** 尚未实现的应用位：虚线方框 + 加号。 */
-    data object AddSlot : AppGlyph
+    data object GameNative : AppGlyph
+
+    /** 通用安装项复用商城图案，不能靠文件名获得系统图标。 */
+    data class Program(val preset: String?) : AppGlyph
 }
 
 /**
@@ -86,8 +85,8 @@ sealed interface AppGlyph {
  *
  * ## 尺寸由调用方（网格）给
  *
- * 本组件只负责"图标 56 dp + 名字"这一块，宽度取 `fillMaxWidth`：
- * 主屏按 5 列平分宽度（见 [TabletMetrics.homeGridColumns]），
+ * 本组件只负责"固定图标 + 名字"这一块，宽度取 `fillMaxWidth`：
+ * 主屏按 6 列平分宽度（见 [TabletMetrics.homeGridColumns]），
  * 图标自己固定在格子中间，不随格子变宽而放大 —— 放大会立刻变回"应用列表"的观感。
  *
  * ## 按下反馈
@@ -145,7 +144,9 @@ fun AppIconTile(
                     ),
             contentAlignment = Alignment.Center,
         ) {
-            if (image != null) {
+            if (glyph is AppGlyph.Program) {
+                com.spacetraveler.windows.ui.ProgramGlyph(glyph.preset)
+            } else if (image != null) {
                 Icon(
                     image,
                     title,
@@ -163,7 +164,8 @@ fun AppIconTile(
                         AppGlyph.MusicBox -> drawMusicBoxGlyph()
                         AppGlyph.Store -> drawStoreGlyph()
                         AppGlyph.Help -> drawHelpGlyph()
-                        AppGlyph.AddSlot -> drawAddSlotGlyph()
+                        AppGlyph.GameNative -> drawGameNativeGlyph()
+                        is AppGlyph.Program -> Unit
                     }
                 }
             }
@@ -191,6 +193,8 @@ fun AppIconTile(
             Text(
                 text = title,
                 fontSize = TabletMetrics.iconLabel,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 color = if (enabled) TabletColors.textPrimary else TabletColors.textTertiary,
             )
         }
@@ -238,7 +242,8 @@ private fun brushFor(glyph: AppGlyph, pressed: Boolean): Brush {
                     Color(0xFF171130).copy(alpha = tint),
                 ),
             )
-        AppGlyph.AddSlot -> Brush.linearGradient(listOf(Color(0x14FFFFFF), Color(0x0AFFFFFF)))
+        AppGlyph.GameNative -> Brush.linearGradient(listOf(Color(0xFF3161C9), Color(0xFF17235B)))
+        is AppGlyph.Program -> Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
         AppGlyph.Media ->
             Brush.linearGradient(
                 listOf(
@@ -439,41 +444,24 @@ private fun DrawScope.drawCompassGlyph() {
     drawCircle(color = Color(0xFF2A2350), radius = ringRadius * 0.12f, center = center)
 }
 
-/** 「待添加」图标：虚线圆角方框 + 加号。 */
-private fun DrawScope.drawAddSlotGlyph() {
-    val inset = size.minDimension * 0.10f
-    val outline =
-        Path().apply {
-            addRoundRect(
-                RoundRect(
-                    rect = Rect(inset, inset, size.width - inset, size.height - inset),
-                    cornerRadius = CornerRadius(14f, 14f),
-                ),
-            )
-        }
-    drawPath(
-        path = outline,
-        color = Color(0x4DFFFFFF),
-        style =
-            Stroke(
-                width = 1.6f,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f)),
-            ),
-    )
-    val center = Offset(size.width / 2f, size.height / 2f)
-    val arm = size.minDimension * 0.16f
-    drawLine(
-        color = Color(0x80FFFFFF),
-        start = Offset(center.x - arm, center.y),
-        end = Offset(center.x + arm, center.y),
-        strokeWidth = 2f,
-    )
-    drawLine(
-        color = Color(0x80FFFFFF),
-        start = Offset(center.x, center.y - arm),
-        end = Offset(center.x, center.y + arm),
-        strokeWidth = 2f,
-    )
+/** 自绘手柄轮廓与按钮，不依赖外部 APK 图标。 */
+private fun DrawScope.drawGameNativeGlyph() {
+    val u = size.minDimension / 36f
+    fun point(x: Float, y: Float) = Offset(x * u, y * u)
+    val ink = Color(0xff192d63)
+    drawPath(Path().apply {
+        moveTo(5 * u, 12 * u)
+        cubicTo(7 * u, 5 * u, 13 * u, 9 * u, 18 * u, 9 * u)
+        cubicTo(23 * u, 9 * u, 29 * u, 5 * u, 31 * u, 12 * u)
+        cubicTo(37 * u, 31 * u, 31 * u, 34 * u, 24 * u, 24 * u)
+        lineTo(12 * u, 24 * u)
+        cubicTo(5 * u, 34 * u, -u, 31 * u, 5 * u, 12 * u)
+        close()
+    }, Color.White)
+    drawLine(ink, point(7f, 16f), point(15f, 16f), 2.5f * u)
+    drawLine(ink, point(11f, 12f), point(11f, 20f), 2.5f * u)
+    drawCircle(ink, 1.9f * u, point(23f, 18f))
+    drawCircle(Color(0xff14897c), 1.9f * u, point(27f, 14f))
 }
 
 /**

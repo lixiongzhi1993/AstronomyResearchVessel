@@ -648,6 +648,8 @@ class MusicBoxTurntableRig private constructor(
             .onFailure { Log.w(TAG, "MUSICBOX: 整机显隐写入失败 -> ${it.message}") }
     }
 
+    internal val visibleForGuide: Boolean get() = root.enabled
+
     /**
      * 把一条音轨装到某颗星球内部（声源随球心移动）。
      *

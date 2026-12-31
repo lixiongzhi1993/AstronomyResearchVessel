@@ -83,6 +83,25 @@ data class ShipBasisInBody(
  */
 object SurfaceAttitude {
 
+    /** 保留当地航向。直接向统一的水平四元数插值会连同偏航一起消除。 */
+    fun levelStep(current: FlightQuat, up: DoubleVec3, fraction: Float): FlightQuat {
+        if (!fraction.isFinite() || fraction <= 0f) return current
+        val enu = SurfaceGeo.enuOf(up) ?: return current
+        fun Vec3.vector() = DoubleVec3(x.toDouble(), y.toDouble(), z.toDouble())
+        val right = current.rotate(Vec3.RIGHT).vector()
+        val readout = measure(current.rotate(Vec3.FORWARD).vector(), right, enu)
+        if (readout.degenerate) {
+            // 正竖直时船头的水平投影为零，改由机翼确定摆平方向。
+            val horizontal = enu.up.cross(right).normalized()
+            if (horizontal.lengthSquared() < 0.5) return current
+            return FlightQuat.slerp(current, FlightQuat.facing(horizontal.toVec3(), enu.up.toVec3()), fraction.coerceAtMost(1f))
+        }
+        val keep = 1.0 - fraction.coerceAtMost(1f)
+        val basis = basisOf(readout.headingDegrees, readout.pitchDegrees * keep, readout.rollDegrees * keep, enu)
+        return toShipAttitude(basis) ?: current
+    }
+
+
     /**
      * 读出**当前姿态**相对当地地平线的航向 / 俯仰 / 翻滚。
      *

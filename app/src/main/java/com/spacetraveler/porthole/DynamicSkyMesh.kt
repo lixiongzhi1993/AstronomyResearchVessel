@@ -77,16 +77,20 @@ internal class DynamicSkyMesh(private val mesh: MeshResource, private val name: 
     }
 
     /** 星尘的可见段数、顶点连接和包围盒都会变，不能只对比顶点数。 */
-    fun replace(model: MeshModel, box: BoundingBox): Boolean {
+    fun replaceStarDust(model: MeshModel, box: BoundingBox): Boolean {
         if (model.positions.isEmpty() || model.triangleIndices.isEmpty()) {
             indices = null
             return mesh.replaceWithMeshModel(model, box)
         }
         return submit({ model }, box) {
-            val rebuild = vertices.size != model.positions.size * 9 || bounds != box || indices != model.triangleIndices
+            val uploadBox = starDustUploadBounds(box, bounds)
+            val rebuild = vertices.size != model.positions.size * 9 ||
+                bounds !== uploadBox || indices != model.triangleIndices
             pack(model, positionOnly = false)
             if (rebuild) {
-                install(model, box, curtain = false)
+                com.spacetraveler.platform.perfTrace("ST/starDustInstall") {
+                    install(model, uploadBox, curtain = false)
+                }
             } else {
                 check(mesh.updateRawMeshVertexBuffer(0) { it.asFloatBuffer().put(vertices); true })
                 noteWrite()

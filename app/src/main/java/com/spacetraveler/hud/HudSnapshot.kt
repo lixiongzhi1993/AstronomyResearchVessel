@@ -241,7 +241,7 @@ data class HudSnapshot(
  * @param escapeConeAligned `true` = 船头已背对天体（`FlightSession.escapeConeAligned`）
  * @param planetCount 所在行星系的**行星**数（不含矮行星）；`null` = 不在任何行星系旁
  * @param dwarfPlanetCount 所在行星系的矮行星数（太阳系是 5）；`0` = 没有矮行星
- * @param moonCount 所在行星系的卫星数（太阳系目前 1）；`0` = 没有卫星
+ * @param moonCount 所在行星系的卫星数（取当前系统目录和生成结果）；`0` = 没有卫星
  * @param lockedOrbitText 已锁定天体的轨道半径文本（`轨道 0.42 AU` / `绕母行星 384 千 km`）；
  *   `null` = 没锁定带轨道的天体
  * @param systemLabel 所在行星系的名字（没有行星时用来显示"无行星"而不是"—"）

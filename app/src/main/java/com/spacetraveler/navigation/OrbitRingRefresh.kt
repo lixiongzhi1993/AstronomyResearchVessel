@@ -76,12 +76,17 @@ internal class OrbitRingRefreshGate(
         lockedPlanetName: String?,
         ringCount: Int,
         frameIndex: Long = NO_FRAME_INDEX,
+        nearestHostAu: Double = Double.POSITIVE_INFINITY,
     ): Boolean {
         val lockedChanged = drawnXAu == null || drawnLocked != lockedPlanetName
         val movedEnough =
             drawnXAu != null &&
                 eyeMovedAu(drawnXAu!!, drawnYAu, drawnZAu, cruise) >
-                max(MIN_MOVE_AU, toleranceFraction * cruise.distanceToStarAu())
+                minOf(
+                    max(MIN_MOVE_AU, toleranceFraction * cruise.distanceToStarAu()),
+                    // 驶近卫星时，用母行星距离约束投影误差。原先日距门槛会跨过整条小轨道。
+                    max(1e-9, toleranceFraction * nearestHostAu),
+                )
         // 两条都短路在相减之前：`NO_FRAME_INDEX` 参与相减会溢出
         val frameGapSatisfied =
             frameIndex == NO_FRAME_INDEX ||

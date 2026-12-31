@@ -1,5 +1,6 @@
 package com.spacetraveler.platform
 
+import com.spacetraveler.BuildConfig
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -19,14 +20,12 @@ import android.content.pm.PackageManager
  * 但它因此丢了 `FLAG_DEBUGGABLE`，诊断通道与 `OPEN_STAGE` 启动参数都会被关掉，
  * 于是**测不了**。
  *
- * 所以判据扩成两条：`FLAG_DEBUGGABLE` **或** manifest 里的
+ * 先检查构建开关，仅在明确允许诊断的 debug / perf 变体继续检查 `FLAG_DEBUGGABLE` **或** manifest 里的
  * `com.spacetraveler.diagnostics = true`。
  *
  * ## 那条 meta-data 只写在 `app/src/perf/AndroidManifest.xml`
  *
- * `main` / `release` 都不写：产品包里 `isEnabled` 仍严格等价于"可调试包"，
- * 调试入口不可能被误开。这与 `debug/AndroidManifest.xml` 只加 INTERNET 是同一种做法
- * —— 能力靠构建类型给，不靠运行时判断。
+ * 正式包即使使用网络浏览媒体，也不允许初始化诊断监听。
  */
 object DiagnosticsGate {
 
@@ -37,9 +36,10 @@ object DiagnosticsGate {
      * 当前进程要不要开诊断通道。
      *
      * @param context 任意应用上下文（用包管理器读自己的 meta-data）
-     * @return `true` = 可调试包，或诊断构建
+     * @return 当前构建允许诊断，且本包可调试或声明了诊断标识
      */
     fun isEnabled(context: Context): Boolean {
+        if (!BuildConfig.ENABLE_DIAGNOSTICS) return false
         if ((context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) return true
         // 读不到 meta-data 时按"关"处理：产品包里没有这条，异常路径也不该开调试入口。
         return runCatching {

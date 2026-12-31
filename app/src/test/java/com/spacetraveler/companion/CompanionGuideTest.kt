@@ -1,5 +1,6 @@
 package com.spacetraveler.companion
 
+import com.spacetraveler.tutorial.hudTopic
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
@@ -39,6 +40,43 @@ class CompanionGuideTest {
         for (body in listOf("别给我讲笑话", "你不要讲故事好吗", "我没让你调唱片进度", "他喜欢什么颜色", "别再讲笑话了")) {
             assertNull(body, guide.lookup(body))
         }
+    }
+
+    @Test fun discoveryHelpRecognizesReversedPhrasesAndPreservesNegativeAndActionGates() {
+        for ((body, id) in mapOf(
+            "怎么收起天体唱片" to "discreturn", "天体唱片该怎么收回去呀" to "discreturn",
+            "要怎么把唱片机收走呢" to "discdismiss", "怎么收起天体唱片机" to "discdismiss",
+            "星图怎么用" to "chartuse", "请问沉浸式星图该如何操作啊" to "chartuse",
+            "怎么用桌面沙盘" to "howsettingsitemx", "卫星的轨道是什么颜色" to "chartmoon",
+        )) {
+            assertEquals(id, guide.reply(body, true, true)?.id)
+            assertEquals(id, guide.reply(body, false, true)?.id)
+            assertEquals(CompanionCommand.Request.Ignore, CompanionCommand.route(body, true, true))
+        }
+        assertTrue(guide.lookup("怎么用桌面沙盘")!!.text.contains("停用"))
+        for (body in listOf("帮我收起天体唱片", "收起唱片机", "别讲星图怎么用", "他喜欢什么颜色")) {
+            assertNull(body, guide.lookup(body))
+        }
+    }
+
+    @Test fun hudGazeAndCornerQuestionsIdentifyTheSameFourPanels() {
+        val names = listOf("左上", "左下", "右上", "右下")
+        val slots = com.spacetraveler.hud.HudPanelSlot.entries
+        val expected = listOf("seeposition", "seeorbits", "seestatus", "seeitems")
+        for ((i, slot) in slots.withIndex()) {
+            val topic = slot.hudTopic
+            val answer = requireNotNull(guide.lookup(names[i] + "屏有什么用"))
+            assertEquals(expected[i], topic.answer)
+            assertEquals(topic.answer, answer.id)
+            assertTrue(answer.text.contains(names[i]))
+            assertEquals(listOf(0, 2, 1, 3)[i], topic.cell)
+            assertSame(topic, com.spacetraveler.tutorial.HudTopic.forKey(topic.lesson.clips.first()))
+            assertSame(topic, com.spacetraveler.tutorial.HudTopic.forKey(answer.id))
+        }
+        assertTrue(guide.lookup("为什么跳过航点")!!.text.contains("平板"))
+        assertTrue(guide.lookup("怎么用眼睛锁定行星")!!.text.contains("再点锁定"))
+        assertTrue(guide.lookup("在哪里看逃逸锥")!!.text.contains("导航球"))
+        assertFalse(rows.any { it.substringAfter('|').substringBefore('|').contains("辅助面板") })
     }
 
     @Test fun onboardingAnswersAreSeparateFromTheManualAndFromCommands() {

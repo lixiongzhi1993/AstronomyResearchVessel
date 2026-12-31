@@ -112,7 +112,7 @@ class CockpitAssemblyRig private constructor(
      * 放在这里而不是组合根：`HostBudgetRules` 锁着组合根的字段数，而这几样状态
      * 全部只服务座舱这一棵树，装配体本来就是它们的持有者。
      */
-    private val controls = CockpitControlDeck()
+    internal var controls = CockpitControlDeck()
 
     /** 上一帧写进去的杆位（只用于日志与 `status`，不参与计算）。 */
     private var lastLever: Float = Float.NaN
@@ -152,6 +152,24 @@ class CockpitAssemblyRig private constructor(
      * 抓握壳必须跟着滑架走，不能按"杆位应该是多少"再算一遍（两者会差一帧）。
      */
     fun throttleSlideOffsetLocalM(): Float = slide?.position?.z ?: 0f
+
+    /** 读取本帧写回模型的关节和底座，返回与抓握壳、控制器一致的房间局部坐标。 */
+    internal fun gripPositionM(throttle: Boolean): Vec3? {
+        val root = if (throttle) throttleRoot else stickRoot
+        val transform = root.components[TransformComponent::class.java] ?: return null
+        val origin = transform.position
+        val rotation = transform.quaternion
+        val motion = if (throttle) LeverShellMotion(slideOffsetM = throttleSlideOffsetLocalM())
+            else LeverShellMotion(pivotM = stickPivotLocalM(), tilt = stickLeverTiltLocal() ?: FlightQuat.IDENTITY)
+        var local = CockpitGrabEnvelope.gripLocalM(throttle, motion)
+        if (throttle) {
+            throttleModel?.components?.get(TransformComponent::class.java)?.position?.let {
+                local += Vec3(it.x, it.y, it.z)
+            }
+        }
+        return Vec3(origin.x, origin.y, origin.z) +
+            FlightQuat(rotation.x, rotation.y, rotation.z, rotation.w).normalized().rotate(local)
+    }
 
     /** 右托盘模型是否可用。 */
     val hasTrays: Boolean get() = trays != null

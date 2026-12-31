@@ -154,14 +154,13 @@ object SystemSkyFromCruise {
                 // （模长 = 卫星到恒星的距离 AU，同样由 `localToStage` 归一化）
                 val toStarLocal =
                     Vec3((-local.x).toFloat(), (-local.y).toFloat(), (-local.z).toFloat())
-                val (parentIndex, moonIndex) = moonDesignationIndices(system, moon)
                 bodyAt(
                     localPositionAu = local,
                     shipLocalAu = shipLocal,
                     radiusAu = moon.radiusEarth / EARTH_RADII_PER_AU,
                     kind = SkyBodyKind.PLANET,
                     // 坐标段同样用系统方向（理由同行星）。
-                    label = VirtualDesignation.moonNameOf(system, moon, parentIndex, moonIndex, starForward),
+                    label = VirtualDesignation.moonNameOf(system, moon, starForward),
                     starForward = starForward,
                     basis = basis,
                     temperatureK = null,
@@ -178,19 +177,8 @@ object SystemSkyFromCruise {
         // 一律按 impostor 光点画 —— 这正是"伴生星"该有的样子。
         val companions =
             system.companions.mapIndexed { index, companion ->
-                // 与行星同一套"均匀扇格 + 抖动"的方位角：两颗伴星的方位差 ≥ 一半扇格，
-                // 不会出现"中子星与白矮星同一条视线"（BUG-0129 的成因是名称哈希取值）。
-                val azimuthRad =
-                    bodyAzimuthRadians(system.id, index, system.companions.size)
-                val a = companion.semiMajorAxisAu
-                val local =
-                    DoubleVec3(
-                        a * cos(azimuthRad),
-                        0.0,
-                        a * sin(azimuthRad),
-                    )
                 bodyAt(
-                    localPositionAu = local,
+                    localPositionAu = companionCenterLocalAuDouble(system, index),
                     shipLocalAu = shipLocal,
                     radiusAu = companion.radiusSolar * PlanetModel.SUN_RADIUS_IN_AU,
                     kind = centerKindToSkyBodyKind(companion.kind),
@@ -205,29 +193,6 @@ object SystemSkyFromCruise {
                 )
             }
         return listOf(star) + planets + moons + companions
-    }
-
-    /**
-     * 卫星在虚拟名字里的两个序号：母行星序号（决定 `-b` 那一段）与同母行星下的卫星序号（罗马数字）。
-     *
-     * ## 为什么不用"已画出的卫星"计数
-     *
-     * [moonsWithCentersLocalAu] 会跳过母行星找不到的卫星。若拿循环下标当序号，
-     * 一旦有一颗被跳过，它后面所有卫星的罗马数字都往前挤一位（月球变成 "II"）。
-     * 这里改为从 [PlanetarySystem.moons] 的原顺序里数，与"天空里画了几颗"无关。
-     *
-     * @param system 行星系
-     * @param moon 要取序号的卫星（必须是 `system.moons` 里的同一个实例）
-     * @return `母行星序号 to 卫星序号`；母行星缺失时返回 `(-1, 0)`
-     */
-    private fun moonDesignationIndices(system: PlanetarySystem, moon: Moon): Pair<Int, Int> {
-        val parentIndex = system.planets.indexOfFirst { it.name == moon.parentName }
-        var moonIndex = 0
-        for (candidate in system.moons) {
-            if (candidate === moon) break
-            if (candidate.parentName == moon.parentName) moonIndex++
-        }
-        return parentIndex to moonIndex
     }
 
     private fun bodyAt(
@@ -275,7 +240,7 @@ object SystemSkyFromCruise {
                 }
                 // 卫星按"岩石行星 + 无大气"上色：月球是灰的，不该借用母行星的蓝色 tint
                 moon != null -> {
-                    val tint = SystemSkyLayout.tintOf(PlanetKind.TERRESTRIAL, moon.equilibriumTemperatureK)
+                    val tint = SystemSkyLayout.tintOf(moon)
                     val brightness =
                         (PLANET_BRIGHTNESS_BASE + PLANET_BRIGHTNESS_PER_ALBEDO * moon.albedo.toFloat())
                             .coerceIn(0f, 1f)
@@ -299,7 +264,7 @@ object SystemSkyFromCruise {
             discSkin =
                 when {
                     planet != null -> BodyDiscSkinRules.of(planet)
-                    moon != null -> BodyDiscSkinRules.ofMoon()
+                    moon != null -> BodyDiscSkinRules.ofMoon(moon)
                     else -> BodyDiscSkin.GENERIC
                 },
         )
@@ -581,21 +546,16 @@ object SystemSkyFromCruise {
     fun companionAzimuthRadians(systemId: String, index: Int, count: Int): Double =
         bodyAzimuthRadians(systemId, index, count)
 
-    /**
-     * 伴生致密天体在系内局部坐标的中心位置（AU，**双精度**；黄道面 y=0）。
-     *
-     * 与 [companionAzimuthRadians] 同一套方位角，供将来近域逼停 / 轨道线复用；
-     * 渲染侧（[bodiesOf]）用的是它的 Float 投影（伴生天体只作光点，误差无碍）。
-     *
-     * @param system 行星系
-     * @return 与 [PlanetarySystem.companions] 等长的双精度局部位置列表
-     */
+    /** 伴星的系内局部中心（AU）。天球投影、测距和法线都按稳定的伴星下标计算。 */
+    fun companionCenterLocalAuDouble(system: PlanetarySystem, index: Int): DoubleVec3 {
+        val azimuth = companionAzimuthRadians(system.id, index, system.companions.size)
+        val radius = system.companions[index].semiMajorAxisAu
+        return DoubleVec3(radius * cos(azimuth), 0.0, radius * sin(azimuth))
+    }
+
+    /** 按 [PlanetarySystem.companions] 的次序返回伴星局部中心（AU）。 */
     fun companionCentersLocalAuDouble(system: PlanetarySystem): List<DoubleVec3> =
-        system.companions.mapIndexed { index, companion ->
-            val azimuthRad = companionAzimuthRadians(system.id, index, system.companions.size)
-            val a = companion.semiMajorAxisAu
-            DoubleVec3(a * cos(azimuthRad), 0.0, a * sin(azimuthRad))
-        }
+        system.companions.indices.map { companionCenterLocalAuDouble(system, it) }
 
     /**
      * 行星在系内黄道面上的**方位角**（弧度，从局部 +X 量向 +Z）。

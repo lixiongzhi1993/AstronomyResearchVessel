@@ -343,6 +343,32 @@ fun stableStarDustBounds(streaks: List<StarDustStreak>): BoundingBox {
 }
 
 /**
+ * 连续飞行时，粒子反复跨过 0.5 m 的网格边界。只要上次提交的盒子仍完整覆盖
+ * 本帧所需的盒子，就可以原地写顶点。任一面多包超过三格时也重装，避免从
+ * 整墙窗缩到小窗后一直保留过大的剔除范围。扩展基于本帧需求，不逐帧累加。
+ */
+internal fun starDustUploadBounds(required: BoundingBox, installed: BoundingBox?): BoundingBox {
+    val center = required.center
+    val half = required.halfExtent
+    if (installed != null) {
+        val oldCenter = installed.center
+        val oldHalf = installed.halfExtent
+        fun covers(delta: Float, extra: Float): Boolean {
+            val offset = kotlin.math.abs(delta)
+            return extra >= offset && extra + offset <= 3f * BOUNDS_QUANTUM_M
+        }
+        if (covers(center.x - oldCenter.x, oldHalf.x - half.x) &&
+            covers(center.y - oldCenter.y, oldHalf.y - half.y) &&
+            covers(center.z - oldCenter.z, oldHalf.z - half.z)
+        ) return installed
+    }
+    return BoundingBox(
+        center,
+        Vector3(half.x + BOUNDS_QUANTUM_M, half.y + BOUNDS_QUANTUM_M, half.z + BOUNDS_QUANTUM_M),
+    )
+}
+
+/**
  * 包围盒量化步长（米）。
  *
  * 0.5 m 的选法：星尘网格在 10 m 天球半径上（最远光条约 8.5 m），0.5 m ≈ 5%，

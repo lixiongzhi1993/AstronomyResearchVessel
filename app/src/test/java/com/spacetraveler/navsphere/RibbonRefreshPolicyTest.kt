@@ -220,6 +220,15 @@ class RibbonRefreshPolicyTest {
     // ---- 光点：方位随船位更新（2026-12-14 需求 1 的第二个根因）----
 
     /** 按极角造一个锁定目标（天球方向；方位恒 0，只看极角这一个自由度）。 */
+    @Test
+    fun sameIdentityAcrossArrivalDoesNotResurrectStaleGeometry() {
+        val key = navTargetDotBake(listOf(markerAtPolar(10f)))
+        assertEquals(true, key.matchesSky(listOf(markerAtPolar(10f)), null))
+        assertEquals(true, key.matchesSky(listOf(markerAtPolar(11.5f)), null))
+        assertEquals(false, key.matchesSky(listOf(markerAtPolar(126.34f)), null))
+        assertEquals(false, key.matchesSky(emptyList(), null))
+    }
+
     private fun markerAtPolar(polarDegrees: Float): NavTargetMarker {
         val polar = Math.toRadians(polarDegrees.toDouble()).toFloat()
         return NavTargetMarker(

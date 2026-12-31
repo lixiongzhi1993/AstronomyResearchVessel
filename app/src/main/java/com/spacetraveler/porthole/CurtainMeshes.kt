@@ -56,13 +56,18 @@ internal class CurtainMeshes(front: CurtainMesh, val rear: CurtainMesh) {
             }
         }
 
-        /** 工作线程只读不可变外观和相位，不读取姿态或实体。 */
-        fun write(back: CurtainMeshes?, tuning: WarpRedshiftCurtain.Tuning, phase: Float): CurtainMeshes {
+        /** 相位和淡入量属于同一张快照。两个半球共同发布，线程不读取姿态或实体。 */
+        fun write(
+            back: CurtainMeshes?,
+            tuning: WarpRedshiftCurtain.Tuning,
+            phase: Float,
+            fade: Float,
+        ): CurtainMeshes {
             Trace.beginSection("ST/prepare/Curtain")
             val start = System.nanoTime()
             try {
-                val f = WarpRedshiftCurtain.buildHalfGeometry(tuning, phase, 1f, false)
-                val r = WarpRedshiftCurtain.buildHalfGeometry(tuning, phase, 1f, true)
+                val f = WarpRedshiftCurtain.buildHalfGeometry(tuning, phase, fade, false)
+                val r = WarpRedshiftCurtain.buildHalfGeometry(tuning, phase, fade, true)
                 val target = back ?: run {
                     val first = create(f)
                     try {
@@ -73,8 +78,9 @@ internal class CurtainMeshes(front: CurtainMesh, val rear: CurtainMesh) {
                     }
                 }
                 try {
-                    check(target.front.stream.curtain(f) && target.front.stream.ready)
-                    check(target.rear.stream.curtain(r) && target.rear.stream.ready)
+                    // 增量写失败时，完整网格也在离屏工作线程更新。禁止因一次写入超时改为逐帧同步上传。
+                    check(target.front.stream.curtain(f))
+                    check(target.rear.stream.curtain(r))
                     return target
                 } catch (error: Throwable) {
                     if (back == null) target.release()

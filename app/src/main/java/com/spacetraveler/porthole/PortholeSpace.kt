@@ -69,7 +69,6 @@ import com.spacetraveler.surface.cloud.SurfaceSkyDomeParams
 import com.spacetraveler.surface.EarthSkinSuitability
 import com.spacetraveler.surface.EscapeConeGuide
 import com.spacetraveler.surface.GazeConeLod
-import com.spacetraveler.surface.GazeConeMembership
 import com.spacetraveler.planet.PlanetSurfaceKind
 import com.spacetraveler.surface.RingProxy
 import com.spacetraveler.surface.SphereProxy
@@ -141,7 +140,7 @@ import com.spacetraveler.universe.CenterBodySurfaceStyle
 import com.spacetraveler.universe.DeepSkyCatalog
 import com.spacetraveler.universe.adapter.EarthDiscRefresher
 import com.spacetraveler.universe.adapter.DiscCloudInput
-import com.spacetraveler.universe.adapter.ORBIT_LINE_HALF_WIDTH_DEG
+import com.spacetraveler.universe.adapter.orbitRingStyleOf
 import com.spacetraveler.universe.adapter.ORBIT_LINE_LOCKED_HALF_WIDTH_DEG
 import com.spacetraveler.universe.adapter.ORBIT_RING_GROUP_COUNT
 import com.spacetraveler.universe.adapter.OrbitRingPath
@@ -179,7 +178,7 @@ import com.spacetraveler.universe.adapter.cachedBodyDiscAtlasOrNull
 import com.spacetraveler.universe.adapter.createBodyImpostorMesh
 import com.spacetraveler.universe.adapter.createBodyImpostorMeshModel
 import com.spacetraveler.universe.adapter.createPlaceholderBodyDiscAtlas
-import com.spacetraveler.universe.adapter.createClosedSkyLineMeshModel
+import com.spacetraveler.universe.adapter.closedSkyLinePaths
 import com.spacetraveler.universe.adapter.createCloudDomeEntity
 import com.spacetraveler.universe.adapter.createCloudPuffEntity
 import com.spacetraveler.universe.adapter.createDeepSkyMesh
@@ -698,11 +697,11 @@ class PortholeSpace internal constructor(
     /** 天体世界视界线网格；轴向变化 > 0.15° 或角半径变化 > 0.05° 时才重建。 */
     private var worldHorizonMesh: MeshResource? = null
 
-    /** 上一帧画出的世界视界线轴向（船 → 天体球心，天球坐标）。 */
-    private var worldHorizonAxis: Vec3? = null
+    private val horizonUpdates = HorizonRingUpdates()
 
-    /** 上一帧画出的世界视界线角半径（度）。 */
-    private var worldHorizonHalfAngleDeg: Float = -1f
+    /** 视界圈随飞船移动。后台只接收世界坐标快照，不能修改当前展示的网格。 */
+    private data class HorizonSample(val axis: Vec3, val angleDeg: Float, val radiusM: Float)
+    private val horizonSlot = SceneMeshSlot<HorizonSample>("Horizon")
 
     /** 上一帧的圈内 / 圈外状态（锥内画亮）。 */
     private var escapeRingAligned: Boolean? = null
@@ -874,15 +873,7 @@ class PortholeSpace internal constructor(
      */
     private var surfaceTextureBodyLabel: String? = null
 
-    /**
-     * 上一次记录的「天球圆面没接管」原因**类别**（key = 天体 label，value = 括号前的类别键）。
-     *
-     * 存在的理由：外部视角下"窗外没有行星"有两种完全不同的原因 —— **框不进窗**
-     * 与**该画但没画**（参数不可用 / 别的带已接管 / 世界根未建）。两者在截图上都是星空，
-     * 只能靠这条读数区分。只在**类别**变化时打一行，60 Hz 下不刷屏
-     * （存整条原因串会让逐帧变的夹角值把去重顶掉，见 [logDiscSkip] / BUG-0183）。
-     */
-    private val discSkipReasons = HashMap<String, String>()
+    private val discSkips = DiscSkipLog()
 
     /**
      * 每个天体的圆面**建件时用的是哪一版皮肤图集**（`BodySkinAtlasTextures.versionOf`）。
@@ -892,25 +883,6 @@ class PortholeSpace internal constructor(
      */
     private val skyDiscSkinVersions = HashMap<String, Int>()
     private val discOwners = HashMap<String, String>()
-
-    /**
-     * 记一次「圆面没接管」的原因（同一天体、同一**类别**只打一次日志）。
-     *
-     * 去重键用 [discSkipLogCategory]（括号前的类别），**不是**整条原因串：
-     * 原因里带着「最近窗法线夹角=47.0° 天体半角=0.03°」这种逐帧变的量，按整串比等于没去重 ——
-     * 2026-11-23 实测 T1 接近段每帧一条（5 s 内 537 行），把「圆面已接管」那一行顶出了
-     * logcat 环缓冲，取证时只能看到"未接管"看不到"接管过"（BUG-0183，与 BUG-0179 / BUG-0128 同类）。
-     *
-     * 换类别（锥外 → 角径过小 → T2 接管）时照旧各打一行，读数不会因此变哑。
-     *
-     * @param label 天体 label（与 [SkyBody.label] 同一套 key）
-     * @param reason 一句话原因，取值来自 [updatePlanetSphereProxies] 的几个出口
-     */
-    private inline fun logDiscSkip(label: String, reason: String, detail: () -> String = { "" }) {
-        val category = discSkipLogCategory(reason)
-        if (discSkipReasons.put(label, category) == category) return
-        Log.i(TAG_PORTHOLE_SPACE, "SURFACE-DISC: 未接管 天体=$label 原因=$reason${detail()}")
-    }
 
     /**
      * `showSurfaceView` 被调用过多少次（= 帧序号，只增不减）。
@@ -1144,7 +1116,10 @@ class PortholeSpace internal constructor(
      * 只有 [updatePlanetSphereProxies] 读写；行星离开 T1 或本层时由那里丢弃，
      * 所以不存在"跨系统继承上一次的锥内状态"。
      */
-    private val gazeMemberships = HashMap<String, GazeConeMembership>()
+    private val proxyWindowGaze = ProxyWindowGaze()
+
+    /** 全部舷窗共用当前行星系的标识下标。 */
+    private val proxyBodyIndex = ProxyBodyIndex()
 
     /**
      * 上一次"哪些 窗 × 行星 在注视锥内"的集合（同上 key 格式）。
@@ -1749,7 +1724,20 @@ class PortholeSpace internal constructor(
     private var starBody: SkyBody? = null
 
     internal val arrivalRing = ArrivalRingPreload(earthDiscUploadExecutor)
-    internal val skyLens = SkyLensRig(earthDiscUploadExecutor)
+    internal val skyLens = SkyLensRig(earthDiscUploadExecutor) { source, previous, next ->
+        val entities = worldRigs.mapNotNull { rig ->
+            when {
+                source === skySphereMesh -> rig.sphere
+                source === sharedStarPointMesh -> rig.starPoints
+                source === sharedStarHaloMesh -> rig.starHalos
+                source === sharedStarPointLightMesh -> rig.lightStarPoints
+                source === sharedProceduralStarMesh -> rig.proceduralStarPoints
+                source === sharedDeepSkyMesh -> rig.deepSky
+                else -> null
+            }
+        }
+        com.spacetraveler.platform.bindSceneMesh(entities, previous, next)
+    }
 
     /** 星体表面扰动的种子；同一个种子始终给出同一个表面（便于 A/B 对比截图）。 */
     private var starSeed: Long = STAR_DEFAULT_SEED
@@ -2116,7 +2104,7 @@ class PortholeSpace internal constructor(
             state.escape?.let { setEntityVisible(it, escapeRingAxis != null) }
             // 世界视界线同样是"按事件刷新"的图层，新窗晚于它出现时必须补挂
             attachWorldHorizonRingIfReady(rig)
-            state.horizon?.let { setEntityVisible(it, worldHorizonAxis != null) }
+            state.horizon?.let { setEntityVisible(it, horizonUpdates.axis != null) }
             val tailCreateMs = (System.nanoTime() - dustStartNanos) / NANOS_PER_MILLISECOND
 
             Log.i(
@@ -2201,7 +2189,7 @@ class PortholeSpace internal constructor(
                 spec = StarfieldSpec(radiusM = skyRadiusM),
                 center = Vector3.ZERO, // 天球根自己已经摆在球心
                 material = skyMaterial,
-                mesh = perfTrace("ST/windowSphere") { sharedSkySphereMesh() },
+                mesh = perfTrace("ST/windowSphere") { sharedSkySphereMesh()?.let(skyLens::displayed) },
             )
         skyAnchor.addChild(skyEntity)
 
@@ -2704,14 +2692,15 @@ class PortholeSpace internal constructor(
         poleAxisSky: Vec3 = Vec3.UP,
         diskOrientation: FlightQuat = FlightQuat.IDENTITY,
     ): Boolean {
+        val previousStars = galaxyBand.starsToSky
         if (!galaxyBand.update(yawRadians, poleAxisSky, diskOrientation)) return false
         // 单独更新带和程序星点，避免为每次偏航再走一次全场景更新。
         val rotation = groundSkyRotation ?: skyRotation ?: return true
         val sphere = (rotation * galaxyBand.bandToSky).toSdkQuat()
-        val stars = (rotation * galaxyBand.starsToSky).toSdkQuat()
+        val stars = if (previousStars == galaxyBand.starsToSky) null else (rotation * galaxyBand.starsToSky).toSdkQuat()
         worldRigs.forEach { rig ->
             applyRotation(rig.sphere, sphere)
-            rig.proceduralStarPoints?.let { applyRotation(it, stars) }
+            if (stars != null) rig.proceduralStarPoints?.let { applyRotation(it, stars) }
         }
         return true
     }
@@ -3278,8 +3267,8 @@ class PortholeSpace internal constructor(
         return true
     }
 
-    val curtainStreamsReady: Boolean
-        get() = redshiftCurtainFront?.stream?.ready == true && redshiftCurtainRear?.stream?.ready == true
+    val curtainPairVisible: Boolean
+        get() = redshiftCurtainFront?.visible == true && redshiftCurtainRear?.visible == true
 
     /**
      * 只更新红移遮罩的**朝向**（不重建网格，两片一起写）。
@@ -3523,7 +3512,10 @@ class PortholeSpace internal constructor(
         proceduralStarGalaxyId = galaxyId
         // 无论开关还是换星系，旧内容都得先下架：网格按星系内容烘，不能复用
         detachProceduralStarPoints()
-        sharedProceduralStarMesh?.let { closeQuietly(it, "程序化星点网格") }
+        sharedProceduralStarMesh?.let {
+            skyLens.forget(it)
+            closeQuietly(it, "程序化星点网格")
+        }
         sharedProceduralStarMesh = null
         skyPreload.clear(SharedSkyLayer.PROCEDURAL_STARS)
         requestedSharedLayers.remove(SharedSkyLayer.PROCEDURAL_STARS)
@@ -4275,10 +4267,14 @@ class PortholeSpace internal constructor(
         // 所以不能拿天球根量，见 windowPlaneDistanceM）
         val windowPlaneM = windowPlaneDistanceM()
         val ship = cruise.positionAu()
-        // 注视锥（ADR-0012）：本帧"在锥内"的 `行星@窗` 集合，用于变化沿日志
-        val gazeInside = HashSet<String>()
-        // 本帧所有达到 T1 的 `行星@窗`：成员资格表只保留它们，其余的一律丢弃
-        val gazeCandidates = HashSet<String>()
+        val gaze = proxyWindowGaze.Frame(
+            eyeWorldM.toDoubleVec3(),
+            effectiveSkyRotation ?: FlightQuat.IDENTITY,
+            skyRigs.map { it.viewport },
+        )
+        proxyBodyIndex.prepare(planetBodies)
+        // 所有窗、行星和卫星使用同一帧的停留判定时间。
+        val gazeSeconds = System.nanoTime() * NANOS_TO_SECONDS
         // 行星与卫星走**同一条**代理链：两者都是"窗外一颗会长大的球"，
         // 差别只在 label / 中心 / 半径 / 视觉档 / 种子（见 `proxyBodiesOf`）。
         proxyCache.sources.forEach { source ->
@@ -4286,7 +4282,7 @@ class PortholeSpace internal constructor(
             // `source.label` 是生产者的 `Planet.name` / `Moon.name`，而 `planetBodies` 的
             // `label` 是显示名 —— 只比 `label` 时生成行星系里永远匹配不到 ⇒ 行星永远升不到
             // T1 球面代理（BUG-0180）。判据与理由见 [proxyBodyClaimOf]。
-            val sky = proxyBodyClaimOf(planetBodies, source.label) ?: return@forEach
+            val sky = proxyBodyIndex.find(planetBodies, source.label) ?: return@forEach
             // T2 窗面贴图正在画这颗天体：不要再建 / 显示 3D 代理。
             // 但仍要把 label 记进 `active`，否则调用方会把它当成"没代理"退回 impostor 贴片，
             // 于是窗里同时出现"贴图地表 + 远处一颗贴片太阳"。
@@ -4294,7 +4290,7 @@ class PortholeSpace internal constructor(
             // T3 真几何地形同理：地形块接管这颗天体时，代理球会被壳深钳到离眼约 5 m
             // （见 [terrainOwnedBodyLabel] 的算术），必须一并跳过。
             if (sky.label == surfaceViewBodyLabel || sky.label == terrainOwnedBodyLabel) {
-                logDiscSkip(
+                discSkips.log(
                     sky.label,
                     if (sky.label == terrainOwnedBodyLabel) "T3 地形接管" else "T2 窗面接管",
                 )
@@ -4312,17 +4308,13 @@ class PortholeSpace internal constructor(
             // 半角下限**不是** T0→T1 边界：圆面（ADR-0026 Phase B）覆盖 T0 与 T1 两段，
             // 判据在算出摆位之后（`MIN_DISC_HALF_ANGLE_DEG`），这里只保留注视锥过滤。
             // ---- 注视锥过滤（逐窗）：锥外的那扇窗不建 / 不显示代理 ----
-            // 锥轴是**该窗朝外的法线**（不是船头）：见 isPlanetInsideWindowGazeCone 的注释。
-            val rigsSeeing = skyRigs.indices.filter { rigIndex ->
-                isPlanetInsideWindowGazeCone(rigIndex, sky)
-            }
-            rigsSeeing.forEach { gazeCandidates += gazeKey(sky.label, it) }
+            val rigsSeeing = gaze.windowsSeeing(sky, gazeSeconds)
             val preparing = rigsSeeing.isEmpty()
             if (preparing) {
                 if (DebugSwitches.bodySkinAtlas && (sky.physicalHalfAngleDegrees ?: 0f) >= 5f) {
                     proxyCache.warmNearby(source.label)
                 }
-                logDiscSkip(sky.label, "注视锥外") {
+                discSkips.log(sky.label, "注视锥外") {
                     "（最近窗法线夹角=${"%.1f".format(minWindowNormalAngleDeg(sky))}°" +
                         " 天体半角=${"%.2f".format(sky.halfAngleDegrees)}°）"
                 }
@@ -4336,9 +4328,16 @@ class PortholeSpace internal constructor(
                 val assets = appearanceAssets ?: return@forEach
                 if (!assets.preparing(assets.globalFile(source.body) ?: return@forEach)) return@forEach
             }
-            gazeInside += rigsSeeing.map { gazeKey(sky.label, it) }
             // 圆面的**像素足迹**要用"这一扇窗"的几何：窗半宽与眼到窗面距离。
             // 取第一扇看得见它的窗即可 —— 足迹只参与带限，不改变几何。
+            // 视窗仍覆盖圆面时，余光降预算只减细节，保持球面材质和轮廓。
+            val requestedSphere = plannedTierOf(sky)?.let {
+                it.ordinal >= RenderTier.LOW.ordinal || sky.halfAngleDegrees >= SPHERE_STAR_MIN_HALF_ANGLE_DEG
+            } == true
+            if (SKY_DISC_PLANETS_ENABLED && skipProxyPlacement(sky.halfAngleDegrees, requestedSphere, preparing)) {
+                discSkips.tiny(sky)
+                return@forEach
+            }
             val discViewport = rigsSeeing.firstNotNullOfOrNull { skyRigs.getOrNull(it)?.viewport }
             val center = source.centerAu
             // 最低带半径：气巨 / 冰巨取**云顶**（参考壳 × 1.02），岩质取固体半径。
@@ -4407,12 +4406,8 @@ class PortholeSpace internal constructor(
             val physicalHalf = sky.physicalHalfAngleDegrees?.toDouble() ?: placement.physicalHalfAngleDegrees
             val smoothDisc = !SmoothLanding.GENERATE_WORLD && physicalHalf >= SurfaceBandSpec.T0_T1_BOUNDARY_DEG
             val discPlacement = if (smoothDisc) placement.discPlacement(physicalHalf) else placement
-            val wantsLowSphere = !smoothDisc &&
-                plannedTierOf(sky)?.let {
-                    // 视窗仍覆盖圆面时，余光降预算只减细节，保持球面材质和轮廓。
-                    it.ordinal >= RenderTier.LOW.ordinal || sky.halfAngleDegrees >= SPHERE_STAR_MIN_HALF_ANGLE_DEG
-                } == true
-            // 真机策略禁用或预热尚未完成时，避免每帧构造再销毁一个注定无法显示的圆面。
+            val wantsLowSphere = !smoothDisc && requestedSphere
+
             val discEligible = !preparing && SKY_DISC_PLANETS_ENABLED && !wantsLowSphere &&
                 sky.halfAngleDegrees >= MIN_DISC_HALF_ANGLE_DEG
             val discReady = discEligible && PlanetSurfaceShaderSurface.warmInBackground()
@@ -4434,17 +4429,15 @@ class PortholeSpace internal constructor(
                 // 三种原因分开写：角径过小（设计如此）/ 开关关掉 / 本该画却参数不合法。
                 // 混成一句"参数不可用"时，读数里 `半角=0.00°` 会被误当成配置错误（2026-11-21 排查时踩过）。
                 when {
-                    wantsLowSphere -> logDiscSkip(sky.label, "分级计划要求低模球") {
+                    wantsLowSphere -> discSkips.log(sky.label, "分级计划要求低模球") {
                         "（半角=${"%.2f".format(sky.halfAngleDegrees)}°）"
                     }
-                    !SKY_DISC_PLANETS_ENABLED -> logDiscSkip(sky.label, "开关关闭") {
+                    !SKY_DISC_PLANETS_ENABLED -> discSkips.log(sky.label, "开关关闭") {
                         "（天体半角=${"%.2f".format(sky.halfAngleDegrees)}°）"
                     }
-                    sky.halfAngleDegrees < MIN_DISC_HALF_ANGLE_DEG -> logDiscSkip(sky.label, "角径过小") {
-                        "（半角=${"%.2f".format(sky.halfAngleDegrees)}° < ${MIN_DISC_HALF_ANGLE_DEG}°，该由 impostor 画）"
-                    }
-                    !discReady -> logDiscSkip(sky.label, "着色器未就绪或平台策略禁用")
-                    else -> logDiscSkip(sky.label, "参数不可用") {
+                    sky.halfAngleDegrees < MIN_DISC_HALF_ANGLE_DEG -> discSkips.tiny(sky)
+                    !discReady -> discSkips.log(sky.label, "着色器未就绪或平台策略禁用")
+                    else -> discSkips.log(sky.label, "参数不可用") {
                         "（半角=${"%.2f".format(sky.halfAngleDegrees)}° 开关=$SKY_DISC_PLANETS_ENABLED）"
                     }
                 }
@@ -4755,6 +4748,7 @@ class PortholeSpace internal constructor(
         }
         // 注视锥变化沿日志：只在"哪些 窗 × 行星 在锥内"变化时打一行（稳态不刷屏）。
         // 模拟器截不到空间层（KB C20），这是唯一能证明"转向真的改了代理集合"的判据。
+        val gazeInside = gaze.finish()
         if (gazeInside != lastGazeInsideLabels) {
             lastGazeInsideLabels = gazeInside
             Log.i(
@@ -4770,9 +4764,6 @@ class PortholeSpace internal constructor(
                     }}",
             )
         }
-        // 已被清出 T1 / 离开本层的行星不再保留成员资格：下一次进锥必须从"锥外"重新开始，
-        // 否则会继承上一轮的停留计时（表现为"刚进带就立刻闪掉"）
-        gazeMemberships.keys.retainAll(gazeCandidates)
 
         // 集合变化时打一行：阶段 V 的日志判据（模拟器截不到空间层，KB C20）
         if (active != lastActivePlanetProxyLabels) {
@@ -4796,33 +4787,9 @@ class PortholeSpace internal constructor(
     }
 
     /**
-     * 这颗行星是否落在**第 [rigIndex] 扇窗的注视锥**内（带回滞 + 最短停留）。
-     *
-     * 按眼位和实际窗孔判断。缺失窗面数据时允许升格。
-     *
-     * @param rigIndex [skyRigs] 的下标（就是"第几扇窗"）
-     * @param sky 本帧的天体（方向在天球坐标）
-     * @return true = 这扇窗可以升格 / 保持代理；false = 保持 impostor
-     */
-    private fun isPlanetInsideWindowGazeCone(rigIndex: Int, sky: SkyBody): Boolean {
-        val viewport = skyRigs.getOrNull(rigIndex)?.viewport ?: return true
-        val skyToStage = effectiveSkyRotation ?: FlightQuat.IDENTITY
-        val stageDirection = SkyFrameGeometry.stageDirection(sky.direction, skyToStage)
-        val membership = gazeMemberships.getOrPut(gazeKey(sky.label, rigIndex)) {
-            GazeConeMembership(Math.toRadians(GazeConeLod.WINDOW_MARGIN_DEG))
-        }
-        val angle = GazeConeLod.outsideWindowRad(eyeWorldM.toDoubleVec3(), viewport, stageDirection.toDoubleVec3())
-        val bodyHalfAngleRad = Math.toRadians(sky.halfAngleDegrees.toDouble())
-        return membership.update(angle, bodyHalfAngleRad, System.nanoTime() * NANOS_TO_SECONDS)
-    }
-
-    /** 注视锥成员资格的 key：`行星 label@窗序号`（两个维度都必须进 key，否则多窗会互相覆盖）。 */
-    private fun gazeKey(label: String, rigIndex: Int): String = "$label@$rigIndex"
-
-    /**
      * 这颗天体的中心方向离**最近的窗法线**还差多少度（取所有窗里最小的那个）。
      *
-     * 只给 [logDiscSkip] 的"锥外"归因用：锥外有两种完全不同的成因 ——
+     * 只给 [DiscSkipLog.log] 的"锥外"归因用：锥外有两种完全不同的成因 ——
      * 天体在窗外侧但偏得太多（框不进窗），或这扇窗根本没朝那边（摆位问题）。
      * 读数里带上这个角就能区分，不用靠截图猜。
      *
@@ -5061,7 +5028,7 @@ class PortholeSpace internal constructor(
     ): PlanetSurfaceShaderSurface? {
         val rig = worldRigs.firstOrNull()
         if (rig == null) {
-            logDiscSkip(label, "宇宙世界根未建")
+            discSkips.log(label, "宇宙世界根未建")
             return null
         }
         // 建过又塌了（世界重建 / 资源池拒绝）：当没有，按新建处理
@@ -5153,7 +5120,7 @@ class PortholeSpace internal constructor(
         }.isSuccess
         if (!ready) {
             runCatching { created.close() }
-            logDiscSkip(label, if (compatible == null) "圆面建件失败，保留球面代理" else "圆面换版失败，保留原圆面")
+            discSkips.log(label, if (compatible == null) "圆面建件失败，保留球面代理" else "圆面换版失败，保留原圆面")
             return compatible
         }
         rig.planetDiscs[label] = created
@@ -5162,7 +5129,7 @@ class PortholeSpace internal constructor(
         compatible?.let { runCatching { it.close() } }
         if (hd != null) Log.i(TAG_PORTHOLE_SPACE, "HD4K bound $label seed=${saved ?: body.seed} cap=${patch != null}")
         // 接管成功后清掉"未接管"的原因记录：下一次真的退回时还要能看见那一行
-        discSkipReasons.remove(label)
+        discSkips.remove(label)
         Log.i(
             TAG_PORTHOLE_SPACE,
             "SURFACE-DISC: 圆面已接管 天体=$label 着色器=${if (materialPath.endsWith("LiteMaterial")) "Lite" else "Full"}" +
@@ -5347,6 +5314,8 @@ class PortholeSpace internal constructor(
 
     /** 摘掉所有行星球面代理实体（不关网格缓存，下一次进 T1 还要用）。 */
     private fun clearPlanetSphereProxies() {
+        proxyWindowGaze.clear()
+        proxyBodyIndex.clear()
         proxyPreparation.clear()
         worldRigs.forEach { rig ->
             rig.planetProxies.values.forEach { entity ->
@@ -5380,7 +5349,7 @@ class PortholeSpace internal constructor(
         // 斜坡状态跟着实体一起丢弃：新实体由 `ensurePlanetProxyEntity` 从 0 起淡入
         planetProxyFades.clear()
         // "未接管"的原因也一起丢弃：换天体 / 换房间后要能重新打第一行
-        discSkipReasons.clear()
+        discSkips.clear()
     }
 
     /**
@@ -7182,7 +7151,8 @@ class PortholeSpace internal constructor(
         starSurfaceTexture =
             runCatching {
                     persistSharedResource(
-                        createStarSurfaceTexture(PLACEHOLDER_TEXTURE_SIZE_PX, surface.appearance),
+                        (if (bakeCorona) null else arrivalRing.takeShadow(starSeed))
+                            ?: createStarSurfaceTexture(PLACEHOLDER_TEXTURE_SIZE_PX, surface.appearance),
                         "圆面贴图（占位）",
                     )
                 }
@@ -7565,7 +7535,7 @@ class PortholeSpace internal constructor(
                     back
                 }
             }, { it == deepSkyBrightnessScale }) { scale, next ->
-                com.spacetraveler.platform.bindSceneMesh(worldRigs.mapNotNull { it.deepSky }, active, next)
+                com.spacetraveler.platform.bindSceneMesh(worldRigs.mapNotNull { it.deepSky }, skyLens.displayed(active), next)
                 // 旧网格即将作为备用。使尚未回到主线程的透镜结果失效，避免写入备用网格。
                 skyLens.forget(active)
                 sharedDeepSkyMesh = next
@@ -7574,7 +7544,7 @@ class PortholeSpace internal constructor(
         }
         skyLens.update(
             skyBodies.firstOrNull(), skySphereMesh, sharedStarPointMesh, sharedStarHaloMesh,
-            sharedStarPointLightMesh, sharedProceduralStarMesh, sharedDeepSkyMesh,
+            sharedStarPointLightMesh, sharedProceduralStarMesh, sharedDeepSkyMesh, galaxyBand,
         )
     }
 
@@ -7823,7 +7793,8 @@ class PortholeSpace internal constructor(
             return
         }
         orbitRingsVisible = true
-        val lockedCount = paths.count { it.halfWidthDegrees > ORBIT_LINE_HALF_WIDTH_DEG }
+        val lockedTint = orbitRingStyleOf(true).tint
+        val lockedCount = paths.count { it.tint == lockedTint }
         val previousLockedCount = orbitRingLockedCount
         orbitRingLockedCount = lockedCount
         // 有小行星带时末组保留给整片尘带，行星仍按半长轴顺序分组。
@@ -8055,7 +8026,7 @@ class PortholeSpace internal constructor(
      * 每颗圆点在 0.1°–1.7° 量级，凑近看是一圈"珠子"。视界是**世界边界**，
      * 边界应该是一条线；且线宽必须与距离无关（玩家视角恒定粗细），
      * 所以走与轨道线同一套几何：切平面内偏移 `半径 × tan(半角)`，见
-     * [createClosedSkyLineMeshModel]。
+     * [closedSkyLinePaths]。
      *
      * 实线而不是虚线：本项目视觉语言里黄虚线 = "干扰范围 / 逃逸锥"（`EscapeConeGuide`）。
      *
@@ -8079,59 +8050,46 @@ class PortholeSpace internal constructor(
             axis.normalized().let {
                 if (it.lengthSquared() < 0.5f) Vec3.FORWARD else it
             }
-        val previousAxis = worldHorizonAxis
-        val axisChanged = previousAxis == null || Vec3.dot(previousAxis, normalized) < WORLD_HORIZON_REBUILD_DOT
-        val halfAngleChanged = kotlin.math.abs(worldHorizonHalfAngleDeg - halfAngleDegrees) > 0.05f
-        if (worldHorizonMesh != null && !axisChanged && !halfAngleChanged) {
-            worldRigs.forEach { rig ->
-                if (rig.horizon == null) attachWorldHorizonRingIfReady(rig)
-                rig.horizon?.let { setEntityVisible(it, true) }
-            }
-            return
-        }
-        val directions = WorldHorizon.solidRingDirections(normalized, halfAngleDegrees, WORLD_HORIZON_SEGMENTS)
-        // 与轨道线同半径：两者都是画在天球上的辅助线（加法混合、不写深度，不存在 z-fight）
+        // 轨道与视界圈同半径。只在空闲时抓取最新位置，不积压飞行途中的旧快照。
+        val active = worldHorizonMesh
         val radiusM = SkyLayerRadii.bodyImpostorRadiusM(skyRadiusM) * 0.98f
-        val model =
-            createClosedSkyLineMeshModel(
-                directions = directions,
-                radiusM = radiusM,
-                halfWidthDegrees = WORLD_HORIZON_LINE_HALF_WIDTH_DEG,
-                tint = WORLD_HORIZON_TINT,
-            )
-        val bounds = orbitRingBoundingBox(radiusM)
-        val existing = worldHorizonMesh
-        if (existing == null) {
-            val mesh =
-                runCatching { MeshResource.createWithMeshModel(model, bounds, "WorldHorizonRing") }
-                    .onFailure { Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 视界圈网格失败 -> ${it.message}") }
-                    .getOrNull()
-                    ?: return
-            worldHorizonMesh = mesh
-            Log.i(
-                TAG_PORTHOLE_SPACE,
-                "PORTHOLE-SPACE: 世界视界圈已装上 段数=$WORLD_HORIZON_SEGMENTS " +
-                    "角半径=${"%.2f".format(halfAngleDegrees)}° " +
-                    "线宽=${"%.2f".format(WORLD_HORIZON_LINE_HALF_WIDTH_DEG * 2f)}°",
-            )
-            worldRigs.forEach { attachWorldHorizonRingIfReady(it) }
-        } else {
-            runCatching { existing.replaceWithMeshModel(model, bounds) }
-            worldRigs.forEach { rig ->
-                attachWorldHorizonRingIfReady(rig)
-                rig.horizon?.let { setEntityVisible(it, true) }
+        if (!horizonSlot.busy && (active == null || horizonUpdates.changed(normalized, halfAngleDegrees))) {
+            horizonSlot.offer(HorizonSample(normalized, halfAngleDegrees, radiusM))
+        }
+        if (horizonSlot.busy) {
+            val writer = horizonUpdates.writer()
+            horizonSlot.pump(active, { sample, back ->
+                val directions = WorldHorizon.solidRingDirections(sample.axis, sample.angleDeg, WORLD_HORIZON_SEGMENTS)
+                val paths = closedSkyLinePaths(directions, WORLD_HORIZON_LINE_HALF_WIDTH_DEG, WORLD_HORIZON_TINT)
+                writer.build(paths, sample.radiusM, back)
+            }, { sample -> sample.radiusM == radiusM }) { sample, next ->
+                com.spacetraveler.platform.bindSceneMesh(worldRigs.mapNotNull { it.horizon }, active, next)
+                worldHorizonMesh = next
+                horizonUpdates.commit(sample.axis, sample.angleDeg)
+                if (active == null) {
+                    Log.i(
+                        TAG_PORTHOLE_SPACE,
+                        "PORTHOLE-SPACE: 世界视界圈已装上 段数=$WORLD_HORIZON_SEGMENTS " +
+                            "角半径=${"%.2f".format(sample.angleDeg)}° " +
+                            "线宽=${"%.2f".format(WORLD_HORIZON_LINE_HALF_WIDTH_DEG * 2f)}°",
+                    )
+                }
             }
         }
-        worldHorizonAxis = normalized
-        worldHorizonHalfAngleDeg = halfAngleDegrees
+        // 初次准备或隐藏后重开时不能显示上一颗天体的视界圈。
+        if (horizonUpdates.axis == null) return
+        worldRigs.forEach { rig ->
+            if (rig.horizon == null) attachWorldHorizonRingIfReady(rig)
+            rig.horizon?.let { setEntityVisible(it, true) }
+        }
     }
 
     /** 收起世界视界线（飞出视界时由组合根调用）。 */
     fun clearWorldHorizonRing() {
-        if (worldHorizonMesh == null && worldHorizonAxis == null) return
+        horizonSlot.reset()
+        if (worldHorizonMesh == null && horizonUpdates.axis == null) return
         worldRigs.forEach { rig -> rig.horizon?.let { setEntityVisible(it, false) } }
-        worldHorizonAxis = null
-        worldHorizonHalfAngleDeg = -1f
+        horizonUpdates.hide()
     }
 
     /**
@@ -8159,8 +8117,8 @@ class PortholeSpace internal constructor(
         SkyRingAxes(
             escapeAxisStage = escapeRingAxis,
             escapeHalfAngleDegrees = escapeRingHalfAngleDeg,
-            horizonAxisStage = worldHorizonAxis,
-            horizonHalfAngleDegrees = worldHorizonHalfAngleDeg,
+            horizonAxisStage = horizonUpdates.axis,
+            horizonHalfAngleDegrees = horizonUpdates.halfAngleDegrees,
             // 只作诊断：说明"天球"这一帧吃的是飞行姿态还是贴地覆盖（圈本身已经不吃了）
             skyFrameSource = when {
                 groundSkyRotation != null -> SkyRingAxisFrame.GROUND
@@ -8648,7 +8606,7 @@ class PortholeSpace internal constructor(
         bodyImpostorGate.reset()
         lastActivePlanetProxyLabels = emptySet()
         planetProxyFades.clear()
-        discSkipReasons.clear()
+        discSkips.clear()
         skyDiscSkinVersions.clear()
         discOwners.clear()
 
@@ -8874,12 +8832,16 @@ class PortholeSpace internal constructor(
         sharedStarHaloMesh?.let { closeQuietly(it, "晕圈网格") }
         sharedDeepSkyMesh?.let { closeQuietly(it, "深空网格") }
         sharedStarPointLightMesh?.let { closeQuietly(it, "轻量星点网格") }
-        sharedProceduralStarMesh?.let { closeQuietly(it, "程序化星点网格") }
+        sharedProceduralStarMesh?.let {
+            skyLens.forget(it)
+            closeQuietly(it, "程序化星点网格")
+        }
         skyRigs.forEach { rig -> rig.dustMesh?.let { closeQuietly(it, "星尘网格") } }
         bodyImpostorMesh?.let { closeQuietly(it, "系统天体网格") }
         warpBeaconMesh?.let { closeQuietly(it, "跃迁信标网格") }
         orbitGroupMeshes.forEachIndexed { index, mesh -> mesh?.let { closeQuietly(it, "轨道环网格$index") } }
         escapeRingMesh?.let { closeQuietly(it, "逃逸圈网格") }
+        horizonSlot.reset()
         worldHorizonMesh?.let { closeQuietly(it, "世界视界圈网格") }
         starGlareMesh?.let { closeQuietly(it, "恒星光斑网格") }
         voidGalaxyMesh?.let { closeQuietly(it, "虚空星系网格") }
@@ -8961,8 +8923,7 @@ class PortholeSpace internal constructor(
         escapeRingAligned = null
         escapeRingHalfAngleDeg = -1f
         worldHorizonMesh = null
-        worldHorizonAxis = null
-        worldHorizonHalfAngleDeg = -1f
+        horizonUpdates.release()
         starGlareMesh = null
         starGlareDirection = null
         starGlareColor = null
@@ -9146,7 +9107,7 @@ class PortholeSpace internal constructor(
         val replaced = runCatching {
             val model = perfTrace("ST/starDustModel") { createStarDustMeshModel(streaks) }
             val bounds = perfTrace("ST/starDustBounds") { stableStarDustBounds(streaks) }
-            perfTrace("ST/starDustUpload") { stream.replace(model, bounds) }
+            perfTrace("ST/starDustUpload") { stream.replaceStarDust(model, bounds) }
         }.getOrDefault(false)
         if (!replaced) {
             // 只报第一次：重烘是 40 Hz，失败后会反复重试，逐次打会把日志冲干净
@@ -9380,7 +9341,7 @@ class PortholeSpace internal constructor(
         return runCatching {
                 val points =
                     ModelEntity(
-                            mesh = sharedStarPointMesh(stars, pointRadiusM),
+                            mesh = skyLens.displayed(sharedStarPointMesh(stars, pointRadiusM)),
                             // 加法混合：恒星是光源，密集区应该**叠得更亮**。
                             // 旧实现用 TRANSPARENT（alpha over），星星之间互相遮挡，
                             // 银河带里最密的地方反而变暗，是"不像真实星空"的主因之一
@@ -9427,7 +9388,7 @@ class PortholeSpace internal constructor(
         return runCatching {
                 val halos =
                     ModelEntity(
-                            mesh = sharedStarHaloMesh(stars, haloRadiusM),
+                            mesh = skyLens.displayed(sharedStarHaloMesh(stars, haloRadiusM)),
                             material =
                                 UnlitMaterial.create(
                                         SKY_ADDITIVE_DRAW_STYLE.blending.toSdkBlending()
@@ -9469,7 +9430,7 @@ class PortholeSpace internal constructor(
         return runCatching {
                 val points =
                     ModelEntity(
-                            mesh = sharedStarPointLightMesh(stars, pointRadiusM),
+                            mesh = skyLens.displayed(sharedStarPointLightMesh(stars, pointRadiusM)),
                             material =
                                 UnlitMaterial.create(
                                         SKY_ADDITIVE_DRAW_STYLE.blending.toSdkBlending()
@@ -9506,7 +9467,7 @@ class PortholeSpace internal constructor(
      * @return 实体；网格没建 / 建实体失败时为 null（调用方照常只放银河带）
      */
     private fun addProceduralStarPoints(skyAnchor: Entity): Entity? {
-        val mesh = sharedProceduralStarMesh ?: return null
+        val mesh = sharedProceduralStarMesh?.let(skyLens::displayed) ?: return null
         return runCatching {
                 val points =
                     ModelEntity(
@@ -9549,7 +9510,7 @@ class PortholeSpace internal constructor(
         return runCatching {
                 val entity =
                     ModelEntity(
-                            mesh = sharedDeepSkyMesh(objects, deepSkyRadiusM),
+                            mesh = skyLens.displayed(sharedDeepSkyMesh(objects, deepSkyRadiusM)),
                             material =
                                 UnlitMaterial.create(
                                         SKY_ADDITIVE_DRAW_STYLE.blending.toSdkBlending()
@@ -9706,15 +9667,6 @@ private const val DISC_SLOT_SUMMARY_BODY_COUNT = 3
  */
 internal const val SKY_DISC_PLANETS_ENABLED = true
 
-/**
- * 圆面接管的最小半角（度）。
- *
- * 低于这个角径，天体在 2064 px 宽的舷窗里只有**几像素**（1.2° ≈ 30 px），
- * 逐像素着色器与 128 px 级烘焙贴片的差别看不出来，而每颗天体一份材质 / 42 个端口的
- * 代价照付。取 1.2° 覆盖到"能看出圆面轮廓"的那一档（地球 ≈ 高度 3.4 万 km 以内）。
- */
-private const val MIN_DISC_HALF_ANGLE_DEG = 1.2
-
 /** 圆面实体名前缀（场景树 / 日志里认得出；`label` 拼在后面，一天体一份）。 */
 private const val SKY_DISC_ENTITY_PREFIX = "SkyDisc-"
 
@@ -9737,18 +9689,3 @@ private const val SKY_DISC_WINDOW_WIDTH_PX = 1776
  * 间隔不能更短 —— 这条日志每行要读几个字段，1 s 以内会挤掉正常的 `T3-SKY` 行。
  */
 private const val PUFF_DEBUG_INTERVAL_NANOS: Long = 2_000_000_000L
-
-/**
- * 「圆面没接管」原因串 → 去重用的**类别键**（取第一个全角括号之前的文字）。
- *
- * 各出口的原因串都写成 `类别（逐帧会变的数字）`：
- * `注视锥外（最近窗法线夹角=47.0° 天体半角=0.03°）`、`角径过小（半角=7.60° < …）`。
- * 括号里那半截每帧都不同（夹角随飞船位置变），拿整串当去重键等于每帧一条。
- *
- * 为什么类别键只取到括号前：**括号前的类别才是"为什么没画"的答案**，括号里只是当帧的数值；
- * 而数值一旦进了去重键，日志量就由帧率决定（2026-11-23 实测 5 s 537 行，BUG-0183）。
- *
- * @param reason 一句原因串（见 [PortholeSpace.updatePlanetSphereProxies] 的各出口）
- * @return 括号前的类别；没有括号时返回整串（原样比较，行为与旧实现一致）
- */
-internal fun discSkipLogCategory(reason: String): String = reason.substringBefore('（').trim()

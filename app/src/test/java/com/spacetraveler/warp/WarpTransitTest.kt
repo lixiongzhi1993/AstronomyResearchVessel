@@ -295,13 +295,15 @@ class WarpTransitTest {
                 id = "G1",
                 name = "NGC 4889",
                 kind = WarpTargetKind.GALAXY,
-                direction = Vec3(0f, 0f, -1f),
+                direction = Vec3(1f, 0f, 0f),
                 distanceLightYears = 1.0,
                 parentId = "C1",
             )
         assertTrue(transit.continueTo(child))
         assertEquals("飞行目标换成子结构", "NGC 4889", transit.target?.name)
         assertEquals("导航仍报玩家锁的那座结构", "Abell 1656", transit.navigationTarget?.name)
+        assertEquals(child.direction, transit.navigationTarget?.direction)
+        assertEquals(child.distanceLightYears, transit.navigationTarget!!.distanceLightYears, 0.0)
         assertTrue("续飞不重新充能", transit.isInTransit)
         assertNull("续飞不开退出窗口", transit.countdownSeconds)
     }

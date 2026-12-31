@@ -94,4 +94,23 @@ class ProxyBodyClaimTest {
         assertTrue(frame.sphereVisible("月球"))
         assertTrue(frame.ringVisible("月球"))
     }
+
+    /** T-TEST 按原算法核对移动、旧存档、重复标识、调序与换系。 */
+    @Test fun indexedClaimsReadTheCurrentFrame() {
+        val lookup = ProxyBodyIndex()
+        val a = skyBody("代号 A", "alpha")
+        val b = skyBody("乙", null)
+        val c = skyBody("代号 B", "alpha")
+        val moved = a.copy(halfAngleDegrees = 12f)
+        for (frame in listOf(listOf(a, b, c), listOf(moved, b, c), listOf(c, b, a),
+                listOf(b, a), listOf(b, skyBody("甲", "z")), emptyList())) {
+            lookup.prepare(frame)
+            for (key in listOf("alpha", "代号 A", "乙", "z", "甲")) {
+                assertTrue(proxyBodyClaimOf(frame, key) === lookup.find(frame, key))
+            }
+        }
+        lookup.clear()
+        lookup.prepare(listOf(b))
+        assertEquals(b, lookup.find(listOf(b), "乙"))
+    }
 }

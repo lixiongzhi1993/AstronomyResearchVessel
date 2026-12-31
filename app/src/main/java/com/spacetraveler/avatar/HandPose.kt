@@ -93,6 +93,8 @@ data class HandFrame(
     val joints: Map<HandJointKind, HandJointPose>,
     val source: HandSource,
     val gripAmount: Float = 0f,
+    /** Trigger and grip are separate controller inputs. No synthetic finger skeleton. */
+    val controllerTrigger: Boolean = false,
 ) {
 
     /** 手腕（手部追踪优先取 `WRIST`，手柄与调试注入也填在 `WRIST` 上）；没有就退到掌心。 */
@@ -201,6 +203,9 @@ data class HandFrame(
      */
     val pinchPointM: Vec3?
         get() {
+            if (source == HandSource.CONTROLLER) {
+                return wrist?.takeIf { controllerTrigger }?.let { it.positionM + it.rotation.rotate(Vec3.FORWARD) * .04f }
+            }
             val thumbTip = joints[HandJointKind.THUMB_TIP]?.positionM ?: return null
             val indexTip = joints[HandJointKind.INDEX_TIP]?.positionM ?: return null
             return (thumbTip + indexTip) * 0.5f

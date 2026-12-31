@@ -1,5 +1,7 @@
 package com.spacetraveler.hud
 
+import com.spacetraveler.universe.MoonDiagram
+
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -281,6 +283,28 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
      */
     private fun drawInventoryPage(canvas: Canvas, page: HudInventoryPage) {
         val primary = HudPanelSpec.PRIMARY_COLOR_ARGB
+        if (page.exitWindowsLabel != null) {
+            page.windowButtons.forEach { button ->
+                val area = button.bounds
+                val rect = RectF(
+                    area.u0 * TEXTURE_WIDTH_PX, area.v0 * TEXTURE_HEIGHT_PX,
+                    area.u1 * TEXTURE_WIDTH_PX, area.v1 * TEXTURE_HEIGHT_PX,
+                )
+                val restore = button.hit is HudPageHit.RestoreWindow
+                val color = if (restore) HudPanelSpec.LOCKED_COLOR_ARGB else primary
+                linePaint.strokeWidth = if (restore) 3f else 2f
+                linePaint.color = scaled(color, if (restore) .95f else .70f)
+                canvas.drawRoundRect(rect, BUTTON_CORNER_PX, BUTTON_CORNER_PX, linePaint)
+                val room = rect.width() - BUTTON_PADDING_PX * 2f
+                val size = fittedCellTextPx(button.label, room)
+                val text = fitText(button.label, room, size)
+                textPaint.color = scaled(color, 1f)
+                textPaint.textSize = size
+                canvas.drawText(text, rect.centerX() - textPaint.measureText(text) / 2f,
+                    rect.centerY() - (textPaint.ascent() + textPaint.descent()) / 2f, textPaint)
+            }
+            return
+        }
         page.entries.forEachIndexed { index, entry ->
             val rect = HudInventoryLayout.cellRect(index)
             if (rect.u1 < rect.u0) return@forEachIndexed
@@ -516,16 +540,13 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
 
         val bodyPoints = page.bodies.map { HudSystemDiagramLayout.pointOf(it) }
         // 轨道圈：每个天体一条
-        linePaint.strokeWidth = 1.5f
         page.bodies.forEach { body ->
             if (body.isCenter) return@forEach
-            val radiusU =
-                HudSystemDiagramLayout.MIN_RADIUS_U +
-                    (HudSystemDiagramLayout.MAX_RADIUS_U - HudSystemDiagramLayout.MIN_RADIUS_U) *
-                    body.orbitFraction.coerceIn(0f, 1f)
-            val radiusPx = radiusU * TEXTURE_WIDTH_PX
-            linePaint.color = scaled(primary, ORBIT_BRIGHTNESS)
-            canvas.drawCircle(centerX, centerY, radiusPx, linePaint)
+            val origin = HudSystemDiagramLayout.originOf(body)
+            val radiusPx = HudSystemDiagramLayout.radiusOf(body) * TEXTURE_WIDTH_PX
+            linePaint.strokeWidth = if (body.moon == null) 1.5f else 1.5f * MoonDiagram.WIDTH_RATIO
+            linePaint.color = if (body.moon == null) scaled(primary, ORBIT_BRIGHTNESS) else MoonDiagram.ORBIT_ARGB
+            canvas.drawCircle(origin.u * TEXTURE_WIDTH_PX, origin.v * TEXTURE_HEIGHT_PX, radiusPx, linePaint)
         }
 
         // 天体点
@@ -534,7 +555,9 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
             val x = point.u * TEXTURE_WIDTH_PX
             val y = point.v * TEXTURE_HEIGHT_PX
             fillPaint.color = body.tintArgb
-            canvas.drawCircle(x, y, BODY_DOT_RADIUS_PX, fillPaint)
+            val scale = minOf(1f, HudSystemDiagramLayout.bodyRadiusOf(body) * TEXTURE_WIDTH_PX / BODY_DOT_RADIUS_PX) *
+                if (body.moon == null) 1f else MoonDiagram.RADIUS_RATIO
+            canvas.drawCircle(x, y, BODY_DOT_RADIUS_PX * scale, fillPaint)
             // 选中 / 锁定环
             val ringColor =
                 when {
@@ -548,7 +571,7 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
                 canvas.drawCircle(
                     x,
                     y,
-                    HudSystemDiagramLayout.SELECT_RING_U * TEXTURE_WIDTH_PX,
+                    HudSystemDiagramLayout.SELECT_RING_U * TEXTURE_WIDTH_PX * scale,
                     linePaint,
                 )
                 textPaint.textSize = NOTE_TEXT_PX

@@ -86,8 +86,11 @@ class SystemBodyTargetsTest {
     @Test
     fun `行星数量与顺序与生成器一致`() {
         val targets = targetsOf(system, forward)
-        assertEquals(system.planets.size + 1, targets.size)
-        val planets = targets.drop(1)
+        assertEquals(system.planets.size + system.moons.size + 1, targets.size)
+        val satellites = targets.drop(1 + system.planets.size)
+        assertEquals(system.moons.map { it.name }, satellites.map { it.id })
+        assertTrue(satellites.all { it.kind == WarpTargetKind.MOON })
+        val planets = targets.drop(1).take(system.planets.size)
         assertEquals(system.planets.map { it.name }, planets.map { it.id })
         planets.forEachIndexed { index, target ->
             assertEquals(WarpTargetKind.PLANET, target.kind)

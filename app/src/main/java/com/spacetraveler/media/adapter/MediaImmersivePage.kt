@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
+import com.spacetraveler.BuildConfig
 import com.spacetraveler.debug.command.DebugCommandChannel
 import com.spacetraveler.debug.command.DebugCommandInbox
 import com.spacetraveler.debug.command.describe
@@ -29,7 +30,7 @@ import com.spacetraveler.media.MediaDebugPort
 import com.spacetraveler.media.MediaPanelSpec
 import com.spacetraveler.media.MediaSessionSnapshot
 import com.spacetraveler.gaze.adapter.EyeTrackingSource
-import com.spacetraveler.tablet.HeadPose
+import com.spacetraveler.tablet.toContentHead
 import com.spacetraveler.tablet.HmdPoseSource
 import com.spacetraveler.tablet.HmdPoseSource.Companion.DEFAULT_HEAD_POSE
 
@@ -136,7 +137,7 @@ fun MediaImmersivePage() {
     val spaceFrame = remember { ImmersiveSpaceFrame() }
     val handSource =
         remember(context) {
-            runCatching { com.spacetraveler.avatar.adapter.HandPoseSource(context) }
+            runCatching { com.spacetraveler.avatar.adapter.HandPoseSource(context, controllerRay.provider) }
                 .onFailure { Log.w(TAG, "MEDIA-IMMERSIVE: 手部数据源创建失败（降级为只认手柄）-> ${it.message}") }
                 .getOrNull()
         }
@@ -188,12 +189,9 @@ fun MediaImmersivePage() {
         var previousNanos = 0L
         // 每 2 s 打一行通道状态：沉浸期间"指令到底有没有被执行"只能靠它判（取证用）。
         var framesSinceChannelLog = 0
-        // 上一帧眼位的换算量（米）：`0` = 这台设备上两个空间重合，或换算器还没建起来。
-        // 这是"沉浸页的换算到底生效没有"的唯一同帧读数（模拟器没有别的手段验 C2）。
-        var lastSpaceDeltaM = 0f
         // 进入沉浸时窗口被最小化，它的帧循环停了；调试通道的认领挪到这里，
         // 否则沉浸期间 `media status` 等指令会一直排队。
-        val debugInbox = DebugCommandInbox()
+        val debugInbox = if (com.spacetraveler.platform.DiagnosticsGate.isEnabled(context)) DebugCommandInbox() else null
         try {
             while (true) {
                 androidx.compose.runtime.withFrameNanos { frameNanos ->
@@ -209,16 +207,13 @@ fun MediaImmersivePage() {
                     // 头姿与射线都是 Stage 量：换进内容空间再交给控制条（落点 / 悬停 / 朝向）。
                     // 换算器还没建起来（首帧）时原样使用，等价于修复前行为。
                     val frameNow = spaceFrame.frame
-                    val headContent =
-                        frameNow?.let {
-                            HeadPose(
-                                positionM = it.toContent(head.positionM),
-                                forward = it.toContentDirection(head.forward),
-                            )
-                        } ?: head
-                    lastSpaceDeltaM = (headContent.positionM - head.positionM).length()
+                    val headContent = frameNow.toContentHead(head)
                     // 指向：手柄 → 眼球注视（都没数据时与以前一样是 null，控制条不抢高亮）
                     eyeRay.start() // 授权后不必退出媒体页。
+                    val frames = runCatching { handSource?.sample().orEmpty() }
+                        .onFailure { Log.w(TAG, "MEDIA-IMMERSIVE: 手部采样失败 -> ${it.message}") }
+                        .getOrDefault(emptyList())
+                    controllerRay.sample(frames, inWindows = false)
                     val rawPointer = controllerRay.currentRay() ?: eyeRay.currentGaze()?.toHudPointer()
                     val pointerOriginM =
                         rawPointer?.originM?.let { origin -> frameNow?.toContent(origin) ?: origin }
@@ -230,11 +225,7 @@ fun MediaImmersivePage() {
                     // 两者都不在本帧直接改控制条，而是走 `barRig.update(triggerClicked=…)`
                     // 那一个入口（样式、命中、空处收起只有一份实现）。
                     val pinchClicked =
-                        handSource?.let { source ->
-                            val frames =
-                                runCatching { source.sample() }
-                                    .onFailure { Log.w(TAG, "MEDIA-IMMERSIVE: 手部采样失败 -> ${it.message}") }
-                                    .getOrDefault(emptyList())
+                        handSource?.let {
                             val right =
                                 frames.firstOrNull { it.side == com.spacetraveler.avatar.HandSide.RIGHT }
                                     ?: frames.firstOrNull()
@@ -262,54 +253,54 @@ fun MediaImmersivePage() {
                     if (outcome.reply != null) {
                         Log.i(TAG, "MEDIA-IMMERSIVE: ${outcome.reply}")
                     }
-                    // 调试通道：只在沉浸时认领（窗口那边已经 release，不会两边抢）。
-                    DebugCommandChannel.claim(debugInbox)
-                    // **必须 drain 并回包**：窗口最小化后它的帧循环停了，HTTP 指令会投到
-                    // 这里的队列；只 claim 不 drain 会让 `media status` / `media bar`
-                    // 永远显示"已排队、下一帧执行"（2026-12-07 实测：pending 一直不清）。
-                    val drainedRequests = debugInbox.drain()
-                    if (drainedRequests.isNotEmpty()) {
-                        Log.i(TAG, "MEDIA-IMMERSIVE: 执行 ${drainedRequests.size} 条调试指令")
-                    }
-                    drainedRequests.forEach { request ->
-                        request.complete(
-                            handleImmersiveDebugCommand(
-                                request.command,
-                                playerRig,
-                                barRig,
-                                navigator,
-                                controllerRay,
-                                handSource,
-                                clickRouter,
-                            ),
+                    // 仅沉浸舞台接收本阶段的诊断命令。普通窗口在最小化后不能参与排队。
+                    // 协程会保存局部变量，不能依赖压缩器推断唤醒后收件箱仍为空。
+                    if (BuildConfig.ENABLE_DIAGNOSTICS && debugInbox != null) {
+                        DebugCommandChannel.claim(debugInbox)
+                        val drainedRequests = debugInbox.drain()
+                        if (drainedRequests.isNotEmpty()) {
+                            Log.i(TAG, "MEDIA-IMMERSIVE: 执行 ${drainedRequests.size} 条调试指令")
+                        }
+                        drainedRequests.forEach { request ->
+                            request.complete(
+                                handleImmersiveDebugCommand(
+                                    request.command,
+                                    playerRig,
+                                    barRig,
+                                    navigator,
+                                    controllerRay,
+                                    handSource,
+                                    clickRouter,
+                                ),
+                            )
+                        }
+                        // 第二条通道：舱内宿主在窗口态投给播放页的动作（`MediaDebugPort`）。
+                        // 沉浸时宿主已销毁，正常情况下不会有新动作，保留是为了兼容"进沉浸前刚投递"的那一拍。
+                        MediaDebugPort.drain().forEach { action ->
+                            applyBarDebugAction(action, playerRig, barRig, navigator)
+                        }
+                        MediaDebugPort.publishReadout(
+                            barRig.statusLine(playerRig.state.snapshot) + " | " + playerRig.state.readout(),
                         )
+                        if (++framesSinceChannelLog >= CHANNEL_LOG_FRAME_INTERVAL) {
+                            framesSinceChannelLog = 0
+                            val lastSpaceDeltaM = (headContent.positionM - head.positionM).length()
+                            Log.i(
+                                TAG,
+                                "MEDIA-IMMERSIVE: 调试通道 ${DebugCommandChannel.describe()} " +
+                                    "眼位换算Δ=${String.format(java.util.Locale.US, "%.1f", lastSpaceDeltaM * 100f)}cm " +
+                                    "本页队列=${debugInbox.pendingCount}",
+                            )
+                        }
                     }
-                    // 第二条通道：舱内宿主在窗口态投给播放页的动作（`MediaDebugPort`）。
-                    // 沉浸时宿主已销毁，正常情况下不会有新动作，保留是为了兼容"进沉浸前刚投递"的那一拍。
-                    MediaDebugPort.drain().forEach { action ->
-                        applyBarDebugAction(action, playerRig, barRig, navigator)
-                    }
-                    MediaDebugPort.publishReadout(
-                        barRig.statusLine(playerRig.state.snapshot) + " | " + playerRig.state.readout(),
-                    )
                     // 视频页有自己的帧循环（与主舞台分开）：单独记一条 `loop:media`，
                     // 否则"看视频时掉帧"会被主舞台的帧体读数误判成平台渲染慢。
                     ProbeMeter.recordLoop("loop:media", intervalNanos, System.nanoTime() - bodyStartNanos)
                     PerfLiveReporter.tick(frameNanos)
-                    framesSinceChannelLog++
-                    if (framesSinceChannelLog >= CHANNEL_LOG_FRAME_INTERVAL) {
-                        framesSinceChannelLog = 0
-                        Log.i(
-                            TAG,
-                            "MEDIA-IMMERSIVE: 调试通道 ${DebugCommandChannel.describe()} " +
-                                "眼位换算Δ=${String.format(java.util.Locale.US, "%.1f", lastSpaceDeltaM * 100f)}cm " +
-                                "本页队列=${debugInbox.pendingCount}",
-                        )
-                    }
                 }
             }
         } finally {
-            DebugCommandChannel.release(debugInbox)
+            if (BuildConfig.ENABLE_DIAGNOSTICS && debugInbox != null) DebugCommandChannel.release(debugInbox)
         }
     }
 
@@ -358,11 +349,7 @@ fun MediaImmersivePage() {
 /**
  * 沉浸期间执行一条 HTTP 调试指令，并同步回包。
  *
- * 与窗口页的 `handleMediaDebugCommand` 是两份实现：依赖不同（这里多一条控制条 `barRig`），
- * 但**动作语义必须一致**——不能出现"窗口态能 pause、沉浸态不能"。
- *
- * 为什么这层必须存在：进沉浸时窗口被最小化、窗口帧循环停了，`DebugCommandChannel`
- * 的所有权已经交到本页；只 claim 不 drain 会让指令永远排队（2026-12-07 实测）。
+ * 窗口播放时由舱内宿主接收命令。切换沉浸后由本页接收并回包，窗口可能完全停帧。
  *
  * @return 回给调试通道的一行结果（失败时以"失败："开头）
  */
@@ -543,15 +530,17 @@ private fun exitImmersive(
                 }
                 .onFailure { Log.w(TAG, "MEDIA-IMMERSIVE: 恢复窗口失败 -> ${it.message}") }
                 .getOrDefault(false)
-        // 部分模拟器在切换 Stage 时直接销毁最小化窗口。只有明确回网页时，
-        // 在舱内/地表成功恢复后按原 tag 重开，仍复用 BrowserWindowOwner 的会话。
-        if (!restored && settled &&
-            com.spacetraveler.browser.adapter.BrowserWindowOwner.state.snapshot.mode ==
-                com.spacetraveler.browser.BrowserMode.WEB
-        ) {
-            runCatching { handle.openWindowContainer(MediaPanelSpec.WINDOW_ID, MediaPanelSpec.WINDOW_TAG) }
-                .onSuccess { Log.i(TAG, "MEDIA-IMMERSIVE: 已请求重新挂接网页窗口") }
-                .onFailure { Log.w(TAG, "MEDIA-IMMERSIVE: 重挂网页窗口失败", it) }
+        // 切换 Stage 可能销毁最小化窗口。回舱成功但没有可恢复实例时，用原标签重挂。
+        // 只恢复仍然打开的网页或播放器，不重新加载媒体，也不重开主动关闭的会话。
+        if (!restored && settled) {
+            val mode = com.spacetraveler.browser.adapter.BrowserWindowOwner.state.snapshot.mode
+            if (mode == com.spacetraveler.browser.BrowserMode.WEB ||
+                mode == com.spacetraveler.browser.BrowserMode.PLAYER
+            ) {
+                runCatching { handle.openWindowContainer(MediaPanelSpec.WINDOW_ID, MediaPanelSpec.WINDOW_TAG) }
+                    .onSuccess { Log.i(TAG, "MEDIA-IMMERSIVE: 已请求重新挂接窗口 mode=$mode") }
+                    .onFailure { Log.w(TAG, "MEDIA-IMMERSIVE: 重挂窗口失败", it) }
+            }
         }
         Log.i(
             TAG,

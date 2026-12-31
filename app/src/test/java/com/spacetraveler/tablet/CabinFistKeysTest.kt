@@ -1,7 +1,12 @@
 package com.spacetraveler.tablet
 
 import com.spacetraveler.avatar.HandFrame
+import com.spacetraveler.avatar.HandJointKind
+import com.spacetraveler.avatar.HandJointPose
 import com.spacetraveler.avatar.HandSide
+import com.spacetraveler.avatar.HandSource
+import com.spacetraveler.math.FlightQuat
+import com.spacetraveler.math.Vec3
 import com.spacetraveler.avatar.gesture.HandGesture
 import com.spacetraveler.avatar.gesture.HandGestureSynthesis
 import org.junit.Assert.assertEquals
@@ -24,6 +29,52 @@ import org.junit.Test
  * 以及**握拳抖动不掉键**（BUG-0334：真机握拳会在 FIST / 手枪指向之间闪 50–250 ms）。
  */
 class CabinFistKeysTest {
+    private fun pad(side: HandSide, grip: Boolean = false, trigger: Boolean = false): HandFrame {
+        val point = Vec3(if (side == HandSide.LEFT) -.2f else .2f, 1.4f, -.55f)
+        val wrist = HandJointPose(point, FlightQuat.IDENTITY)
+        return HandFrame(side, mapOf(HandJointKind.WRIST to wrist), HandSource.CONTROLLER,
+            if (grip) 1f else 0f, controllerTrigger = trigger)
+    }
+
+    @Test fun oppositeHandsCanGrabAndPinchAtTheSameTimeWithoutDebounce() {
+        for (side in HandSide.entries) {
+            val keys = CabinFistKeys()
+            val hands = HandSide.entries.map { pad(it, it == side, it != side) }
+            val right = hands.first { it.side == HandSide.RIGHT }
+            val left = hands.first { it.side == HandSide.LEFT }
+            val grip = hands.first { it.side == side }
+            val trigger = hands.first { it.side != side }
+            assertEquals(HandGesture.PINCH, keys.update(right, left))
+            assertEquals(side, keys.controllerSide)
+            assertTrue(keys.grabKey)
+            assertEquals(grip, keys.grabHand(hands))
+            assertNull(keys.heldPinchPoint(side, hands))
+            assertEquals(trigger.side, keys.pinchSide)
+            val pinch = keys.heldPinchPoint(trigger.side, hands)!!
+            assertEquals(.04f, pinch.distanceTo(trigger.wrist!!.positionM), 1e-5f)
+            assertEquals(HandGesture.NONE, keys.update(pad(HandSide.RIGHT), pad(HandSide.LEFT)))
+            assertFalse(keys.primaryPinch)
+            assertFalse(keys.grabKey)
+        }
+    }
+
+    @Test fun controllerHandoffReleasesThePreviousGrabAndResetsOnSourceChange() {
+        val keys = CabinFistKeys()
+        val left = pad(HandSide.LEFT, grip = true)
+        val right = pad(HandSide.RIGHT, grip = true)
+        assertEquals(HandGesture.FIST, keys.update(null, left))
+        keys.update(right, null)
+        assertTrue(keys.controllerHandoff)
+        assertNull(keys.grabHand(listOf(right)))
+        keys.update(right, null)
+        assertTrue(keys.grabKey)
+        assertEquals(right, keys.grabHand(listOf(right)))
+        keys.reset()
+        assertFalse(keys.grabKey)
+        assertFalse(keys.primaryPinch)
+        assertNull(keys.controllerSide)
+    }
+
 
     /** 合成一帧指定手势的手。 */
     private fun handOf(gesture: HandGesture, side: HandSide): HandFrame =

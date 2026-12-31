@@ -6,6 +6,7 @@ import com.spacetraveler.autopilot.SurfaceGeometry
 import com.spacetraveler.flight.AttitudeFrame
 import com.spacetraveler.flight.FlightState
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.navigation.HeadingFrameBridge
 import com.spacetraveler.navigation.SystemCruiseState
@@ -25,19 +26,27 @@ import java.util.Locale
  * @param starDirection 系内 +Z 在天球中的方向；仅在确有行星系时需要换基。
  */
 internal class SurfaceHeadingFrameHost(
-    private val starDirection: () -> Vec3,
+    private val appliedRotation: () -> FlightQuat? = { null },
+    private val observedCenter: () -> Vec3? = { null },
+    private val starDirection: () -> Vec3?,
 ) {
+    /** 系内基轴固定。斜向抵达或绕行时，实际视线取决于此刻的观察点。 */
+    fun currentCenterDirection(): Vec3? = observedCenter() ?: starDirection()
+
+    /** 与窗外已经提交的天球姿态一致。窗口未就绪时从飞行姿态换算一次。 */
+    fun visibleSkyRotation(state: FlightState): FlightQuat = appliedRotation() ?: inSky(state).skyRotation
+
 
     /** 上一次打探针的时刻（纳秒）。只被 [logProbeIfDue] 读写。 */
     private var lastProbeNanos = 0L
 
     /** 地形、经纬度读数及摆平共用的体固姿态；已是 BODY 时直通。 */
     fun inBody(state: FlightState): FlightState =
-        HeadingFrameBridge.inFrame(state, starDirection(), AttitudeFrame.BODY)
+        HeadingFrameBridge.inFrame(state, starDirection() ?: Vec3.FORWARD, AttitudeFrame.BODY)
 
     /** 天球、导航标记及存档共用的天球姿态；已是 SKY 时直通。 */
     fun inSky(state: FlightState): FlightState =
-        HeadingFrameBridge.inFrame(state, starDirection(), AttitudeFrame.SKY)
+        HeadingFrameBridge.inFrame(state, starDirection() ?: Vec3.FORWARD, AttitudeFrame.SKY)
 
     /**
      * BUG-0148：仅供停靠读档。旧档未标口径，只有 SKY 解释违反摆平、原轴直接按 BODY

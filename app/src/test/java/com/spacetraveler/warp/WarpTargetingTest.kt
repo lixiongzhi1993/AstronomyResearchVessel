@@ -65,6 +65,44 @@ class WarpTargetingTest {
     // ---- 一、瞄准锥 ----
 
     @Test
+    fun repeatedQueriesKeepTheSameAimUntilTheHeadingLocationOrConeChanges() {
+        val a = target("A", WarpTargetKind.GALAXY_CLUSTER, 4f, 800.0)
+        val b = target("B", WarpTargetKind.GALAXY_CLUSTER, 12f, 200.0)
+        val finder = WarpTargeting(listOf(a, b))
+        val space = WarpLocation()
+        val initial = finder.acquire(heading, space)
+        assertEquals(a, initial?.target)
+        assertTrue(initial === finder.acquire(heading, space.copy()))
+        assertEquals(b, finder.acquire(heading, space, 1f)?.target)
+        assertEquals(b, finder.acquire(heading, WarpLocation(clusterId = a.id))?.target)
+        assertNull(finder.acquire(directionAt(-90f), space))
+        assertNull(finder.acquire(directionAt(-90f), space))
+        assertEquals(b, finder.acquire(directionAt(11f), space)?.target)
+        assertEquals(initial, finder.acquire(heading, space))
+        val moved = finder.seenFrom(space) { it.copy(direction = directionAt(110f)) }
+        assertNull(moved.acquire(heading, space))
+    }
+
+    @Test
+    fun broadPhaseMatchesOriginalAngularTestAtBothEdgesAndAllHeadings() {
+        val space = WarpLocation()
+        val cones = listOf(0f, 1f, 8f, 60f, 90f, 150f, 180f)
+        for (step in 0..360) {
+            val axis = directionAt(step.toFloat()) * 19f
+            for (cone in cones) {
+                val target = target("A", WarpTargetKind.GALAXY_CLUSTER, step + cone)
+                    .copy(direction = directionAt(step + cone) * 7f)
+                val finder = WarpTargeting(listOf(target))
+                val angle = angularDistanceDegrees(axis.normalized(), target.direction)
+                for (radius in listOf(Math.nextDown(angle), angle, Math.nextUp(angle), cone)) {
+                    val expected = if (angle <= radius) WarpAim(target, angle) else null
+                    assertEquals(expected, finder.acquireWithin(axis, space, radius))
+                }
+            }
+        }
+    }
+
+    @Test
     fun `瞄准锥内自动锁定`() {
         val inside = WarpTargeting(listOf(target("C1", WarpTargetKind.GALAXY_CLUSTER, degrees = 1.5f)))
         val aim = inside.acquire(heading, WarpLocation())

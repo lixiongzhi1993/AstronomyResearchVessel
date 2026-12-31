@@ -60,7 +60,10 @@ import kotlin.math.PI
  * `findActivity()` 成功、再置位 `permissionRequested`。两者任一被改回旧写法，真机首次安装
  * 时 `HAND_TRACKING` 权限不会弹窗，舱内手势交互全部不可用。
  */
-class HandPoseSource(private val context: Context) : HandJointSource {
+class HandPoseSource(
+    private val context: Context,
+    sharedController: ControllerTrackingProvider? = null,
+) : HandJointSource {
 
     /** 项目名（日志与调试回执用）。 */
     override val label: String = "手部追踪/手柄"
@@ -69,14 +72,9 @@ class HandPoseSource(private val context: Context) : HandJointSource {
     private val handProvider = HandTrackingProvider()
     private val samples = HandSampleGuard()
 
-    /**
-     * 手柄通道（腕位姿）。
-     *
-     * 注意它与 `locomotion/adapter/ThumbstickInput` 里那个是**两个实例**：那条链路只读摇杆轴。
-     * 平台是否允许两个提供者并存没有验证过，所以两边的 `start()` 结果都单独打日志，
-     * 任何一边失败都只是那一条来源不可用（不会让另一条跟着死）。
-     */
-    private val controllerProvider = ControllerTrackingProvider()
+    /** 飞船等已有动作通道的场景共用同一个 PSP 追踪会话，由创建方负责启停。 */
+    private val controllerProvider = sharedController ?: ControllerTrackingProvider()
+    private val ownsController = sharedController == null
 
     /** 手柄通道是否已启动（与手部追踪独立）。 */
     private var controllerStarted = false
@@ -121,8 +119,8 @@ class HandPoseSource(private val context: Context) : HandJointSource {
         private set
 
     override fun start(): Boolean {
-        val controllerOk =
-            runCatching { controllerProvider.start() }
+        val controllerOk = !ownsController ||
+            (runCatching { controllerProvider.start() }
                 .onFailure { Log.w(TAG_HAND, "HAND: 手柄追踪启动失败 -> ${it.message}") }
                 .getOrNull()
                 ?.let { result ->
@@ -132,7 +130,7 @@ class HandPoseSource(private val context: Context) : HandJointSource {
                             "support=${controllerProvider.supportState}",
                     )
                     true
-                } ?: false
+                } ?: false)
         controllerStarted = controllerOk
         tryStartHandTracking(force = true)
         Log.i(
@@ -148,7 +146,7 @@ class HandPoseSource(private val context: Context) : HandJointSource {
         samples.reset()
         if (controllerStarted) {
             controllerStarted = false
-            runCatching { controllerProvider.stop() }
+            if (ownsController) runCatching { controllerProvider.stop() }
                 .onFailure { Log.w(TAG_HAND, "HAND: 手柄追踪停止失败 -> ${it.message}") }
         }
         if (handStarted) {
@@ -265,10 +263,10 @@ class HandPoseSource(private val context: Context) : HandJointSource {
         val data = runCatching { controllerProvider.latestData }.getOrNull() ?: return emptyList()
         val frames = ArrayList<HandFrame>(2)
         data.left?.let {
-            frames += controllerFrame(HandSide.LEFT, it.position.toVec3(), it.rotation)
+            controllerFrame(HandSide.LEFT, it.position.toVec3(), it.rotation)?.let(frames::add)
         }
         data.right?.let {
-            frames += controllerFrame(HandSide.RIGHT, it.position.toVec3(), it.rotation)
+            controllerFrame(HandSide.RIGHT, it.position.toVec3(), it.rotation)?.let(frames::add)
         }
         return frames
     }
@@ -278,20 +276,12 @@ class HandPoseSource(private val context: Context) : HandJointSource {
         side: HandSide,
         position: Vec3,
         rotation: com.pico.spatial.core.math.Quat,
-    ): HandFrame =
-        HandFrame(
-            side = side,
-            joints =
-                mapOf(
-                    HandJointKind.WRIST to
-                        HandJointPose(
-                            positionM = position,
-                            rotation =
-                                FlightQuat(rotation.x, rotation.y, rotation.z, rotation.w).normalized(),
-                        ),
-                ),
-            source = HandSource.CONTROLLER,
-        )
+    ): HandFrame? {
+        val orientation = FlightQuat(rotation.x, rotation.y, rotation.z, rotation.w)
+        if (!position.lengthSquared().isFinite() || orientation.length() !in .01f..100f) return null
+        val wrist = HandJointPose(position, orientation.normalized())
+        return HandFrame(side, mapOf(HandJointKind.WRIST to wrist), HandSource.CONTROLLER)
+    }
 
     /**
      * 调试注入：两只手都摆在**视野内**、手指朝前，位置随正弦缓慢摆动（看得出"在跟"）。

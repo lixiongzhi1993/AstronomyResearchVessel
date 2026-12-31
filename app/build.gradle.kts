@@ -1,3 +1,4 @@
+import java.security.MessageDigest
 import java.util.Properties
 import javax.imageio.ImageIO
 import javax.xml.parsers.DocumentBuilderFactory
@@ -137,10 +138,12 @@ android {
 
     defaultConfig {
         applicationId = "com.spacetraveler"
+        // 新增构建类型默认关闭诊断。只允许下面明确选择的开发变体开启。
+        buildConfigField("boolean", "ENABLE_DIAGNOSTICS", "false")
         minSdk = 35
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.0.2"
+        versionCode = 17
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -157,8 +160,36 @@ android {
 
     androidResources { noCompress += listOf("bundle") }
 
+    // Only the separately requested local headset pilot carries the offline companion.
+    providers.gradleProperty("arvHeadsetBundle").orNull?.let { location ->
+        val root = file(location)
+        val apk = root.resolve("assets/headset/GameNative.apk")
+        val signer = root.resolve("cert.sha256").readText().trim().lowercase()
+        require(signer.matches(Regex("[a-f0-9]{64}")) && apk.isFile)
+        val digest = MessageDigest.getInstance("SHA-256")
+        apk.inputStream().buffered().use { stream ->
+            val block = ByteArray(128 * 1024)
+            while (true) {
+                val count = stream.read(block)
+                if (count < 0) break
+                digest.update(block, 0, count)
+            }
+        }
+        val checksum = digest.digest().joinToString("") { "%02x".format(it) }
+        require(checksum == root.resolve("apk.sha256").readText().trim().lowercase())
+        androidResources.noCompress += "apk"
+        sourceSets.getByName("release") {
+            manifest.srcFile("src/headset/AndroidManifest.xml")
+            assets.srcDir(root.resolve("assets"))
+        }
+        buildTypes.getByName("release") {
+            manifestPlaceholders["arvHeadsetPins"] = "v1:$signer:$checksum"
+        }
+    }
+
     buildTypes {
         debug {
+            buildConfigField("boolean", "ENABLE_DIAGNOSTICS", "true")
             // 模拟器是 x86_64（实测 `ro.product.cpu.abi = x86_64`），而真机是 arm64-v8a。
             // GeckoView 的 `omni` 包两种 ABI 都带，这里按构建类型裁：debug 两种都装，
             // release 只留 arm64-v8a（包体小一半以上）。
@@ -181,6 +212,7 @@ android {
         // 专门用来回答"发版后到底几帧"。
         create("perf") {
             initWith(getByName("release"))
+            buildConfigField("boolean", "ENABLE_DIAGNOSTICS", "true")
             isMinifyEnabled = false
             isDebuggable = false
             signingConfig = signingConfigs.getByName("debug")
@@ -196,7 +228,10 @@ android {
 
     kotlinOptions { jvmTarget = "11" }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     androidResources {
         // `.glb` 不压缩：平台加载资产时走 mmap（`Entity.load(AssetFileDescriptor, …)` 用

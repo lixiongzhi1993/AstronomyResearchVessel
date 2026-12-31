@@ -56,7 +56,7 @@ internal fun TutorialPanel(scene: TutorialScene) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TutorialButton("再听一遍", scene::repeatVoice)
                 TutorialButton("移到面前", scene::recenter)
-                TutorialButton(if (item == Lesson.FINISH) "进入座舱" else "下一项", scene::next)
+                TutorialButton(if (item == Lesson.INTERFACE) "进入座舱" else "快进下一项", scene::next)
                 TutorialButton("跳过教程", scene::exit)
             }
         }
@@ -64,7 +64,7 @@ internal fun TutorialPanel(scene: TutorialScene) {
 }
 
 @Composable
-private fun TutorialButton(label: String, click: () -> Unit) {
+internal fun TutorialButton(label: String, click: () -> Unit) {
     val input = remember { MutableInteractionSource() }
     val hover by input.collectIsHoveredAsState()
     val pressed by input.collectIsPressedAsState()

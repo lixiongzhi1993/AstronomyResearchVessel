@@ -98,6 +98,10 @@ data class WarpAim(
  * @param targets 所有可跃迁目标（平铺，见 `ProceduralUniverse.expand`）
  */
 class WarpTargeting(val targets: List<WarpTarget>) {
+    // 与 byId 一样，缓存只属于这一份不可变星表。视点投影或星表变化会创建新的 WarpTargeting。
+    private data class LastAim(val axis: Vec3, val location: WarpLocation, val cone: Float, val aim: WarpAim?)
+    @Volatile private var lastAim: LastAim? = null
+
 
     /** `id → 目标`：落点后要顺着 `parentId` 找回上级。 */
     private val byId: Map<String, WarpTarget> by lazy { targets.associateBy { it.id } }
@@ -124,6 +128,10 @@ class WarpTargeting(val targets: List<WarpTarget>) {
      * @return 子目标；没有子目标（行星系、星体、或这个 id 不在表里）时为空列表
      */
     fun childrenOf(parentId: String): List<WarpTarget> = childrenByParent[parentId].orEmpty()
+
+    /** 只投影本位置有资格进入候选锥的结构，原表的上下级和绝对几何保持不变。 */
+    internal fun seenFrom(location: WarpLocation, leg: (WarpTarget) -> WarpTarget): WarpTargeting =
+        WarpTargeting(targets.mapNotNull { target -> priorityOf(target, location)?.let { leg(target) } })
 
     /** 目标总数（日志用）。 */
     val size: Int get() = targets.size
@@ -218,9 +226,11 @@ class WarpTargeting(val targets: List<WarpTarget>) {
         if (unit.lengthSquared() < 0.5f) return null
 
         // ① 瞄准锥：层级优先，同层级里按"越正对越优先"
-        select(unit, location, maxAngleDegrees, nearestFirst = false, viaFallback = false)?.let { return it }
-        // ② 兜底：只看最近的可捕获目标（同层级仍是硬条件，绝不跨级）
-        return select(unit, location, FALLBACK_CONE_HALF_ANGLE_DEGREES, nearestFirst = true, viaFallback = true)
+        lastAim?.let { if (it.axis == unit && it.location == location && it.cone == maxAngleDegrees) return it.aim }
+        val aim = select(unit, location, maxAngleDegrees, nearestFirst = false, viaFallback = false)
+            ?: select(unit, location, FALLBACK_CONE_HALF_ANGLE_DEGREES, nearestFirst = true, viaFallback = true)
+        lastAim = LastAim(unit, location, maxAngleDegrees, aim)
+        return aim
     }
 
     /**
@@ -290,11 +300,20 @@ class WarpTargeting(val targets: List<WarpTarget>) {
         var bestAngle = Float.MAX_VALUE
         var bestDistance = Double.MAX_VALUE
         var best: WarpTarget? = null
+        // 保留 angularDistanceDegrees 的归一化顺序和 Float 舍入。余弦只用于粗筛，
+        // 边界附近仍用原角度判定，最近优先和同角时的距离裁决也保持不变。
+        val axis = headingUnit.normalized()
+        val cutoff = if (maxAngleDegrees in 0f..180f) {
+            kotlin.math.cos(Math.toRadians(maxAngleDegrees.toDouble())).toFloat() - 1e-6f
+        } else -1f
 
         targets.forEach { target ->
             if (kindFilter != null && target.kind != kindFilter) return@forEach
             val priority = priorityOf(target, location) ?: return@forEach
-            val angle = angularDistanceDegrees(headingUnit, target.direction)
+            if (priority > bestPriority) return@forEach
+            val dot = Vec3.dot(axis, target.direction.normalized()).coerceIn(-1f, 1f)
+            if (dot < cutoff) return@forEach
+            val angle = Math.toDegrees(kotlin.math.acos(dot).toDouble()).toFloat()
             if (angle > maxAngleDegrees) return@forEach
             val better =
                 when {

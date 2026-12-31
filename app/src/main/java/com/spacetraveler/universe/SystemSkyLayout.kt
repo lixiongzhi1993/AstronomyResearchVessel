@@ -361,7 +361,7 @@ object SystemSkyLayout {
                     green = tint.green * brightness,
                     blue = tint.blue * brightness,
                     kind = SkyBodyKind.PLANET,
-                    label = VirtualDesignation.planetNameOf(system, planet, index, direction),
+                    label = VirtualDesignation.planetNameOf(system, planet, index, forward),
                     bodyId = planet.name,
                     // 圆面槽位与巡航快照同源（`BodyDiscSkinRules`）：真实地球 → EARTH，
                     // 气巨 / 冰巨 → 条带槽，干旱岩质 → 荒漠槽，温带 → 通用槽
@@ -398,7 +398,27 @@ object SystemSkyLayout {
                     bodyId = companion.name,
                 )
             }
-        return listOf(star) + planets + companions
+        // 抵达缩略图与实际巡航分开。只压缩局部排布，保留物理角径和生产 id。
+        val moons = system.moons.mapNotNull { moon ->
+            val slot = system.moonDiagrams[moon.name] ?: return@mapNotNull null
+            val parent = planets.firstOrNull { it.bodyId == moon.parentName } ?: return@mapNotNull null
+            val tint = tintOf(moon)
+            val brightness = (PLANET_BRIGHTNESS_BASE + PLANET_BRIGHTNESS_PER_ALBEDO * moon.albedo.toFloat())
+                .coerceIn(0f, 1f)
+            SkyBody(
+                direction = offsetDirectionOf(
+                    parent.direction, tangentBasisOf(parent.direction),
+                    slot.distance(parent.halfAngleDegrees), Math.toDegrees(slot.phase).toFloat(),
+                ),
+                halfAngleDegrees = parent.halfAngleDegrees * MoonDiagram.RADIUS_RATIO,
+                physicalHalfAngleDegrees = physicalHalfAngleDegrees(moon.radiusEarth / EARTH_RADII_PER_AU, observerDistanceAu),
+                red = tint.red * brightness, green = tint.green * brightness, blue = tint.blue * brightness,
+                kind = SkyBodyKind.PLANET,
+                label = VirtualDesignation.moonNameOf(system, moon, forward),
+                bodyId = moon.name, discSkin = BodyDiscSkinRules.ofMoon(moon),
+            )
+        }
+        return listOf(star) + planets + moons + companions
     }
 
     /**
@@ -560,6 +580,16 @@ object SystemSkyLayout {
      */
     fun displayHalfAngleDegrees(physicalDegrees: Float, floorDegrees: Float): Float =
         physicalDegrees.coerceAtLeast(floorDegrees).coerceAtMost(MAX_HALF_ANGLE_DEG)
+    /** 远处小圆面与星图球共用卫星表面色板，保留旧月球校色。 */
+    fun tintOf(moon: Moon): SkyTint {
+        val surface = moon.surface
+        if (surface == null || surface.bodyId == "Sol/moon/earth/luna") {
+            return tintOf(PlanetKind.TERRESTRIAL, moon.equilibriumTemperatureK)
+        }
+        val rgb = surface.style.srgb[2]
+        return SkyTint((rgb shr 16) / 255f, (rgb shr 8 and 255) / 255f, (rgb and 255) / 255f)
+    }
+
     /**
      * 行星的顶点色（未乘亮度）。
      *

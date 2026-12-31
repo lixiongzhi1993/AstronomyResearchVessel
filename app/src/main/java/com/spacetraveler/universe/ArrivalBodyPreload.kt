@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicReference
  * ## 状态机
  *
  * `Idle` → `request` → `Loading` → `Ready` / `Failed`。
- * 同一 [systemId] 重复 request 不会开第二份任务；换落点会丢弃旧结果。
+ * 同一星表基和同一进场方向只提交一次。换向后旧任务完成只写回自己的槽位。
  *
  * **Loading 有上限**：超过 [ArrivalPreloadTimeout.LIMIT_MILLIS] 一律转成 `Failed`
  * （原因写"预加载超时"），门 1 随之放行。没有这条上限时，一份卡住的任务会让
@@ -37,13 +37,24 @@ import java.util.concurrent.atomic.AtomicReference
 class ArrivalBodyPreload(
     private val executor: ExecutorService = sharedExecutor,
     private val clockMillis: () -> Long = System::currentTimeMillis,
+    private val project: (PlanetarySystem, LandingSite, Double) -> List<SkyBody> = { system, landing, distance ->
+        SystemSkyLayout.bodiesOf(system, landing.centerDirection, distance)
+    },
 ) {
 
     /** 当前正在服务的落点系统 id；`null` = 空闲。 */
     private val activeSystemId = AtomicReference<String?>(null)
 
-    /** 按系统 id 存放的最新状态（可被后台线程写入）。 */
-    private val states = ConcurrentHashMap<String, State>()
+    private class Visit(val landing: LandingSite, start: Long) {
+        val state = AtomicReference<State>(State.Loading(landing.system.id, start))
+
+        fun matches(other: LandingSite) =
+            landing.system.id == other.system.id && landing.system.direction == other.system.direction &&
+                landing.centerDirection == other.centerDirection
+    }
+
+    /** 一个系统只保留最近一次进场的投影。 */
+    private val visits = ConcurrentHashMap<String, Visit>()
 
     /**
      * 为某个落点发起预加载（幂等）。
@@ -53,9 +64,10 @@ class ArrivalBodyPreload(
     fun request(landing: LandingSite) {
         val systemId = landing.system.id
         activeSystemId.set(systemId)
-        val existing = states[systemId]
-        if (existing is State.Loading || existing is State.Ready || existing is State.Failed) return
-        states[systemId] = State.Loading(systemId = systemId, startedAtMillis = clockMillis())
+        if (visits[systemId]?.matches(landing) == true) return
+        val visit = Visit(landing, clockMillis())
+        visits[systemId] = visit
+        val pending = visit.state.get()
         val direction = landing.centerDirection
         executor.execute {
             val result =
@@ -64,7 +76,7 @@ class ArrivalBodyPreload(
                         ProceduralUniverse.planetarySystemOf(landing.system)
                             ?: return@runCatching State.Failed(systemId, "行星系生成失败")
                     val observerDistanceAu = SystemSkyLayout.arrivalDistanceAu(system)
-                    val bodies = SystemSkyLayout.bodiesOf(system, direction, observerDistanceAu)
+                    val bodies = project(system, landing, observerDistanceAu)
                     if (bodies.isEmpty()) {
                         return@runCatching State.Failed(systemId, "无可画天体")
                     }
@@ -79,7 +91,7 @@ class ArrivalBodyPreload(
                     State.Failed(systemId, error.message ?: error.javaClass.simpleName)
                 }
             // 若中途换了落点，旧任务结果仍写入 map，但 [stateOf] 只读 active
-            states[systemId] = result
+            visit.state.compareAndSet(pending, result)
         }
     }
 
@@ -91,8 +103,8 @@ class ArrivalBodyPreload(
      */
     fun stateOf(): State {
         val id = activeSystemId.get() ?: return State.Idle
-        val state = states[id] ?: return State.Idle
-        return promoteIfOverdue(state)
+        val visit = visits[id] ?: return State.Idle
+        return promoteIfOverdue(visit)
     }
 
     /**
@@ -101,13 +113,17 @@ class ArrivalBodyPreload(
      * Ready、Failed（含超时）都返回 `true`（失败也要放行到站）；Loading / Idle 返回 `false`。
      */
     fun isReadyForGate(landing: LandingSite): Boolean {
-        if (activeSystemId.get() != landing.system.id) return false
+        if (activeSystemId.get() != landing.system.id || visits[landing.system.id]?.matches(landing) != true) return false
         return when (val state = stateOf()) {
             is State.Ready -> state.systemId == landing.system.id
             is State.Failed -> state.systemId == landing.system.id
             else -> false
         }
     }
+
+    /** 相同星系不同进场方向仍须等待当前预载结果在渲染线程完成绑定。 */
+    fun isBoundForGate(landing: LandingSite, bound: State?): Boolean =
+        bound != null && isReadyForGate(landing) && bound === stateOf()
 
     /**
      * 把已经超时的 `Loading` 转成 `Failed` 并写回状态表。
@@ -117,7 +133,8 @@ class ArrivalBodyPreload(
      * @param state 当前状态（可能是任意一种）
      * @return 提升后的状态；未超时则原样返回
      */
-    private fun promoteIfOverdue(state: State): State {
+    private fun promoteIfOverdue(visit: Visit): State {
+        val state = visit.state.get()
         if (state !is State.Loading) return state
         val now = clockMillis()
         if (!ArrivalPreloadTimeout.overdue(state.startedAtMillis, now)) return state
@@ -126,8 +143,8 @@ class ArrivalBodyPreload(
                 systemId = state.systemId,
                 reason = ArrivalPreloadTimeout.reason(state.systemId, now - state.startedAtMillis),
             )
-        states[state.systemId] = failed
-        return failed
+        visit.state.compareAndSet(state, failed)
+        return visit.state.get()
     }
 
     /**
@@ -135,7 +152,7 @@ class ArrivalBodyPreload(
      *
      * 不清除状态：抵达后组合根可能再读一次同一份。
      */
-    fun peekReady(systemId: String): State.Ready? = states[systemId] as? State.Ready
+    fun peekReady(systemId: String): State.Ready? = visits[systemId]?.state?.get() as? State.Ready
 
     /** 空中退出 / 换目标时清活跃标记（缓存可留着给 LRU 式复用）。 */
     fun clearActive() {
@@ -145,7 +162,7 @@ class ArrivalBodyPreload(
     /** 拆舞台时关掉未完成任务的可见性（线程池进程级共享，不 shutdown）。 */
     fun reset() {
         activeSystemId.set(null)
-        states.clear()
+        visits.clear()
     }
 
     /** 预加载状态。 */

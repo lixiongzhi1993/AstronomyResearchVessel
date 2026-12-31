@@ -147,5 +147,8 @@ data class InputSourceSwitch(
 
         /** 产品默认开关（见类注释）。 */
         val PRODUCT: InputSourceSwitch = InputSourceSwitch(PRODUCT_ALLOWED)
+
+        /** Activated only while PSP supplies controllers. Hand tracking keeps its original click policy. */
+        val CONTROLLERS = InputSourceSwitch(setOf(InputSource.RAY_BASED_PINCH, InputSource.POKE))
     }
 }

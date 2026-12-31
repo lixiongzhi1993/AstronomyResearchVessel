@@ -3099,6 +3099,9 @@ object ApplyProceduralSkyProbe : DebugCommand
         val argument: String? = null,
     ) : DebugCommand
 
+    /** 模拟器手柄动作探针，复用产品帧输入和换档逻辑。 */
+    data class ControllerProbe(val line: String) : DebugCommand
+
     /**
      * 空间交互探针（`spatial tap|hover <x> <y> <z>`、`spatial status`）。
      *
@@ -3738,6 +3741,7 @@ fun DebugCommand.describe(): String =
             if (argument == null) "music ${action}" else "music $action $argument"
         is DebugCommand.Bird ->
             if (argument == null) "bird $action" else "bird $action $argument"
+        is DebugCommand.ControllerProbe -> "controller $line"
         is DebugCommand.Store ->
             if (argument == null) "store $action" else "store $action $argument"
         is DebugCommand.SoundShip ->

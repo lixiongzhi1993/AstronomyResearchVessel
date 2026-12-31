@@ -395,11 +395,23 @@ object VirtualDesignation {
             "${of(Tier.BODY, planet.kind.label, direction, system.id)}-${planetLetterOf(index)}"
         }
 
+    /** 与巡航、着陆和锁定共用的显示名。序号只在同一母行星内累计。 */
+    fun moonNameOf(system: PlanetarySystem, moon: Moon, direction: Vec3): String {
+        if (!system.virtual || moon !in system.moons) return moon.name
+        val parent = system.planets.indexOfFirst { it.name == moon.parentName }
+        if (parent < 0) return moon.name
+        var sibling = 0
+        for (candidate in system.moons) {
+            if (candidate === moon) break
+            if (candidate.parentName == moon.parentName) sibling++
+        }
+        return moonNameOf(system, moon, parent, sibling, direction)
+    }
+
     /**
      * 卫星的**显示名**。
      *
-     * 目前卫星只由真实数据来源产生（太阳系的月球），生成器不产卫星；
-     * 保留这个入口是为了将来生成卫星时不必再改调用点。
+     * 真卫星保留目录名，虚拟卫星接在母行星显示名之后。
      *
      * @param system 宿主行星系
      * @param moon 卫星
@@ -417,7 +429,7 @@ object VirtualDesignation {
         if (!system.virtual) {
             moon.name
         } else {
-            val parent = "${of(Tier.BODY, "行星", direction, system.id)}-${planetLetterOf(parentIndex)}"
+            val parent = planetNameOf(system, system.planets[parentIndex], parentIndex, direction)
             "$parent-${moonNumeralOf(moonIndex)}"
         }
 

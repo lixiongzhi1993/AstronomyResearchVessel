@@ -32,6 +32,14 @@ class LaunchActivity : SpatialLaunchActivity() {
         fun panelHost(): LaunchActivity? = foreground?.get()
     }
 
+    internal var gameMenuObserver: ((Long) -> Unit)? = null
+
+    /** 仅观察实际下发的 Android 菜单事件，保留系统和普通单击默认处理。 */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.isControllerMenuDown()) gameMenuObserver?.invoke(event.downTime)
+        return super.dispatchKeyEvent(event)
+    }
+
     private val queue = PermissionQueue()
     private val main = Handler(Looper.getMainLooper())
     private var resumedForPermissions = false

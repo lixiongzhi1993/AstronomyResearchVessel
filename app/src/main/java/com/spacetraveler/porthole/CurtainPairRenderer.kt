@@ -24,12 +24,18 @@ internal class CurtainPairRenderer(private val slot: (Boolean) -> RedshiftCurtai
     private val curtainExchange = CurtainExchange(CurtainMeshes.worker, CurtainMeshes::release)
     private var curtainPublished = 0
 
-    /** 仅在两片均进入稳定流式绘制后轮换。每一帧仍由当前船头决定朝向。 */
-    fun poll(steady: Boolean, entering: Boolean, tuning: WarpRedshiftCurtain.Tuning, phase: Float): Boolean {
-        if (!steady && !curtainExchange.warming) {
+    /** 首建后包括淡入、淡出都只写离屏缓冲。每一帧仍由当前船头决定朝向。 */
+    fun poll(
+        paired: Boolean,
+        entering: Boolean,
+        tuning: WarpRedshiftCurtain.Tuning,
+        phase: Float,
+        fade: Float,
+    ): Boolean {
+        if (!paired && !curtainExchange.warming) {
             curtainExchange.cancel()
             if (entering && com.spacetraveler.platform.RenderReserve.enabled) {
-                curtainExchange.warm { CurtainMeshes.write(null, tuning, phase) }
+                curtainExchange.warm { CurtainMeshes.write(null, tuning, phase, fade) }
             }
             return false
         }
@@ -70,13 +76,13 @@ internal class CurtainPairRenderer(private val slot: (Boolean) -> RedshiftCurtai
             Log.w(TAG_PORTHOLE_SPACE, "CURTAIN: 回退原路径", error)
             return false
         }
-        return steady && !curtainExchange.warming && !curtainExchange.disabled
+        return paired && !curtainExchange.disabled
     }
 
     fun takeRefresh() = curtainExchange.takeRefresh()
 
-    fun request(tuning: WarpRedshiftCurtain.Tuning, phase: Float): Boolean =
-        curtainExchange.start { CurtainMeshes.write(it, tuning, phase) }
+    fun request(tuning: WarpRedshiftCurtain.Tuning, phase: Float, fade: Float): Boolean =
+        curtainExchange.start { CurtainMeshes.write(it, tuning, phase, fade) }
 
     fun hide() {
         close()

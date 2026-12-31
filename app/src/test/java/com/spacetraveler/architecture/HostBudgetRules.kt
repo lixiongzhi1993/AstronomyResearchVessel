@@ -539,9 +539,10 @@ object HostBudgetRules {
             ),
             Budget(
                 file = "porthole/PortholeSpace.kt",
-                shape = Shape(importLines = 212, mutableFields = 132, functions = 234, packages = 14),
+                shape = Shape(importLines = 211, mutableFields = 130, functions = 230, packages = 14),
                 reason =
-                    "R3（P1）：第二条巨类，窗内宇宙 / 天空层 / 球面代理 / T2 光栅 / 轨道环 / " +
+                    "2026-12-30 逐窗筛选移入 ProxyWindowGaze，减少一个导入和两个函数。" +
+                        "R3（P1）：第二条巨类，窗内宇宙 / 天空层 / 球面代理 / T2 光栅 / 轨道环 / " +
                         "黑洞全在一个类里。本轮只上闸，拆分等 R3 单独一轮。" +
                         "2026-12-10 **+3 import / +1 函数 / 0 可变字段**（实测 214 / 139 / 245 / 14，" +
                         "BUG-0342 圆面图集不阻塞主线程）：import 是 " +
@@ -598,8 +599,9 @@ object HostBudgetRules {
                         "也必须随代理一起被 `clearPlanetSphereProxies` 释放 —— 全是本类的私有状态。同轮 " +
                         "`ensurePlanetProxyEntity` 改签名（多传 `skinTexture`）与 " +
                         "`isTerrainActive(): Boolean` → `terrainOwnedBodyOrNull(): String?` 的谓词改写都是净 0，不占增量。",
-                measuredOn = "2026-12-23",
+                measuredOn = "2026-12-31",
                 nextSlice =
+                    "2026-12-31 视界圈上传状态和圆面日志独立，收紧两个可变字段和两个函数。" +
                     "2026-12-23 银河带和程序星点共用 GalaxyBandPose。2026-12-17 天空建件与透镜帧注册移出宿主，收紧 4 个导入、1 个字段与 1 个函数。" +
                         "下一步将天空层队列和挂载状态迁出 PortholeSpace。",
             ),

@@ -1,0 +1,13 @@
+{
+  "name": "spacetraveler-win32-runtime",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "preact": "10.29.1",
+    "clsx": "2.1.1",
+    "fflate": "0.8.2"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1"
+  }
+}

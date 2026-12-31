@@ -12,6 +12,8 @@
          只加 INTERNET，不加 `usesCleartextTraffic` 全局放行：内网 NAS 常是 http，
          但放行范围要用 networkSecurityConfig 精确控制（见 res/xml/network_security_config.xml）。 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 可选的共享存储索引。用户未授予时仍可从 Windows 收件目录导入，不自动跳转系统页面。 -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <!-- SDK 6.2 起空间网格和平面检测的运行时权限。只写在清单里不够，
          进场景前还要向用户要一次授权（官方《升级 SDK》6.1.9 → 6.2.8）。
          6.1 没有这条，所以旧模拟器不授权也能读到网格。 -->
@@ -58,6 +60,9 @@
             <action android:name="android.speech.RecognitionService" />
         </intent>
         <package android:name="com.bytedance.pico.matrix" />
+        <!-- 仅查询可选的本机 GameNative，系统应用和用户安装的其他包保持不可见。 -->
+        <package android:name="app.gamenative" />
+        <package android:name="app.gamenative.psp" />
     </queries>
 
     <application

@@ -1,5 +1,6 @@
 package com.spacetraveler.sound
 
+import com.spacetraveler.math.Vec3
 import com.spacetraveler.navigation.SystemCruiseState
 import com.spacetraveler.navigation.SystemSkyFromCruise
 import com.spacetraveler.planet.BodyScale
@@ -10,6 +11,14 @@ import com.spacetraveler.universe.SolarSystem
 
 /** 音源实体只承载方位。用飞船在行星系内的双精度位置计算距天体中心的半径倍数。 */
 internal object BodyMusicDistance {
+    const val EMITTER_DISTANCE_M = 2f
+
+    fun emitter(eyeM: Vec3, directionRoom: Vec3): Vec3? {
+        val length = directionRoom.length()
+        if (!length.isFinite() || length < 1e-6f || !eyeM.lengthSquared().isFinite()) return null
+        return eyeM + directionRoom * (EMITTER_DISTANCE_M / length)
+    }
+
     private val earth by lazy {
         SystemSkyFromCruise.planetCentersLocalAuDouble(SolarSystem.SYSTEM)[SolarSystem.EARTH_INDEX]
     }

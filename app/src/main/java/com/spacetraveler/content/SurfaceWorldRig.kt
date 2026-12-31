@@ -279,6 +279,7 @@ class SurfaceWorldRig(
     private val space: PortholeSpace,
     private val skyRadiusM: Float,
     private val context: Context,
+    private val controllerSource: com.spacetraveler.hud.adapter.ControllerRaySource? = null,
 ) {
     /** 后台生成作用域：跟着本 rig 的生命周期走，`release()` 时取消。 */
     private val buildScope: CoroutineScope =
@@ -1056,7 +1057,7 @@ class SurfaceWorldRig(
     private fun startHandSource() {
         if (handSource != null) return
         val source =
-            runCatching { HandPoseSource(context) }
+            runCatching { HandPoseSource(context, controllerSource?.provider) }
                 .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 手部数据源创建失败 -> ${it.message}") }
                 .getOrNull()
                 ?: return
@@ -1836,6 +1837,7 @@ class SurfaceWorldRig(
     private fun sampleHandGesture() {
         val source = handSource
         if (source == null) {
+            controllerSource?.sample(emptyList(), inWindows = false)
             lastHandFrames = emptyList()
             lastGestureEvidence = HandGestureEvidence.NONE
             rightHandGestureTracker.update(null)
@@ -1845,7 +1847,9 @@ class SurfaceWorldRig(
             swordSwipe.reset()
             return
         }
-        val frames = source.sample().map { stageFrame.toContent(it) }
+        val raw = source.sample()
+        controllerSource?.sample(raw, inWindows = false)
+        val frames = raw.map { stageFrame.toContent(it) }
         lastHandFrames = frames
         val right = frames.firstOrNull { it.side == HandSide.RIGHT } ?: frames.firstOrNull()
         val evidence = HandGestureClassifier.classify(right)

@@ -152,6 +152,7 @@ object DebugCommandParser {
           cabin hand off           关闭调试手（回到真实手部数据）
           bird [status]            宠物蜂鸟读数（在场 / 任务 / 饥饿 / 花 / 手势 / 声音）
           bird summon|off          召唤 / 收起蜂鸟（与商城「取出 / 收起」同一条路）
+          bird tutorial status|focus|next|repeat|skip   T-TEST 读取首用或操作可见讲解
           bird say <一句话>        走语音指令同一个解析器（例：bird say 啾啾，过来）
           bird mic [on|off|status] 真机语音输入（PICO PPS 平台服务，需 pvr.app.id）开关 / 读数
           bird mic engine pps|system 切 STT 通道（默认 PPS；system 是本机必失败的系统识别）
@@ -160,6 +161,8 @@ object DebugCommandParser {
           bird hunger <0..100>     直接设饥饿值（验分档叫声与主动找花）
           bird snd <声音键>        放一条鸟声（birdWingHum / birdChirpGreeting / …）
           bird bloom [on|off]      花的外观读数 / 只切花瓣花蕊显隐（不改花蜜量；截图 A/B 用）
+          controller [status|off|左Y 右X 右Y [a,b,x,y,lt,rt,lg,rg]]  手柄动作探针
+          store windows <动作>      系统窗口与应用商城探针
           store [status]           商城读数（每件商品持有 / 在装 + 本系可收藏天体）
           store buy <商品id>       购买（价 0；珍藏品只能 1 件、消耗品到 99 件）
           store take|put <商品id>  取出 / 收起珍藏品（取出同组皮肤 = 替换）
@@ -350,6 +353,9 @@ object DebugCommandParser {
             // 宠物蜂鸟（脚本驱动）的调试后门：召唤 / 注入指令 / 放花 / 改饥饿 / 读状态
             "bird", "宠物" -> parseBird(args)
             // 商城：模拟器点不进空间窗口（KB C13），这条调产品方法验购买 / 取出 / 使用
+            "controller" -> DebugCommandParseResult.Accepted(
+                DebugCommand.ControllerProbe(args.joinToString(" ").ifBlank { "status" }),
+            )
             "store", "shop", "商城" -> parseStore(args)
             // 地表飞船起降声的空间音频（联机兜底，单机阶段只有调试能触发）
             "sound", "音效" -> parseSound(args)
@@ -2757,7 +2763,7 @@ object DebugCommandParser {
             ?: return DebugCommandParseResult.Rejected(
                 "bird 需要动作：summon / off / status / say / flower / perch / hunger / snd",
             )
-        val known = setOf("summon", "off", "dismiss", "status", "say", "flower", "perch", "hunger", "snd", "bloom", "mic")
+        val known = setOf("summon", "off", "dismiss", "status", "say", "flower", "perch", "hunger", "snd", "bloom", "mic", "tutorial")
         if (action !in known) {
             return DebugCommandParseResult.Rejected(
                 "不认识的 bird 动作「$action」（支持 ${known.joinToString(" / ")}）",
@@ -2795,7 +2801,7 @@ object DebugCommandParser {
     private fun parseStore(args: List<String>): DebugCommandParseResult {
         val action = args.getOrNull(0)?.lowercase(Locale.US)
             ?: return DebugCommandParseResult.Accepted(DebugCommand.Store("status"))
-        val known = setOf("status", "buy", "take", "put", "use", "collect")
+        val known = setOf("status", "buy", "take", "put", "use", "collect", "windows")
         if (action !in known) {
             return DebugCommandParseResult.Rejected(
                 "不认识的 store 动作「$action」（支持 ${known.joinToString(" / ")}）",

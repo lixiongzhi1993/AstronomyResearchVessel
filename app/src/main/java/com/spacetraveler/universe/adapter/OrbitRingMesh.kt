@@ -321,17 +321,20 @@ fun createClosedSkyLineMeshModel(
     radiusM: Float,
     halfWidthDegrees: Float,
     tint: SkyTint,
-): MeshModel {
-    // 空输入直接走空网格分支：下面要取 first()，而空网格本身在 createOrbitRingMeshModel 里
-    // 已经有确定的降级行为（0 顶点，不抛异常）。
-    if (directions.isEmpty()) return createOrbitRingMeshModel(emptyList(), radiusM)
+): MeshModel =
+    createOrbitRingMeshModel(closedSkyLinePaths(directions, halfWidthDegrees, tint), radiusM)
+
+/** 全量创建与动态顶点写入共享闭合段、线宽和着色，避免首帧与续帧几何不一致。 */
+internal fun closedSkyLinePaths(
+    directions: List<Vec3>,
+    halfWidthDegrees: Float,
+    tint: SkyTint,
+): List<OrbitRingPath> {
+    if (directions.isEmpty()) return emptyList()
     val closed = ArrayList<Vec3>(directions.size + 1)
     closed.addAll(directions)
     closed.add(directions.first())
-    return createOrbitRingMeshModel(
-        paths = listOf(OrbitRingPath(closed, List(closed.size) { 1f }, tint, halfWidthDegrees)),
-        radiusM = radiusM,
-    )
+    return listOf(OrbitRingPath(closed, List(closed.size) { 1f }, tint, halfWidthDegrees))
 }
 
 /**

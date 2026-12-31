@@ -61,6 +61,9 @@ class SpatialClickRouter {
      */
     var inputSwitch: InputSourceSwitch = InputSourceSwitch.PRODUCT
 
+    /** Temporarily silence surfaces hidden by a modal scene without changing their registration order. */
+    internal var exclusiveSurface: String? = null
+
     /** 已注册的面，顺序即优先级。 */
     private val surfaces = ArrayList<SpatialSurface>()
 
@@ -109,7 +112,7 @@ class SpatialClickRouter {
      * @return 面的 id；没有面认领时 `null`
      */
     fun hoveredSurface(pointM: com.spacetraveler.math.Vec3): String? =
-        surfaces.firstOrNull { it.contains(pointM) }?.surfaceId
+        surfaces.firstOrNull { (exclusiveSurface == null || it.surfaceId == exclusiveSurface) && it.contains(pointM) }?.surfaceId
 
     /**
      * 路由一次点击。
@@ -134,6 +137,7 @@ class SpatialClickRouter {
             )
         }
         for (surface in surfaces) {
+            if (exclusiveSurface != null && surface.surfaceId != exclusiveSurface) continue
             if (!surface.contains(click.pointM)) continue
             ownedCount += 1
             val handled = surface.consume(click)

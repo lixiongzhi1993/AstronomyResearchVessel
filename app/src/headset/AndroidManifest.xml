@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Opt-in pilot only. Android owns the install prompt. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <queries>
+        <package android:name="app.gamenative.headset.psp" />
+    </queries>
+    <application>
+        <meta-data android:name="com.spacetraveler.headset.GAME_NATIVE" android:value="${arvHeadsetPins}" />
+        <receiver android:name=".windows.adapter.HeadsetInstallResult" android:exported="false" />
+    </application>
+</manifest>

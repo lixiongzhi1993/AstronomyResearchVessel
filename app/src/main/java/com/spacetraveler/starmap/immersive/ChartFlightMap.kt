@@ -11,7 +11,7 @@ import com.spacetraveler.starmap.ChartStarField
 import com.spacetraveler.starmap.StarMapScale
 import com.spacetraveler.starmap.StarMapTargets
 import com.spacetraveler.universe.Planet
-import com.spacetraveler.universe.PlanetKind
+import com.spacetraveler.universe.MoonDiagram
 import com.spacetraveler.universe.PlanetLanding
 import com.spacetraveler.universe.PlanetarySystem
 import com.spacetraveler.universe.PlanetarySystemSources
@@ -92,29 +92,46 @@ object ChartFlightMap {
         val companions = system.companions.map { it.name }.zip(SystemSkyFromCruise.companionCentersLocalAuDouble(system))
             .associate { (name, v) -> name to Vec3(v.x.toFloat(), v.y.toFloat(), v.z.toFloat()) }
         val outer = targets.maxOfOrNull { it.orbitalRadiusAu ?: 0.0 } ?: 0.0
-        val moons = SystemSkyFromCruise.moonsWithCentersLocalAu(system).associate { (moon, v) ->
-            val host = centers[moon.parentName] ?: Vec3.ZERO
-            val d = Vec3(v.x.toFloat(), v.y.toFloat(), v.z.toFloat()) - host
-            // 卫星单独拉开到可选距离，避免被母星遮住。
-            moon.name to (mapPosition(host, outer, halfEdge) + d.normalized() * 0.036f)
+        val projection = system.orbitDiagram?.let { DiagramProjection(it, halfEdge) }
+        val planetRadius = projection?.planetRadius ?: 0.012f
+        val moonSources = SystemSkyFromCruise.moonsWithCentersLocalAu(system).associate { (moon, v) ->
+            moon.name to Vec3(v.x.toFloat(), v.y.toFloat(), v.z.toFloat())
         }
-        return targets.map { body ->
+        fun project(id: String, center: Vec3) = projection?.primary(id, center) ?: mapPosition(center, outer, halfEdge)
+        return targets.mapNotNull { body ->
             val local = centers[body.id] ?: companions[body.id] ?: Vec3.ZERO
-            val position = moons[body.id] ?: mapPosition(local, outer, halfEdge)
+            val slot = system.moonDiagrams[body.id]
+            val host = slot?.let { centers[it.parentId]?.let { center -> project(it.parentId, center) } }
+            if (body.kind == WarpTargetKind.MOON && host == null) return@mapNotNull null
+            val position = if (slot != null && host != null) {
+                host + DiagramProjection.tilt(Vec3(slot.x, 0f, -slot.y)) * slot.distance(planetRadius)
+            } else project(body.id, local)
             val ratio = local.length() / outer.coerceAtLeast(1e-9)
             val id = "${parent.id}/body/${body.id}"
             val stellar = body.kind.isSystemCenter
             val kelvin = if (stellar) {
                 (system.companions.firstOrNull { it.name == body.id }?.temperatureK ?: system.centerTemperatureK).toFloat()
             } else null
+            val surface = appearance(system, body, ImmersivePreviewFactory.seedOf(id), kelvin)
+            val size = when {
+                stellar && (projection == null || local == Vec3.ZERO) -> 0.020f
+                stellar -> planetRadius * 1.65f
+                slot != null -> planetRadius * MoonDiagram.RADIUS_RATIO
+                else -> planetRadius
+            }
             ImmersiveStructure(
                 id, ImmersiveTier.CELESTIAL_BODY, body.name,
                 position,
-                if (stellar) 0.020 else 0.012,
+                size.toDouble(),
                 spectrumKelvin = kelvin, expandable = false,
-                coordinatesLabel = "${parent.name} · ${body.kind.label}", orbitFraction = ratio,
-                parentId = parent.id, body = appearance(system, body, ImmersivePreviewFactory.seedOf(id), kelvin),
-                flightTarget = body,
+                coordinatesLabel = if (slot == null) "${parent.name} · ${body.kind.label}" else {
+                    val planetName = targets.firstOrNull { it.id == slot.parentId }?.name ?: slot.parentId
+                    "$planetName · 卫星"
+                }, orbitFraction = ratio,
+                parentId = parent.id,
+                body = if (projection == null) surface else surface.copy(orbitNormal = DiagramProjection.NORMAL),
+                orbitSourceAu = if (projection == null) null else moonSources[body.id] ?: local,
+                flightTarget = body, moonOrbitCenterM = host,
             )
         }
     }
@@ -135,7 +152,7 @@ object ChartFlightMap {
         val planet = system.planets.firstOrNull { it.name == target.id }
         if (planet == null) {
             val moon = system.moons.firstOrNull { it.name == target.id }
-            val tint = SystemSkyLayout.tintOf(PlanetKind.TERRESTRIAL, moon?.equilibriumTemperatureK ?: 0.0)
+            val tint = moon?.let { SystemSkyLayout.tintOf(it) } ?: com.spacetraveler.universe.SkyTint(0.5f, 0.5f, 0.5f)
             val scale = moon?.let { PlanetLanding.bodyScaleOf(system.id, it) }
             return ImmersiveBody(
                 scale?.appearanceSeed ?: seed, ImmersiveFogColor(tint.red, tint.green, tint.blue),

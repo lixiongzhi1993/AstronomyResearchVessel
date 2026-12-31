@@ -1,4 +1,4 @@
-﻿package com.spacetraveler.tablet.navigation
+package com.spacetraveler.tablet.navigation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,6 +17,7 @@ import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -107,6 +108,8 @@ fun NavigationAppScreen(
     // 行只在输入 / 界面语言变化时重建：bodies 是每帧读的普通列表，逐帧 map 会产生大量短命对象。
     // 语言必须进 key：专名的英文映射在 `ReadoutTexts.displayName` 里，切语言不重建就会留下中文名。
     val navTexts = LocalReadoutTexts.current
+    // 船位变化会更新全部目标方向。行回调只持有标识，执行时再按当前表解析。
+    val latestBodies = rememberUpdatedState(bodies)
     val rows = remember(bodies, lockedId, navTexts.language) {
         navigationBodyRows(bodies, lockedId, navTexts)
     }
@@ -209,10 +212,18 @@ fun NavigationAppScreen(
                         if (index > 0) TabletHairline()
                         // 已锁定的行不给点击：`setTarget` 也会拒绝同一个目标，
                         // 绿色文字就是唯一状态（让可点的行才画「锁定 ›」）
-                        val target = if (row.locked) null else findTargetById(row.id, bodies)
-                        val onClick: (() -> Unit)? =
-                            if (target == null) null else ({ onLock(target) })
-                        BodyRow(row, onClick, if (routePanel.running || target == null) null else ({ onAppendBody(target) }))
+                        val id = row.id
+                        val lockRow = remember(id, onLock) {
+                            { findTargetById(id, latestBodies.value)?.let(onLock); Unit }
+                        }
+                        val appendRow = remember(id, onAppendBody) {
+                            { findTargetById(id, latestBodies.value)?.let(onAppendBody); Unit }
+                        }
+                        BodyRow(
+                            row,
+                            if (row.locked) null else lockRow,
+                            if (routePanel.running || row.locked) null else appendRow,
+                        )
                     }
                 }
             }

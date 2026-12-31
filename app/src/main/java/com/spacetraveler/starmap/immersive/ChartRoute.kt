@@ -126,7 +126,8 @@ data class ChartRouteSnapshot(
         val parent = container?.id?.let(ChartFlightMap::flightId)
         if (shipAu != null && systemId != null && (parent == system || items.any { it.flightTarget?.parentId == system })) {
             val outer = bodies.maxOfOrNull { it.orbitalRadiusAu ?: 0.0 } ?: 0.0
-            val position = ChartFlightMap.mapPosition(shipAu, outer, state.params.cubeHalfEdgeM)
+            val position = DiagramProjection.ship(shipAu, items)
+                ?: ChartFlightMap.mapPosition(shipAu, outer, state.params.cubeHalfEdgeM)
             return ImmersiveShipInput(position * zoom)
         }
         // 团内 / 星系内没有下一级地址时，飞控只提供该结构的锚点。
@@ -186,7 +187,13 @@ internal fun previewBodies(frame: ImmersiveStructure, children: List<ImmersiveSt
     if (frame.tier != ImmersiveTier.PLANETARY_SYSTEM) return emptyList()
     val outer = children.maxOfOrNull { it.centerM.length() } ?: return emptyList()
     val scale = frame.radiusM.toFloat() * if (outer > 0f) 0.86f / outer else 1f
-    return children.map { it.copy(centerM = frame.centerM + it.centerM * scale, radiusM = it.radiusM * scale) }
+    return children.map { child ->
+        child.copy(
+            centerM = frame.centerM + child.centerM * scale,
+            radiusM = child.radiusM * scale,
+            moonOrbitCenterM = child.moonOrbitCenterM?.let { frame.centerM + it * scale },
+        )
+    }
 }
 
 internal fun pickAttachment(ray: ImmersivePickRay, bodies: List<ImmersiveStructure>): Pair<ImmersiveStructure, Vec3>? =

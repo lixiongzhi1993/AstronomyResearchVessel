@@ -36,6 +36,9 @@ import com.spacetraveler.tablet.ui.TabletAppId
 import com.spacetraveler.tablet.ui.TabletHomeScreen
 import com.spacetraveler.window.pages.PortholeApp
 import com.spacetraveler.window.pages.PortholeScanGate
+import com.spacetraveler.windows.ui.RunningDesktop
+import com.spacetraveler.windows.ui.ProgramStatus
+import com.spacetraveler.windows.ui.homeShortcuts
 
 /**
  * 平板的**界面装配层**：主屏 ⇄ 舷窗应用。
@@ -122,7 +125,9 @@ fun TabletShell(host: PortholeEditorHost) {
             LocalContext provides localizedUiContext,
             LocalReadoutTexts provides readoutTexts,
         ) {
-            when (route) {
+            if (host.windows.showingDesktop) {
+                RunningDesktop(host.windows)
+            } else when (route) {
             TabletRoute.Home ->
                 TabletHomeScreen(
                     apps = INSTALLED_TABLET_APPS,
@@ -138,7 +143,10 @@ fun TabletShell(host: PortholeEditorHost) {
                             TabletAppId.FLIGHT -> shell.openFlight()
                             TabletAppId.NAVIGATION -> shell.openNavigation()
                             TabletAppId.MUSICBOX -> shell.openMusicBox()
-                            TabletAppId.STORE -> shell.openStore()
+                            TabletAppId.STORE -> {
+                                host.windows.appsTab = false
+                                shell.openStore()
+                            }
                             TabletAppId.HELP -> shell.openHelp()
                             TabletAppId.SETTINGS -> shell.openSettings()
                             // 多媒体不在平板里换页：它在玩家前方展开一块系统显示屏，
@@ -147,6 +155,8 @@ fun TabletShell(host: PortholeEditorHost) {
                         }
                     },
                     deviceStatus = deviceStatus,
+                    shortcuts = homeShortcuts(host.windows),
+                    status = { ProgramStatus(host.windows) },
                 )
 
             TabletRoute.PortholeApp ->
@@ -242,6 +252,7 @@ fun TabletShell(host: PortholeEditorHost) {
 
             TabletRoute.StoreApp ->
                 StoreAppScreen(
+                    desktop = host.windows,
                     repository = host.storeHost.repository,
                     cardBodies = host.storeHost.cardBodies,
                     onTakeOut = { item, replacedId -> host.storeHost.takeOut(item, replacedId) },

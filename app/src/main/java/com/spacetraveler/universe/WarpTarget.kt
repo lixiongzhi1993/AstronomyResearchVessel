@@ -65,8 +65,7 @@ enum class WarpTargetKind(val label: String) {
      * 卫星（绕某颗行星转的固体天体，例如月球）。
      *
      * 与 [PLANET] 同样**行为一致**：可锁定、不可跃迁、不改变所在层级。
-     * 区别只在显示与"有没有轨道线"：[isPlanetLike] 为假（卫星轨道在系内视角下小到看不见，
-     * 不画轨道线），但 [isOrbitingBody] 为真（HUD 的「本系行星」列表要能列出月球）。
+     * 卫星的轨道以母行星为中心，故 [isPlanetLike] 为假，[isOrbitingBody] 为真。
      */
     MOON("卫星"),
     ;
@@ -85,7 +84,7 @@ enum class WarpTargetKind(val label: String) {
     /**
      * 是否是**绕主星转的小星体**（行星 / 矮行星），即"星空层里的一颗点、**有轨道线**"。
      *
-     * 卫星不算：它绕的是行星，轨道半径只有千分之几 AU，画成轨道线是一条与母行星重合的线。
+     * 卫星单独绘制绕母行星的轨道。
      */
     val isPlanetLike: Boolean
         get() = this == PLANET || this == DWARF_PLANET
@@ -94,7 +93,7 @@ enum class WarpTargetKind(val label: String) {
      * 是否是**可绕转的小天体**（行星 / 矮行星 / 卫星）—— HUD 列表行、锁定高亮、导航页用。
      *
      * 与 [isPlanetLike] 的差别就是卫星：它有"一圈绕转 + 一颗可着陆的球"，
-     * 但没有自己的轨道线。
+     * 轨道以母行星为中心。
      */
     val isOrbitingBody: Boolean
         get() = isPlanetLike || this == MOON

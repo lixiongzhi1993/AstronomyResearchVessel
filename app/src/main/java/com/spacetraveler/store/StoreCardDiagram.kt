@@ -29,7 +29,7 @@ object StoreCardDiagram {
     const val INNER_FRACTION: Float = 0.14f
 
     /** 外圈半径（相对画布短边）：再大就贴到面板边。 */
-    const val OUTER_FRACTION: Float = 0.46f
+    const val OUTER_FRACTION: Float = 0.41f
 
     /** 天体点半径（相对画布短边）：约等于 hud-2 的 0.012 u。 */
     const val BODY_FRACTION: Float = 0.016f
@@ -53,7 +53,7 @@ object StoreCardDiagram {
     /** 归一化点（像素）。 */
     data class PointPx(val x: Float, val y: Float)
 
-    /** 进轨道图的天体（行星）：`orbitFraction != null` 的那些，顺序与目录一致。 */
+    /** 中央天体和有轨道位置的天体，顺序与目录一致。缺少母星位置的卫星仍可从列表选。 */
     fun diagramBodies(bodies: List<StoreCardBody>): List<StoreCardBody> =
         bodies.filter { it.isCenter || it.orbitFraction != null }
 
@@ -71,8 +71,19 @@ object StoreCardDiagram {
      * @param heightPx 画布高（像素）
      * @return 像素坐标；相位角 0 = 右、逆时针为正（屏幕 y 向下，所以 sin 取负）
      */
+    fun bodyRadiusPx(body: StoreCardBody, widthPx: Int, heightPx: Int): Float =
+        minOf(widthPx, heightPx) * minOf(BODY_FRACTION, (OUTER_FRACTION - INNER_FRACTION) * body.bodyFraction)
+
     fun pointPx(body: StoreCardBody, widthPx: Int, heightPx: Int): PointPx {
-        val radiusPx = orbitRadiusPx(body, widthPx, heightPx)
+        val parent = parentPointPx(body, widthPx, heightPx)
+        val moon = body.moon ?: return parent
+        val distance = moon.distance(bodyRadiusPx(body, widthPx, heightPx))
+        return PointPx(parent.x + moon.x * distance, parent.y - moon.y * distance)
+    }
+
+    /** 母星或行星本身的点，单位 px。 */
+    fun parentPointPx(body: StoreCardBody, widthPx: Int, heightPx: Int): PointPx {
+        val radiusPx = primaryRadiusPx(body, widthPx, heightPx)
         val radians = Math.toRadians(body.azimuthDegrees.toDouble())
         return PointPx(
             x = widthPx * 0.5f + cos(radians).toFloat() * radiusPx,
@@ -81,7 +92,11 @@ object StoreCardDiagram {
     }
 
     /** 轨道圈的像素半径（短边折算）。 */
-    fun orbitRadiusPx(body: StoreCardBody, widthPx: Int, heightPx: Int): Float {
+    fun orbitRadiusPx(body: StoreCardBody, widthPx: Int, heightPx: Int): Float =
+        body.moon?.distance(bodyRadiusPx(body, widthPx, heightPx)) ?: primaryRadiusPx(body, widthPx, heightPx)
+
+    /** 主星轨道的压缩半径，留出外缘卫星的空间。 */
+    private fun primaryRadiusPx(body: StoreCardBody, widthPx: Int, heightPx: Int): Float {
         if (body.isCenter) return 0f
         val shortSide = minOf(widthPx, heightPx).toFloat()
         val fraction = (body.orbitFraction ?: 0f).coerceIn(0f, 1f)
@@ -91,7 +106,7 @@ object StoreCardDiagram {
     /**
      * 落点命中的天体（取最近、且在容差内的一颗）。
      *
-     * @param bodies **只传进图的天体**（[diagramBodies]）；卫星不进轨道图
+     * @param bodies [diagramBodies] 返回的可见天体，含局部轨道上的卫星
      * @param xPx 落点 x（像素）
      * @param yPx 落点 y（像素）
      * @return 命中的天体；没命中返回 `null`（点空白不改变原选择）

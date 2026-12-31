@@ -1,5 +1,6 @@
 package com.spacetraveler.flight
 
+import com.spacetraveler.math.AstronomicalScale
 import com.spacetraveler.drive.SpeedUnit
 import kotlin.math.abs
 import kotlin.math.floor
@@ -225,17 +226,16 @@ fun formatOdometerDistance(meters: Double): String {
     if (!meters.isFinite()) return "—"
     val value = meters.coerceAtLeast(0.0)
     val tenThousandKm = 10_000.0 * 1_000.0
+    val hundredMillionKm = 100_000_000.0 * 1_000.0
     return when {
         value < 1_000.0 -> "${formatTwoSignificantDigits(value)} m"
         value < 1_000_000.0 -> "${formatTwoSignificantDigits(value / 1_000.0)} km"
         value < tenThousandKm -> "${formatTwoSignificantDigits(value / 1_000_000.0)} 千 km"
-        // 1 光年 ≈ 9.46×10¹² km；再往上"万 km"也长，换光年
-        value < ThrottleTier.KILOMETERS_PER_LIGHT_YEAR * 0.1 -> {
-            "${formatTwoSignificantDigits(value / tenThousandKm)} 万 km"
-        }
+        value < hundredMillionKm -> "${formatTwoSignificantDigits(value / tenThousandKm)} 万 km"
+        value < AstronomicalScale.METERS_PER_LY * 0.1 -> "${formatTwoSignificantDigits(value / hundredMillionKm)} 亿 km"
         // 光年量级也要带量级词：跃迁里程可以到 10⁹ ly，写成 `3600000000 ly`
         // 是 10 个字符的裸数字，直接把 HUD 撑开（2026-11-01 模拟器实测）。
-        else -> formatLightYearDistance(value / ThrottleTier.KILOMETERS_PER_LIGHT_YEAR)
+        else -> formatLightYearDistance(value / AstronomicalScale.METERS_PER_LY)
     }
 }
 

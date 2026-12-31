@@ -122,8 +122,7 @@ internal class LaunchScene(
         if (editor.initialFlightSave == null) editor.flightSound?.opening?.prepare()
         if (startTutorial) {
             try {
-                val lesson = TutorialScene(context, content, tutorialTablet, tutorialConsole,
-                    editor.immersiveChartHost.tutorialPreview())
+                val lesson = TutorialScene(context, content, tutorialTablet, tutorialConsole)
                 tutorial = lesson
                 lesson.prepare(context)
             } catch (e: CancellationException) {

@@ -12,6 +12,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import com.spacetraveler.design.TabletButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -42,7 +49,7 @@ import kotlin.random.Random
  * 与图标重复；而且它盖住壁纸，桌面就变成了列表。要展示舷窗状态，进应用看。
  * （2026-10-31 按反馈删掉了原先左上角的 2×2 舷窗卡片。）
  *
- * 新增应用时主屏**一行都不用改**：它只认 [apps] 这个列表。
+ * 内置应用和已安装的 [shortcuts] 共用布局，管理权限由各自的安装源决定。
  *
  * @param apps 已安装的应用
  * @param appBadges 图标右上角角标文字（按应用 id 取，没有就不画）
@@ -50,11 +57,13 @@ import kotlin.random.Random
  * @param deviceStatus 顶部状态条显示的电量与 WiFi 信号（由装配层从平台读出来）
  */
 @Composable
-fun TabletHomeScreen(
+internal fun TabletHomeScreen(
     apps: List<TabletAppId>,
     appBadges: Map<TabletAppId, String>,
     onOpenApp: (TabletAppId) -> Unit,
     deviceStatus: DeviceStatus,
+    shortcuts: List<HomeTile> = emptyList(),
+    status: @Composable () -> Unit = {},
 ) {
     Box(
         modifier =
@@ -86,7 +95,11 @@ fun TabletHomeScreen(
         ) {
             HomeStatusBar(deviceStatus)
             Spacer(modifier = Modifier.height(12.dp))
-            HomeGrid(apps = apps, appBadges = appBadges, onOpenApp = onOpenApp)
+            val system = apps.map { app ->
+                HomeTile("system/$app", tabletString(app.titleRes), glyphOf(app), appBadges[app]) { onOpenApp(app) }
+            }
+            HomeGrid(system + shortcuts)
+            status()
         }
     }
 }
@@ -103,11 +116,12 @@ fun TabletHomeScreen(
  * @param enabled `false` 表示该位尚未实现（变暗、不响应点击）
  * @param onClick 点图标执行
  */
-private class HomeTile(
+internal class HomeTile(
+    val id: String,
     val title: String,
     val glyph: AppGlyph,
-    val badge: String?,
-    val enabled: Boolean,
+    val badge: String? = null,
+    val enabled: Boolean = true,
     val onClick: () -> Unit,
 )
 
@@ -124,39 +138,25 @@ private fun glyphOf(app: TabletAppId): AppGlyph =
         TabletAppId.HELP -> AppGlyph.Help
     }
 
-/**
- * 桌面网格：按 [TabletMetrics.homeGridColumns] 列从左上角开始排，超出一行自动换行。
- *
- * 尺寸全部由 [BoxWithConstraints] 的可用宽度算出，不写死像素：
- * 面板以后换成别的分辨率时，格子跟着变，图标仍是 56 dp。
- *
- * @param apps 已安装的应用
- * @param appBadges 角标文字
- * @param onOpenApp 点图标
- */
+/** 所有图标共用同一组六列网格。只在超过三行时提供翻页。 */
 @Composable
-private fun HomeGrid(
-    apps: List<TabletAppId>,
-    appBadges: Map<TabletAppId, String>,
-    onOpenApp: (TabletAppId) -> Unit,
-) {
-    val tiles =
-        buildList {
-            apps.forEach { app ->
-                add(HomeTile(tabletString(app.titleRes), glyphOf(app), appBadges[app], enabled = true) { onOpenApp(app) })
-            }
-            // 开发中的占位位：明确标出来，不要让它看起来像"点了没反应的应用"
-            add(HomeTile(tabletString(R.string.home_more), AppGlyph.AddSlot, badge = null, enabled = false) {})
-        }
-
+private fun HomeGrid(tiles: List<HomeTile>) {
     val columns = TabletMetrics.homeGridColumns
-    val gap = TabletMetrics.iconCellGap
-
+    var requested by remember { mutableIntStateOf(0) }
+    val page = homePage(tiles, columns, requested)
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(TabletMetrics.homeRowGap),
     ) {
-        tiles.chunked(columns).forEach { chunk -> TileRow(chunk, columns, gap) }
+        page.items.chunked(columns).forEach { row -> TileRow(row, columns, TabletMetrics.iconCellGap) }
+        if (page.last > 0) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically) {
+                TabletButton(tabletString(R.string.win_prev), enabled = page.index > 0) { requested = page.index - 1 }
+                com.spacetraveler.windows.ui.ProgramText("${page.index + 1} / ${page.last + 1}")
+                TabletButton(tabletString(R.string.win_next), enabled = page.index < page.last) { requested = page.index + 1 }
+            }
+        }
     }
 }
 
@@ -174,9 +174,9 @@ private fun TileRow(tiles: List<HomeTile>, columns: Int, gap: Dp) {
         horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
         tiles.forEach { tile ->
-            Box(modifier = Modifier.weight(1f)) {
+            key(tile.id) {
                 AppIconTile(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.weight(1f),
                     title = tile.title,
                     glyph = tile.glyph,
                     badge = tile.badge,

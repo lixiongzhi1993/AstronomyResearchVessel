@@ -1,5 +1,6 @@
 package com.spacetraveler.debug.command
 
+import com.spacetraveler.BuildConfig
 import android.util.Log
 
 /**
@@ -48,6 +49,8 @@ object DebugCommandChannel {
         inbox: DebugCommandInbox,
         port: Int = DEBUG_COMMAND_PORT,
     ): Boolean {
+        // 即使新场景漏检生命周期或清单，也不能在交付包中登记消费者或打开通道。
+        if (!BuildConfig.ENABLE_DIAGNOSTICS) return false
         val outcome = ownership.claim(inbox)
         if (server == null) {
             val created = DebugCommandServer(sink = { ownership.activeOwner() }, port = port)

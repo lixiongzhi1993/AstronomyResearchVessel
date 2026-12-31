@@ -76,9 +76,20 @@ class FlightSaveStore(context: Context) {
     }
 
     /** 调试清档同时重置航行进度和开场选择。 */
+    /** 只在实际呈现新课程时写一次。与飞行数据共用存档和清档入口，兼容没有该键的旧档。 */
+    fun seenTutorials(): Set<String> =
+        runCatching { preferences?.getStringSet(KEY_SEEN, null)?.toSet().orEmpty() }
+            .onFailure { Log.w(TAG, "FLIGHT-SAVE: 读取首用提示失败", it) }
+            .getOrDefault(emptySet())
+
+    fun rememberTutorial(id: String) {
+        runCatching { preferences?.edit()?.putStringSet(KEY_SEEN, seenTutorials() + id)?.apply() }
+            .onFailure { Log.w(TAG, "FLIGHT-SAVE: 保存首用提示失败", it) }
+    }
+
     fun clear() {
         val prefs = preferences ?: return
-        runCatching { prefs.edit().remove(KEY_SAVE).remove(KEY_TUTORIAL).commit() }
+        runCatching { prefs.edit().remove(KEY_SAVE).remove(KEY_TUTORIAL).remove(KEY_SEEN).commit() }
             .onFailure { Log.w(TAG, "FLIGHT-SAVE: 清除失败 -> ${it.message}") }
         Log.i(TAG, "FLIGHT-SAVE: 已清除飞行存档，下次启动回默认开局")
     }
@@ -89,6 +100,7 @@ class FlightSaveStore(context: Context) {
 
         /** 单槽位键（多槽位时改成 `slot.<n>`）。 */
         const val KEY_SAVE = "flight.save"
+        const val KEY_SEEN = "tutorial.seen.v1"
         const val KEY_TUTORIAL = "launch.startWithTutorial"
 
         const val TAG = "SpaceTraveler"

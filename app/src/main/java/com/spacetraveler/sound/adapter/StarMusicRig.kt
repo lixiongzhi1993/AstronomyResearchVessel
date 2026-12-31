@@ -18,6 +18,7 @@ import com.pico.spatial.core.ecs.audio.DistanceAttenuationMode
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.audio.synth.DockedMusicRender
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.sound.BodyMusicDistance.EMITTER_DISTANCE_M
 import com.spacetraveler.sound.ArrivalMusicGate
 import com.spacetraveler.sound.BodyMusicMix
 import com.spacetraveler.sound.SystemMusicSeed
@@ -34,7 +35,7 @@ import java.util.concurrent.atomic.AtomicReference
  * | --- | --- | --- |
  * | 生成 | `DockedMusicRender.renderLoop(seed)`，在**独立工作线程** | 30 s 素材本机 JVM 约 3 s，放帧里会直接卡死 |
  * | 播放 | 平台 `Entity.prepareAudioStream`（PCM 拉模式） | 平台按实体位置做 HRTF，不必自己接 `AudioTrack` 再喂给空间引擎 |
- * | 定位 | 一个 `ObjectAudioComponent` 实体，每帧摆到"中央天体的方向 × [EMITTER_DISTANCE_M]" | 中央天体真实距离是 AU 级，直接摆在真实位置会被衰减到 0；只借它的**方向** |
+ * | 定位 | 一个 `ObjectAudioComponent` 实体，每帧摆到"眼位 + 中央天体方向 × [EMITTER_DISTANCE_M]" | 中央天体真实距离是 AU 级，直接摆在真实位置会被衰减到 0；只借它的**方向** |
  *
  * ## 为什么是"拉模式 + 内存里的循环缓冲"
  *
@@ -170,13 +171,13 @@ class StarMusicRig : AutoCloseable {
      *
      * @param nowSeconds 单调时钟（秒）
      * @param systemId 当前所在行星系；`null` = 虚空 / 跃迁途中（要淡出）
-     * @param starDirection 中央天体在 Stage 空间里的**单位方向**；`null` = 本帧未知（保持原位）
+     * @param starPositionM 内容空间眼位沿中央天体视线投出的音源位置；`null` = 本帧未知（保持原位）
      * @param musicBoxPlaying 天体唱片机是否正在播放音乐（`true` ⇒ 立刻半音并 30 s 内消失）
      */
     fun advance(
         nowSeconds: Double,
         systemId: String?,
-        starDirection: Vec3?,
+        starPositionM: Vec3?,
         distanceRadii: Double,
         musicBoxPlaying: Boolean = false,
     ) {
@@ -202,13 +203,13 @@ class StarMusicRig : AutoCloseable {
             tryStart(nowSeconds, systemId)
             if (player != null) {
                 gate.started()
-                starDirection?.let(::moveEmitter)
+                starPositionM?.let(::moveEmitter)
             }
             return
         }
         val controller = player ?: return
         if (leaveFadeStartedAtSeconds == null) {
-            starDirection?.let(::moveEmitter)
+            starPositionM?.let(::moveEmitter)
             playbackElapsedSeconds += dt
         }
         if (playbackElapsedSeconds >= LIFETIME_SECONDS) {
@@ -498,21 +499,13 @@ class StarMusicRig : AutoCloseable {
             .getOrNull()
     }
 
-    /**
-     * 把音源摆到"中央天体方向 × [EMITTER_DISTANCE_M]"。
-     *
-     * 方向来自组合根（`cruiseStarDirection`，Stage 空间单位向量）；距离用固定值，
-     * 因为真实距离是 AU 级，超出平台空间化有效范围。
-     */
-    private fun moveEmitter(direction: Vec3) {
+    /** 音源挂在房间根下，传入的点已经在该坐标系。 */
+    private fun moveEmitter(position: Vec3) {
         val entity = emitter ?: return
         if (!entity.valid) return
         runCatching {
-            val length = direction.length()
-            if (length < 1e-6f) return
-            val scale = EMITTER_DISTANCE_M / length
             entity.components[TransformComponent::class.java]?.setPosition(
-                Vector3(direction.x * scale, direction.y * scale, direction.z * scale),
+                Vector3(position.x, position.y, position.z),
             )
         }
             .onFailure { Log.w(TAG_STAR_MUSIC, "STAR-MUSIC: 音源摆位失败 -> ${it.message}") }
@@ -601,14 +594,6 @@ class StarMusicRig : AutoCloseable {
 
         /** 混音组 id：与其它音频流分开，便于将来单独调总线音量。 */
         private const val MIXER_GROUP_ID = "starMusic"
-
-        /**
-         * 音源距玩家多远（米）。
-         *
-         * 只用来让平台算出方位；`DistanceAttenuationMode.FIXED` 保证它不影响电平。
-         * 2 m 在舱内是"就在身边"的距离，方位感清楚又不会像贴着头。
-         */
-        private const val EMITTER_DISTANCE_M = 2.0f
 
         /**
          * 总线音量。背景音乐要能在"飞行音效（全局、无衰减）"之下听清但不抢：

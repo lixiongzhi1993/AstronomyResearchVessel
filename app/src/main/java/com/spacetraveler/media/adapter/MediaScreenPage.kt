@@ -40,12 +40,8 @@ import com.pico.spatial.ui.platform.LengthUnit
 import com.pico.spatial.ui.platform.LocalPhysicalLengthConverter
 import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 import com.pico.spatial.ui.platform.containers.SpatialNavigator
-import com.spacetraveler.browser.adapter.BrowserDebugHandle
 import com.spacetraveler.design.TabletColors
-import com.spacetraveler.debug.command.DebugCommand
-import com.spacetraveler.debug.command.DebugCommandChannel
-import com.spacetraveler.debug.command.DebugCommandInbox
-import com.spacetraveler.debug.command.describe
+import com.spacetraveler.BuildConfig
 import com.spacetraveler.debug.perf.PerfLiveReporter
 import com.spacetraveler.debug.perf.ProbeMeter
 import com.spacetraveler.media.MediaBarSpec
@@ -59,7 +55,6 @@ import com.spacetraveler.media.MediaSource
 import com.spacetraveler.media.fitPanelInArea
 import com.spacetraveler.media.panelAspect
 import com.spacetraveler.media.windowCarrier
-import com.spacetraveler.window.probe.WindowLayerDepthProbe
 
 /**
  * **系统显示屏**的内容：上半是 3D 视频面（`SpatialView`），下方一条播放控制条。
@@ -190,12 +185,6 @@ fun MediaScreenPage(
 
     // 生命周期：隐藏 / 关闭的语义全在这里（见 KDoc 表）。
     val lifecycleOwner = LocalLifecycleOwner.current
-    // 调试通道队列必须在生命周期观察者之前声明：ON_STOP 里要交还消费者身份。
-    // 窗口被最小化后它的帧循环可能不再跑，只靠循环里的 release 会来不及 ——
-    // 那样它会**排在队列前面**、在舱内 Stage 释放时被晋升成活跃消费者，
-    // 结果沉浸页每帧 claim 只能排队，HTTP 指令永远没有执行者
-    // （2026-12-07 实测：沉浸中 `media status` 一直 pending，通道读数“活跃 排队=1 本页队列=0”）。
-    val debugInbox = remember { DebugCommandInbox() }
     // 这次 ON_STOP 是不是"为了沉浸而自己收起窗口"：只有它才允许不暂停播放。
     // 用独立标记而不是直接看 immersive —— 否则"最小化失败"时玩家用系统按钮收窗口
     // 会把声音留在舱里（`ON_STOP` 里原本的硬纪律）。
@@ -206,9 +195,6 @@ fun MediaScreenPage(
                 Log.i(TAG, "MEDIA-SCREEN: 生命周期 $event")
                 when (event) {
                     Lifecycle.Event.ON_STOP -> {
-                        // 窗口不可见了：立刻交还调试通道的消费者身份。帧循环这时可能
-                        // 已经被平台停掉，不能指望它下一帧 release（见 debugInbox 的声明注释）。
-                        DebugCommandChannel.release(debugInbox)
                         // 隐藏：暂停但保留播放器（M5）。若正在沉浸，先把玩家送回舱内 ——
                         // 窗口一收起就没有控制条了，不能把人留在球里。
                         // 例外（2026-12-07）：**沉浸中由本页自己发起的最小化**不是玩家想停，
@@ -242,9 +228,8 @@ fun MediaScreenPage(
         }
     }
 
-    // 每帧：推进进度 + 执行调试动作 + 写回读数（`media status` 直接读它）。
-    // `debugInbox` 在生命周期观察者之前声明（ON_STOP 要交还通道身份）。
-
+    // 调试命令由当前舞台消费。已最小化的窗口可能仍收到尾帧，不能再认领通道。
+    val diagnostics = remember(context) { com.spacetraveler.platform.DiagnosticsGate.isEnabled(context) }
     // 窗口态控制条的显隐（2026-12-07 用户选择：播放中 3 s 自动收起，点画面唤回）。
     // 与沉浸控制条共用同一个纯状态机，只是自动收起时间短一档。
     // 暂停和片尾不再有进度快照。只在显隐变化时通知 Compose，不逐帧写入倒计时。
@@ -252,10 +237,7 @@ fun MediaScreenPage(
     val windowBar = remember {
         MediaBarState(MediaBarSpec.WINDOW_AUTO_HIDE_SECONDS) { windowBarVisible = it }.also { it.summon() }
     }
-    DisposableEffect(debugInbox) {
-        onDispose { DebugCommandChannel.release(debugInbox) }
-    }
-    LaunchedEffect(playerRig, debugInbox, windowBar) {
+    LaunchedEffect(playerRig, diagnostics, windowBar) {
         var previousNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
@@ -275,25 +257,14 @@ fun MediaScreenPage(
                 ProbeMeter.recordLoop("loop:media", intervalNanos, System.nanoTime() - bodyStartNanos)
                 PerfLiveReporter.tick(frameNanos)
             }
-            MediaDebugPort.drain().forEach { action ->
-                handleDebugAction(action, playerRig, navigator) { show ->
-                    if (show) windowBar.summon() else windowBar.dismiss()
+            if (BuildConfig.ENABLE_DIAGNOSTICS && diagnostics && !playerRig.state.snapshot.immersive) {
+                MediaDebugPort.drain().forEach { action ->
+                    handleDebugAction(action, playerRig, navigator) { show ->
+                        if (show) windowBar.summon() else windowBar.dismiss()
+                    }
                 }
+                MediaDebugPort.publishReadout(windowBar.statusLine() + " | " + playerRig.state.readout())
             }
-            // 沉浸期间舱内宿主已经销毁，调试通道会**排队等本页接手**（`DebugCommandChannel`
-            // 的所有权模型）。只在沉浸时 claim：否则窗口会在启动时跟舱内宿主抢通道，
-            // 把整条调试链路抢走。
-            if (playerRig.state.snapshot.immersive) {
-                DebugCommandChannel.claim(debugInbox)
-            } else {
-                DebugCommandChannel.release(debugInbox)
-            }
-            debugInbox.drain().forEach { request ->
-                request.complete(
-                    handleMediaDebugCommand(request.command, playerRig, navigator),
-                )
-            }
-            MediaDebugPort.publishReadout(windowBar.statusLine() + " | " + playerRig.state.readout())
         }
     }
 
@@ -572,92 +543,6 @@ private fun MediaCenterNotice(snapshot: MediaSessionSnapshot) {
                 fontWeight = FontWeight(600),
             )
         }
-    }
-}
-
-/**
- * 沉浸 Stage 打开期间，本窗口**代行**调试指令消费（舱内宿主已随 Stage 销毁）。
- *
- * 只认 `media` 一族；其他指令回一行说明，不去猜宿主的状态（那些东西这时根本不存在）。
- *
- * @return 回给调试通道的一行结果
- */
-private fun handleMediaDebugCommand(
-    command: DebugCommand,
-    playerRig: MediaPlayerRig,
-    navigator: SpatialNavigator?,
-): String {
-    if (command !is DebugCommand.MediaControl) {
-        return "沉浸播放中：本窗口只处理 media 指令（收到 ${command.describe()}）"
-    }
-    val handle = navigator
-    return when (command.action) {
-        // 浏览器状态是**只读**的，沉浸期间也应该能读：验证脚本常在播放器里回读
-        // "网页还在不在、探测到几条视频"。导航 / 接管这类会改窗口形态的动作不在此列
-        // （它们要回到网页形态才有意义，交给退出沉浸后的宿主）。
-        "browser" -> BrowserDebugHandle.command("state", null)
-        "pixels" -> BrowserDebugHandle.command("pixels", null)
-        // 窗口 3D 面与窗面的共面探针：沉浸期间也要能读 / 设偏置（A/B 会跨形态）。
-        "probe" -> WindowLayerDepthProbe.command(command.argument)
-        // 沉浸中的「返回浏览」：先退沉浸（回复舱内 Stage），再切回浏览形态。
-        "back" ->
-            if (handle != null && MediaStageTransition.immersiveOpen) {
-                MediaStageTransition.requestExit(handle, "back-debug") {
-                        settled ->
-                    playerRig.state.setImmersive(false)
-                    BrowserDebugHandle.command("back", null)
-                    if (!settled) playerRig.state.onError("退出沉浸失败：舱内 Stage 没回来")
-                }
-                "media back：已请求退出沉浸并返回浏览"
-            } else {
-                BrowserDebugHandle.command("back", null)
-            }
-        "play" -> {
-            playerRig.play()
-            "media play ok"
-        }
-        "pause" -> {
-            playerRig.pause()
-            "media pause ok"
-        }
-        "toggle" -> {
-            playerRig.togglePlayPause()
-            "media toggle ok"
-        }
-        "seek" ->
-            command.argument?.toFloatOrNull()?.let {
-                playerRig.seekToFraction(it)
-                "media seek ok"
-            } ?: "失败：seek 需要 0..1 的比例"
-        "volume" ->
-            command.argument?.toIntOrNull()?.let {
-                playerRig.setVolumePercent(it)
-                "media volume ok"
-            } ?: "失败：volume 需要 0..100"
-        "projection" ->
-            parseProjection(command.argument)?.let {
-                playerRig.setProjection(it)
-                "media projection -> ${it.logName}"
-            } ?: "失败：不认识的投影 ${command.argument}"
-        "immersive" -> {
-            if (handle == null) {
-                "失败：没有导航句柄"
-            } else if (command.argument == "off") {
-                MediaStageTransition.requestExit(handle, "debug") { settled ->
-                    playerRig.state.setImmersive(false)
-                    if (!settled) playerRig.state.onError("退出沉浸失败：舱内 Stage 没回来")
-                }
-                "media immersive off：已请求退出"
-            } else {
-                MediaStageTransition.requestEnter(handle, "debug") { opened ->
-                    playerRig.state.setImmersive(opened)
-                    if (!opened) playerRig.state.onError("沉浸 Stage 打不开")
-                }
-                "media immersive on：已请求进入"
-            }
-        }
-        "status" -> playerRig.state.readout()
-        else -> "沉浸播放中：不支持的 media 动作 ${command.action}"
     }
 }
 

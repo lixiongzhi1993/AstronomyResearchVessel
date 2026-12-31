@@ -17,6 +17,7 @@ import com.spacetraveler.sound.adapter.StarMusicRig
 import com.spacetraveler.sound.adapter.EarthOpeningMusic
 import com.spacetraveler.autopilot.SurfacePhase
 import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 
 /**
@@ -119,7 +120,7 @@ class FlightSoundHost private constructor(
      * @param tier 当前速度档位（升 / 降档判定）
      * @param forwardSpeedKmPerSecond 前进速度（km/s，取绝对值后比较阈值）
      * @param systemId 当前所在行星系；`null` = 虚空 / 跃迁途中
-     * @param starDirection 中央天体的 Stage 空间单位方向；`null` = 本帧未知（音源保持原位）
+     * @param starDirection 中央天体此刻在天球中的方向；`null` = 本帧未知（音源保持原位）
      * @param musicBoxPlaying 天体唱片机是否正在播放（`true` ⇒ 背景音立刻减半并 30 s 内消失）
      */
     fun advance(
@@ -128,11 +129,13 @@ class FlightSoundHost private constructor(
         tier: ThrottleTier,
         forwardSpeedKmPerSecond: Double,
         systemId: String?,
+        eyePositionM: Vec3,
+        skyToRoom: FlightQuat,
         starDirection: Vec3?,
         system: PlanetarySystem?,
         ship: SystemCruiseState?,
         musicBoxPlaying: Boolean = false,
-        earthPositionM: Vec3? = null,
+        earthDirection: Vec3? = null,
     ) {
         val actions =
             runCatching {
@@ -164,6 +167,7 @@ class FlightSoundHost private constructor(
             }
         }
         if (opening.active) {
+            val earthPositionM = earthDirection?.let { opening.emitterPosition(eyePositionM, skyToRoom.rotate(it)) }
             if (earthPositionM == null || ship == null) opening.close()
             else opening.update(earthPositionM, nowSeconds, BodyMusicDistance.earthRadii(ship), musicBoxPlaying)
             return
@@ -171,7 +175,8 @@ class FlightSoundHost private constructor(
         val radii = if (system != null && system.id == systemId && ship != null) {
             BodyMusicDistance.centralRadii(ship, system)
         } else Double.POSITIVE_INFINITY
-        runCatching { music.advance(nowSeconds, systemId, starDirection, radii, musicBoxPlaying) }
+        val starPositionM = starDirection?.let { BodyMusicDistance.emitter(eyePositionM, skyToRoom.rotate(it)) }
+        runCatching { music.advance(nowSeconds, systemId, starPositionM, radii, musicBoxPlaying) }
             .onFailure { Log.w(TAG_FLIGHT_SOUND, "SOUND: 背景音乐推进失败 -> ${it.message}") }
     }
 

@@ -80,7 +80,8 @@ object BodyDiscSkinRules {
      * 卫星全部按"无大气岩质"处理（月球是灰的，不该借用母行星的蓝色 tint），
      * 与 `SystemSkyFromCruise` 里卫星上色的既有口径一致。
      */
-    fun ofMoon(): BodyDiscSkin = BodyDiscSkin.DESERT
+    fun ofMoon(moon: Moon? = null): BodyDiscSkin =
+        if (moon?.surface?.style?.regime == SurfaceRegime.ICE) BodyDiscSkin.ICE else BodyDiscSkin.DESERT
 }
 
 /**

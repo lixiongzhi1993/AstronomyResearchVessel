@@ -35,7 +35,13 @@ class LaunchSaveResetTest {
 
         repeat(2) { index ->
             val snapshot = PortholeSnapshot(emptyList(), nextId = 2L + index)
+            assertTrue(flight.seenTutorials().isEmpty())
+            flight.rememberTutorial("hud.gesture")
+            flight.saveTutorialChoice(false)
+            flight.rememberTutorial("record.player")
             assertTrue(flight.write(ship))
+            assertEquals(setOf("hud.gesture", "record.player"), FlightSaveStore(context).seenTutorials())
+            assertTrue(!FlightSaveStore(context).startWithTutorial())
             assertTrue(windows.write(snapshot))
             CabinLayoutStore.saveTablet(context, tablet)
             context.file("cabin_head_poses_v1")["CHART"] = "0,0,-1,0,0,0,1"
@@ -50,6 +56,8 @@ class LaunchSaveResetTest {
             resetLaunchSaves(context)
 
             assertNull(flight.read())
+            assertTrue(flight.seenTutorials().isEmpty())
+            assertTrue(flight.startWithTutorial())
             assertNull(windows.read())
             assertNull(CabinLayoutStore.loadTablet(context))
             assertTrue(deployed().isEmpty())
@@ -72,8 +80,8 @@ class LaunchSaveResetTest {
                 when (method.name) {
                     "edit" -> proxy
                     "contains" -> data.containsKey(args[0])
-                    "getString", "getBoolean", "getInt", "getFloat" -> data[args[0]] ?: args[1]
-                    "putString", "putInt", "putFloat" -> proxy.also { data[args[0] as String] = args[1] }
+                    "getString", "getStringSet", "getBoolean", "getInt", "getFloat" -> data[args[0]] ?: args[1]
+                    "putString", "putStringSet", "putBoolean", "putInt", "putFloat" -> proxy.also { data[args[0] as String] = args[1] }
                     "remove" -> proxy.also { data.remove(args[0]) }
                     "clear" -> proxy.also { data.clear() }
                     "commit" -> true

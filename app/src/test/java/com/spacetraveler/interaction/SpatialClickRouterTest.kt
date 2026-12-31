@@ -40,6 +40,20 @@ class SpatialClickRouterTest {
         SpatialClick(pointM = Vec3(0f, 0f, -1f), kind = ClickKind.GAZE_PINCH, source = ClickSource.PLATFORM)
 
     @Test
+    fun suspendedSceneSurfacesNeitherHoverNorConsumeClicksUntilRestored() {
+        val router = SpatialClickRouter()
+        val hidden = FakeSurface("hidden", true, true)
+        router.register(hidden)
+        router.register(FakeSurface("hud", true, true))
+        router.exclusiveSurface = "hud"
+        assertEquals("hud", router.hoveredSurface(click().pointM))
+        assertEquals("hud", router.route(click()).ownerId)
+        assertEquals(0, hidden.consumeCalls)
+        router.exclusiveSurface = null
+        assertEquals("hidden", router.route(click()).ownerId)
+    }
+
+    @Test
     fun `先注册的先得 后面的面一次都收不到`() {
         val router = SpatialClickRouter()
         val first = FakeSurface("a", contains = true, handled = true)

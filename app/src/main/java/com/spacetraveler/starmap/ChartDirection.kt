@@ -159,7 +159,13 @@ object ChartDirection {
         return galacticToWorld(galactic).normalized() * distanceMpc
     }
 
-    /** 银经银纬（度）→ 银道直角坐标的单位向量。银经从 X 轴起、银纬从 XY 平面起。 */    private fun galacticCartesian(longitudeDeg: Double, latitudeDeg: Double): ChartVector {
+    /** 银经银纬（度）→ 银道直角坐标的单位向量。银经从 X 轴起、银纬从 XY 平面起。 */    /** 盘外锚点和逐帧位移都沿星图轴。和位置变换分开，零方向保持为零。 */
+    fun chartAxis(directionSky: Vec3): Vec3 {
+        val axis = worldFromStageDirection(directionSky, 1.0)
+        return Vec3(axis.x.toFloat(), axis.y.toFloat(), axis.z.toFloat())
+    }
+
+    private fun galacticCartesian(longitudeDeg: Double, latitudeDeg: Double): ChartVector {
         val longitude = Math.toRadians(longitudeDeg)
         val latitude = Math.toRadians(latitudeDeg)
         val planar = kotlin.math.cos(latitude)

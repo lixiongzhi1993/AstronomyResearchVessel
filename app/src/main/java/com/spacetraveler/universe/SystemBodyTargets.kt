@@ -41,8 +41,7 @@ const val LIGHT_YEARS_PER_AU = 1.0 / 63_241.077
  * 由 `SystemSkyFromCruise.bodiesOf` 追加在行星之后，这里按 `bodyId` 认领
  * （不再靠位置：两级天体用位置对齐时错一格就会"指着月亮锁到木星"）。
  *
- * 没有卫星的运行期快照（例如 [SystemSkyLayout.bodiesOf] 的到站第一眼）里
- * 找不到对应天体，那一颗就不出现在目标表里 —— 超巡一开始表就会补齐。
+ * 抵达预览和巡航都按生产 id 认领卫星，缺少对应圆面时跳过。
  *
  * @param system 已抵达的行星系（提供 id / 名字前缀 / 半长轴）
  * @param bodies 这一帧窗外画出的天体（中心在前、行星按半长轴升序在后，

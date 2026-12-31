@@ -332,3 +332,22 @@ fun navTargetAzimuthDeltaDegrees(fromDegrees: Float, toDegrees: Float): Float {
     if (delta < -180f) delta += 360f
     return delta
 }
+
+/**
+ * 跨层接管时目标 ID 可以不变，但天空参考方向已经切换。异步几何落地和显示前都要核对。
+ * 允许正常移动时的短暂重建延迟，超过最大更新步长的三倍时隐藏旧光点，直到新几何就绪。
+ */
+internal fun NavTargetDotBake.matchesSky(markersNow: List<NavTargetMarker>, detour: NavDetourWaypoint?): Boolean {
+    if (markers.size != markersNow.size) return false
+    val tolerance = 3f * NAV_DOT_BAKE_QUANTUM_MAX_DEGREES
+    for (i in markers.indices) {
+        val baked = markers[i]
+        val live = markersNow[i]
+        if (baked.id != live.id || baked.role != live.role ||
+            navTargetSeparationDegrees(baked.directionSky, live.directionSky) > tolerance
+        ) return false
+    }
+    val direction = detour?.directionSky?.normalized()?.takeIf { it.lengthSquared() > 0.5f }
+    return if (detourDirectionSky == null || direction == null) detourDirectionSky == direction
+    else navTargetSeparationDegrees(detourDirectionSky, direction) <= tolerance
+}

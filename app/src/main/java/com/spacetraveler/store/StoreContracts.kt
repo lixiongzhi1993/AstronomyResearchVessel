@@ -1,16 +1,13 @@
 package com.spacetraveler.store
 
+import com.spacetraveler.universe.MoonDiagram
 import androidx.annotation.StringRes
 import com.spacetraveler.R
 
 /**
  * 商城里的一颗**可收藏天体**（天体收藏卡的系统显示屏）。
  *
- * 两类天体共用一条数据：
- * - **进轨道图的天体**（行星 / 伴生致密天体）：[orbitFraction] 非空，画在轨道圈上；
- * - **卫星**：不画轨道圈（卫星轨道半径是绕母行星的千分之几 AU，与行星半长轴不在一个
- *   尺度上，混进同一张图会把所有行星压到最外圈 —— 与 hud-2 轨道图同一口径），
- *   只在选中它的母行星时以「卫星」小格列出。
+ * 卫星沿用母星的位置，另用 [moon] 画局部小轨道。选择家族任一成员可从列表切换。
  *
  * 轨道几何（归一化半径 / 相位角 / 配色）直接取 `hud.hudSystemBodiesOf`，与 hud-2
  * 轨道图**同一份实现**：同一个行星系在两张图上位置一致，也与窗外那颗同一相位。
@@ -18,7 +15,7 @@ import com.spacetraveler.R
  * @param key 用于回传的稳定键（`planet:<index>` / `moon:<name>`），不是玩家可见文本
  * @param name 天体显示名（与导航页 / 航点同一份）
  * @param detail 类型说明（行星类别 / 「卫星」）
- * @param orbitFraction 轨道半径的归一化对数刻度（0..1）；`null` = 不进轨道图（卫星）
+ * @param orbitFraction 轨道半径的归一化对数刻度（0..1）；`null` = 没有几何信息
  * @param azimuthDegrees 轨道图相位角（度，0 = 右，逆时针为正）
  * @param tintArgb 轨道图上的点色（ARGB，按天体类型）
  * @param parentKey 母行星的 key（卫星用）；`null` = 行星 / 伴生天体
@@ -32,6 +29,9 @@ data class StoreCardBody(
     val tintArgb: Int = CARD_TINT_FALLBACK_ARGB,
     val parentKey: String? = null,
     val isCenter: Boolean = false,
+    val moon: MoonDiagram? = null,
+    /** 行星半径占可用径向区间的上限，卫星继承母行星的尺寸基准。 */
+    val bodyFraction: Float = 1f,
 )
 
 /**

@@ -18,6 +18,7 @@ import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.hud.HudPanelPose
 import com.spacetraveler.hud.HudPanelSpec
+import com.spacetraveler.hud.HudTransformWriter
 import com.spacetraveler.interaction.HudDeckSurfaceId
 import com.spacetraveler.platform.quatFromBasis
 import com.spacetraveler.platform.setSurfaceInteractive
@@ -45,7 +46,9 @@ class HudPanelEntity private constructor(
     private val material: UnlitMaterial,
     /** 实体名（日志用：区分四块面板 / 中央球 / 图标 / 光标）。 */
     private val name: String,
+    private val ownsMaterial: Boolean = true,
 ) {
+    private val poseWriter = HudTransformWriter<TransformComponent>()
 
     /**
      * 一次异步上传的结果（[pumpPendingUpload] 的返回值）。
@@ -105,6 +108,7 @@ class HudPanelEntity private constructor(
      * @return 是否成功；失败时保留上一张贴图（面板停在上一帧，仍能读）
      */
     fun upload(bitmap: Bitmap): Boolean {
+        check(ownsMaterial) { "Only the primary HUD panel may replace the shared texture" }
         val widthPx = bitmap.width
         val heightPx = bitmap.height
         val created =
@@ -135,6 +139,7 @@ class HudPanelEntity private constructor(
      * @return 是否真的提交了；`false` = 上一张还在建（调用方应保留"未上传"标记，下帧重提）
      */
     fun uploadAsync(producer: () -> Bitmap?, executor: Executor): Boolean {
+        check(ownsMaterial) { "Only the primary HUD panel may replace the shared texture" }
         if (closed || !uploadBusy.compareAndSet(false, true)) return false
         executor.execute {
             var bitmap: Bitmap? = null
@@ -240,17 +245,19 @@ class HudPanelEntity private constructor(
      *   "贴着竖线滑出去"，所以可见四边形要跟着移动（见 `hudPanelCrop`）
      */
     fun applyPose(pose: HudPanelPose, widthM: Float, heightM: Float, offsetAlongRightM: Float = 0f) {
-        val transform = entity.components[TransformComponent::class.java] ?: return
-        val right = pose.rightAxis()
-        transform.setPosition((pose.centerM + right * offsetAlongRightM).toVector3())
-        transform.setQuaternion(
-            quatFromBasis(
-                xAxis = right.toVector3(),
-                yAxis = pose.upAxis.toVector3(),
-                zAxis = pose.toEye.toVector3(),
-            ),
-        )
-        transform.setScaleVector(Vector3(widthM, heightM, 1f))
+        val component = entity.components[TransformComponent::class.java]
+        poseWriter.write(component, pose, widthM, heightM, offsetAlongRightM) { transform ->
+            val right = pose.rightAxis()
+            transform.setPosition((pose.centerM + right * offsetAlongRightM).toVector3())
+            transform.setQuaternion(
+                quatFromBasis(
+                    xAxis = right.toVector3(),
+                    yAxis = pose.upAxis.toVector3(),
+                    zAxis = pose.toEye.toVector3(),
+                ),
+            )
+            transform.setScaleVector(Vector3(widthM, heightM, 1f))
+        }
     }
 
     /**
@@ -263,6 +270,7 @@ class HudPanelEntity private constructor(
      */
     fun setVisible(visible: Boolean) {
         if (this.visible == visible) return
+        poseWriter.invalidate()
         this.visible = visible
         runCatching { entity.components[ModelComponent::class.java]?.isVisible = visible }
             .onFailure { Log.w(TAG_HUD_PANEL, "HUD: 面板可见性写入失败 -> ${it.message}") }
@@ -288,6 +296,22 @@ class HudPanelEntity private constructor(
             " vis=${visible ?: "?"} tex=${textureSize ?: "—"}"
     }
 
+    /**
+     * 同一行字同时出现在推杆和手柄。两个实体只共用材质，位姿和显隐仍分别写入。
+     * 调用方先移除副本，再关闭主面板。副本不上传贴图，也不释放主面板的材质。
+     */
+    internal fun mirror(content: SpatialViewContent, label: String): HudPanelEntity? {
+        check(ownsMaterial && !closed)
+        val mesh = unitHudQuadMesh() ?: return null
+        return runCatching {
+            val quad = ModelEntity(mesh = mesh, material = material).apply { setName(label) }
+            HudPanelEntity(quad, material, label, ownsMaterial = false).also {
+                it.setVisible(false)
+                content.addRoomEntity(quad)
+            }
+        }.onFailure { Log.w(TAG_HUD_PANEL, "HUD: 创建同步提示失败 $label", it) }.getOrNull()
+    }
+
     /** 主线程和后台上传结束时都可能收尾，用原子取出保证只释放一次。 */
     private fun discardPendingUpload() {
         pendingUpload.getAndSet(null)?.texture?.let { runCatching { it.close() } }
@@ -297,10 +321,11 @@ class HudPanelEntity private constructor(
     fun close() {
         if (closed) return
         closed = true
+        poseWriter.invalidate()
         discardPendingUpload()
         texture?.let { runCatching { it.close() } }
         texture = null
-        runCatching { material.close() }
+        if (ownsMaterial) runCatching { material.close() }
     }
 
     companion object {

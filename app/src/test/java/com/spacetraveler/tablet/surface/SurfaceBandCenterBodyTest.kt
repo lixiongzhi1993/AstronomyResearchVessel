@@ -3,12 +3,14 @@ package com.spacetraveler.tablet.surface
 import com.spacetraveler.math.AstronomicalUnit
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.navigation.SystemCruiseState
+import com.spacetraveler.navigation.SystemSkyFromCruise
 import com.spacetraveler.surface.ProceduralTerrainRelief
 import com.spacetraveler.universe.BlackHoleTestSystem
 import com.spacetraveler.universe.PlanetLanding
 import com.spacetraveler.universe.SkyBody
 import com.spacetraveler.universe.SkyBodyKind
 import com.spacetraveler.universe.SolarSystem
+import com.spacetraveler.universe.systemBodyTargetsOf
 import kotlin.math.asin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -57,6 +59,51 @@ class SurfaceBandCenterBodyTest {
             kind = kind,
             label = label,
         )
+
+    @Test
+    fun `黑洞系伴星按各自的位置半径和稳定标识计算而不借主星的距离`() {
+        val system = BlackHoleTestSystem.SYSTEM
+        val ship = shipAt(5968.9 * 1000.0 / AstronomicalUnit.METERS_PER_AU)
+        val bodies = SystemSkyFromCruise.bodiesOf(system, ship, Vec3.FORWARD)
+        val targets = systemBodyTargetsOf(system, bodies, ship.distanceToStarAu())
+        val centers = SystemSkyFromCruise.companionCentersLocalAuDouble(system)
+        system.companions.forEachIndexed { index, companion ->
+            val body = bodies.single { it.bodyId == companion.name }.copy(label = "伴星 #$index")
+            val target = targets.single { it.id == companion.name }
+            val duplicate = bodies.first().copy(bodyId = null, label = target.name)
+            val geometry = requireNotNull(bands.targetGeometry(listOf(duplicate, body), target, system, ship))
+            val distance = centers[index].distanceTo(ship.positionAuDouble())
+            assertEquals(distance, geometry.distanceAu, 1e-13)
+            val radius = requireNotNull(PlanetLanding.centerSurfaceRadiusAuOf(companion.kind, companion.massSolar))
+            assertEquals(radius, geometry.radiusAu, 1e-16)
+            assertEquals(-centers[index].x / distance, geometry.outwardDirectionUnit.x, 1e-12)
+        }
+        assertEquals("BH-Test A", bands.widestGeometryOf(bodies.reversed(), ship, system)?.body?.label)
+    }
+
+    @Test
+    fun `白矮星光球五米处的主导表面和外法线都取自该伴星`() {
+        val system = BlackHoleTestSystem.SYSTEM
+        val star = system.companions.last()
+        val center = SystemSkyFromCruise.companionCentersLocalAuDouble(system).last()
+        val radius = requireNotNull(PlanetLanding.centerSurfaceRadiusAuOf(star.kind, star.massSolar))
+        val ship = SystemCruiseState(center.x, center.y + radius + 5.0 / AstronomicalUnit.METERS_PER_AU, center.z)
+        val bodies = SystemSkyFromCruise.bodiesOf(system, ship, Vec3.FORWARD)
+        val geometry = requireNotNull(bands.widestGeometryOf(bodies, ship, system))
+        assertEquals(star.name, geometry.body.bodyId)
+        assertEquals(5.0, (geometry.distanceAu - geometry.radiusAu) * AstronomicalUnit.METERS_PER_AU, 0.001)
+        assertEquals(1.0, geometry.outwardDirectionUnit.y, 1e-12)
+    }
+
+    @Test
+    fun `伴星旧布局按名称识别而冲突的新标识不能借主星距离`() {
+        val system = BlackHoleTestSystem.SYSTEM
+        val ship = shipAt(0.00004)
+        val legacy = centerBody(SkyBodyKind.NEUTRON_STAR, system.companions.first().name)
+        val distance = requireNotNull(bands.geometryOf(legacy, ship, system)).distanceAu
+        assertEquals(0.50000666, distance, 1e-7)
+        assertNull(bands.geometryOf(legacy.copy(bodyId = "stale"), ship, system))
+    }
 
     @Test
     fun `黑洞视界 5 m 处几何成立且半径是 R_s`() {

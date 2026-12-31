@@ -2,6 +2,7 @@ package com.spacetraveler.starmap.immersive
 
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.universe.MoonDiagram
 import kotlin.math.abs
 
 /** 轨道球与放大球共用的表面分类。缺少行星资料时使用普通岩面。 */
@@ -31,7 +32,7 @@ data class ImmersiveSystem(
 ) {
     val extent = maxOf(
         balls.maxOfOrNull { Vec3(it.x, it.y, it.z).length() + it.radius } ?: 0f,
-        orbits.maxOfOrNull { it.radius + it.thickness } ?: 0f,
+        orbits.maxOfOrNull { it.center.length() + it.radius + it.thickness } ?: 0f,
     )
 
     companion object {
@@ -40,6 +41,10 @@ data class ImmersiveSystem(
             val scale = if (preview && outer > 0f) 0.86f / outer else 1f
             val balls = ArrayList<ImmersivePreviewPoint>()
             val orbits = ArrayList<ImmersivePreviewOrbit>()
+            // 九颗卫星并列时，轨道间隔约为母星半径的 0.206 倍，缩小预览时仍须留缝。
+            val minMoon = items.filter { it.moonOrbitCenterM != null }.minOfOrNull { it.radiusM.toFloat() }
+            val defaultWidth = if (preview) 0.0028f else 0.00105f
+            val width = minMoon?.let { minOf(defaultWidth, it * scale * 0.30f) } ?: defaultWidth
             for (item in items) {
                 if (item.tier != ImmersiveTier.CELESTIAL_BODY) continue
                 val body = item.body
@@ -51,15 +56,19 @@ data class ImmersiveSystem(
                     )
                 }
                 // 选中后只移走小球，保留该轨道。双星共用一圈，零半径代表没有稳定圆轨道。
-                val radius = p.length()
-                if (item.orbitFraction <= 0.0 || radius <= 1e-5f ||
-                    orbits.any { abs(it.radius - radius) < 1e-5f }
+                val satellite = item.moonOrbitCenterM != null
+                val origin = item.moonOrbitCenterM?.times(scale) ?: Vec3.ZERO
+                val relative = p - origin
+                val radius = relative.length()
+                if ((!satellite && item.orbitFraction <= 0.0) || radius <= 1e-5f ||
+                    orbits.any { it.center == origin && abs(it.radius - radius) < 1e-5f }
                 ) continue
-                val u = p / radius
+                val u = relative / radius
                 val v = Vec3.cross(body?.orbitNormal ?: Vec3.UP, u).normalized()
                 if (v.lengthSquared() < 0.9f) continue
+                val color = if (satellite) LIGHT_RED else if (body?.star == true) GOLD else CYAN
                 orbits += ImmersivePreviewOrbit(
-                    radius, if (body?.star == true) GOLD else CYAN, if (preview) 0.0028f else 0.00105f, u, v,
+                    radius, color, if (satellite) width * MoonDiagram.WIDTH_RATIO else width, u, v, origin,
                 )
             }
             return ImmersiveSystem(balls, orbits)
@@ -92,6 +101,7 @@ data class ImmersiveSystem(
             radius > 0f && maxOf(abs(center.x), abs(center.y), abs(center.z)) + radius <= half &&
                 (focus == null || focus.clearance(center) > radius)
 
+        private val LIGHT_RED = ImmersiveFogColor(1f, 0.60f, 0.60f)
         private val GOLD = ImmersiveFogColor(0.86f, 0.55f, 0.23f)
         private val CYAN = ImmersiveFogColor(0.24f, 0.61f, 0.80f)
     }

@@ -46,7 +46,7 @@ class MoonBodyTest {
 
     @Test
     fun `太阳系有一颗月球且母行星是地球`() {
-        assertEquals(1, system.moons.size)
+        assertEquals(1, system.moons.count { it.parentName == "地球" })
         val m = moon()
         assertEquals("月球", m.name)
         assertEquals("地球", m.parentName)
@@ -185,7 +185,7 @@ class MoonBodyTest {
 
     @Test
     fun `卫星轨道读数用千公里而不是零 AU`() {
-        val text = orbitRadiusTextOf(moon().orbitRadiusAu)
+        val text = orbitRadiusTextOf(moon().orbitRadiusAu, WarpTargetKind.MOON)
         assertTrue("卫星的轨道半径必须用千 km 读数：实际 $text", text.contains("千 km"))
         assertFalse("不能出现 0.00 AU 这种看起来像零的读数：实际 $text", text.contains("0.00 AU"))
         assertTrue("行星仍用 AU 读数", orbitRadiusTextOf(0.42).contains("AU"))
